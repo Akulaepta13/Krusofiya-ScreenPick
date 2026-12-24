@@ -1,9 +1,18 @@
 # Krusofiya ScreenPick · Roadmap / План
 
+## Discoverability / Поиск проекта
+
+- [x] Pin the repository and update its metadata / Закрепить проект в профиле и обновить описание и темы на GitHub
+- [x] Publish RU and EN pages with demos, a sitemap and release downloads / Опубликовать сайт на двух языках с демонстрациями, картой сайта и загрузками
+- [x] Enable HTTPS and verify the release links in [Russian](https://screenpick.krusofiya.fun/) and [English](https://screenpick.krusofiya.fun/en/) / Включить HTTPS и проверить ссылки на релиз в обеих версиях сайта
+- [x] Check signed-out GitHub search for `screenpick` and `user:Akulaepta13 screenpick` / Проверить поиск GitHub без авторизации
+- [ ] Confirm indexing in Google / Проверить появление сайта и репозитория в Google по запросу `"Krusofiya ScreenPick"`
+
 ## 1.0.5
 
 - [x] Move the project to Krusofiya-ScreenPick and keep the legacy update channel / Перенос репозитория с сохранением канала обновлений для 1.0.4
 - [x] Fetch releases by repository and asset ID / Проверка версии и загрузка установщика по числовым идентификаторам GitHub
+- [x] Test the 1.0.4 download and upgrade to 1.0.5 / Проверить загрузку обновления из 1.0.4 и установку 1.0.5 поверх 1.0.4
 
 ## 1.0.4
 

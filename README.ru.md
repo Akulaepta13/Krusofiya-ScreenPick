@@ -2,7 +2,7 @@
 
 Сними момент из игры, скопируй субтитры или найди предмет из видео прямо поверх плеера.
 
-**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.5/Krusofiya-ScreenPick-1.0.5-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.5/Krusofiya-ScreenPick-1.0.5-x64-Portable.zip)　·　[Что нового в 1.0.5](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.0.5)　·　[English](README.md)
+**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.5/Krusofiya-ScreenPick-1.0.5-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.5/Krusofiya-ScreenPick-1.0.5-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.0.5](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.0.5)　·　[English](README.md)
 
 [![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.5/ScreenPick.mp4)
 

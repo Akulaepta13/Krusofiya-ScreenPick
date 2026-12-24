@@ -20,7 +20,7 @@ Compile [installer.iss](../installer.iss) with Inno Setup 6.7.3 after building t
 - `.\build.ps1 -Test` runs component checks. Use an interactive Windows account with FFmpeg and Russian and English OCR installed.
 - `.\build.ps1 -Lab` builds integration programs. `out\FirstRun.exe` uses isolated settings and activation events. Leave login startup unchecked. `out\PreferencesTest.exe` exercises preferences. Other lab programs can move the pointer, change the clipboard, capture the display or contact Google. Use a dedicated test session.
 - With one idle instance running, Snipping Tool shortcuts enabled and an English or Russian keyboard, run `out\SearchFocusTest.exe "C:\path\to\ScreenPick.exe" 50 150 800`. It opens a scratch draft, presses Win+Shift+S and types at each delay in milliseconds. It checks the exact query, the unchanged draft and focus after Esc. Allow six seconds of idle time before the first trial for a cold start. The test never presses Enter.
-- `.\tests\SetupTest.ps1` temporarily installs the build in a unique directory under out, verifies files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
+- `.\tests\SetupTest.ps1` installs the original 1.0.4 in a unique directory under out, upgrades it to the current build, verifies files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
 - See the [Russian guide](../GUIDE.ru.md) for additional checks and [Alpha 7 results](ALPHA7.md) for historical timings.
 
 ## Update checks
@@ -34,6 +34,10 @@ The resident starts a short-lived check after 90 seconds without a ScreenPick se
 Keep the assembly, Inno Setup and tag versions aligned. The installer must be named `Krusofiya-ScreenPick-X.Y.Z-x64-Setup.exe`. The client requires GitHub’s SHA-256 digest and file size and checks the executable’s numeric version. Both metadata and the download depend on trust in the GitHub repository. There is no independent publisher signature. Forks should change the repository name and numeric ID, installer identity and Windows registration before enabling updates.
 
 Run `out\UpdatesTest.exe` after `.\build.ps1 -Test` for offline checks. Before tagging, run `out\UpdatesTest.exe --download` to test a real stable package in a temporary folder without executing it. The test calls the same download method as Settings from an MTA thread. Attachment Services must run in its own STA. The release workflow tests the installer’s readiness signal and background restart in a disposable Windows account.
+
+## Website
+
+Build both languages with `node site/build.mjs`. Serve `out/site` as the web root. The local preview uses the assembly version. [Pages](../.github/workflows/pages.yml) uses the latest published release and checks that the installer, portable ZIP and checksum file exist before deploying. It runs after a successful **Release Krusofiya ScreenPick** workflow or changes to the site and its media on main. Keep that workflow name stable when updating the tag filter. To republish an existing release, choose **ScreenPick website → Run workflow** on main.
 
 ## Privacy
 
