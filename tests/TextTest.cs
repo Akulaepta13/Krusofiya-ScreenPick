@@ -49,7 +49,7 @@ sealed partial class Motion {
         for(int i=0;i<6;i++){
             var watch=Stopwatch.StartNew();
             var task=ScreenText.Check(handle,p,p,"cccc");
-            long dispatch=watch.ElapsedMilliseconds;
+            double dispatch=watch.Elapsed.TotalMilliseconds;
             if(task==null)break;
             var loop=new DispatcherFrame();
             var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(2)};
@@ -57,7 +57,7 @@ sealed partial class Motion {
             timer.Start();Dispatcher.PushFrame(loop);timer.Stop();
             bool match=task.IsCompleted && task.Result==field.Text;
             if(match)exact++;
-            Console.WriteLine("Provider {0}, elapsed {1} ms, match {2}, caller {3} ms",i,watch.ElapsedMilliseconds,match,dispatch);
+            Console.WriteLine("Provider {0}, elapsed {1} ms, match {2}, caller {3:F2} ms",i,watch.ElapsedMilliseconds,match,dispatch);
         }
         Console.WriteLine("Provider exact {0}/6, private delta {1} KiB",exact,(Process.GetCurrentProcess().PrivateMemorySize64-before)/1024);
         window.Close();

@@ -17,10 +17,11 @@ Install FFmpeg with libx264 separately using `winget install Gyan.FFmpeg` or pla
 
 Compile [installer.iss](../installer.iss) with Inno Setup 6.7.3 after building the app. The [release workflow](../.github/workflows/release.yml) verifies the compiler package, builds Setup, tests per-user installation and removal, creates a ZIP and checks the published assets.
 
+- `.\build.ps1 -PrintTest` checks shortcut routing, the dim curve, mixed alphabets and translation. GitHub Actions also checks the actual clipboard and PNG output, focus and a test text provider on an isolated Windows runner.
 - `.\build.ps1 -Test` runs component checks. Use an interactive Windows account with FFmpeg and Russian and English OCR installed.
 - `.\build.ps1 -Lab` builds integration programs. `out\FirstRun.exe` uses isolated settings and activation events. Leave login startup unchecked. `out\PreferencesTest.exe` exercises preferences. Other lab programs can move the pointer, change the clipboard, capture the display or contact Google. Use a dedicated test session.
 - With one idle instance running, Snipping Tool shortcuts enabled and an English or Russian keyboard, run `out\SearchFocusTest.exe "C:\path\to\ScreenPick.exe" 50 150 800`. It opens a scratch draft, presses Win+Shift+S and types at each delay in milliseconds. It checks the exact query, the unchanged draft and focus after Esc. Allow six seconds of idle time before the first trial for a cold start. The test never presses Enter.
-- `.\tests\SetupTest.ps1` installs the original 1.0.4 in a unique directory under out, upgrades it to the current build, verifies files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
+- `.\tests\SetupTest.ps1` uses an isolated directory under out. On the GitHub runner it upgrades the original 1.0.5 to the current build. It verifies files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
 - See the [Russian guide](../GUIDE.ru.md) for additional checks and [Alpha 7 results](ALPHA7.md) for historical timings.
 
 ## Update checks

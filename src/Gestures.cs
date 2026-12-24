@@ -388,7 +388,7 @@ sealed partial class Motion {
         if(animate.IsChecked==true)marks.BeginAnimation(UIElement.OpacityProperty,Glide(.82,1,88));
         picked=OcrSelection.Readable(selected);
         sourceText=null;
-        if(mode!="translate" && selected!=words && previous!=IntPtr.Zero){
+        if(checkLetters && mode!="translate" && selected!=words && previous!=IntPtr.Zero){
             var screen=System.Windows.Forms.Screen.FromHandle(previous).Bounds;
             Func<Rect,Point> center=b=>new Point(screen.Left+b.X+b.Width/2,screen.Top+b.Y+b.Height/2);
             sourceText=ScreenText.Check(previous,center(selected[0].Bounds),center(selected[selected.Count-1].Bounds),picked);
@@ -399,7 +399,7 @@ sealed partial class Motion {
     }
     void CopyText(){
         string text=picked;
-        if(sourceText!=null && sourceText.Status==TaskStatus.RanToCompletion)
+        if(checkLetters && sourceText!=null && sourceText.Status==TaskStatus.RanToCompletion)
             text=sourceText.Result??picked;
         try{Clipboard.SetText(text);Dismiss();}
         catch(Exception){Notice("Буфер недоступен, попробуй ещё раз");}

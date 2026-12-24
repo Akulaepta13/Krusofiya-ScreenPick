@@ -15,6 +15,7 @@ function select(button) {
   key.textContent = button.querySelector('.shortcut').textContent;
   const text = button.querySelector('.explain').textContent;
   action.replaceChildren(key, text);
+  document.querySelector('#lesson-link').hash = button.dataset.demo;
   shot.alt = text;
   shot.src = '/media/' + button.dataset.demo + '.webp';
   motion.textContent = motion.dataset.off;
@@ -35,7 +36,22 @@ motion.onclick = () => {
   paused = true;
   motion.textContent = motion.dataset.on;
 };
-if (!paused) select(active);
+function openSection() {
+  const id = location.hash.slice(1);
+  const target = document.getElementById(id);
+  if (target?.matches('summary')) {
+    target.parentElement.open = true;
+    target.scrollIntoView();
+  }
+  const lesson = Array.from(choices).find(button => button.dataset.demo === id);
+  if (lesson) {
+    if (active !== lesson || !paused) select(lesson);
+    document.querySelector('#in-action').scrollIntoView();
+  }
+  return !!lesson;
+}
+window.addEventListener('hashchange', openSection);
+if (!openSection() && !paused) select(active);
 
 document.querySelector('.watch').onclick = event => {
   if (!dialog.showModal || event.ctrlKey || event.metaKey || event.shiftKey) return;

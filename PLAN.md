@@ -8,6 +8,13 @@
 - [x] Check signed-out GitHub search for `screenpick` and `user:Akulaepta13 screenpick` / Проверить поиск GitHub без авторизации
 - [ ] Confirm indexing in Google / Проверить появление сайта и репозитория в Google по запросу `"Krusofiya ScreenPick"`
 
+## 1.0.6
+
+- [x] Capture the desktop directly on PrtSc / Снимать весь рабочий стол без панели по PrtSc
+- [x] Link to sections and individual demos / Прямые ссылки на разделы сайта и отдельные уроки
+- [x] Preserve paragraphs and check ambiguous glyphs locally / Объединять строки абзаца и сверять похожие буквы при копировании
+- [x] Translate related lines together and protect technical labels / Переводить абзацы целиком и сохранять технические обозначения
+
 ## 1.0.5
 
 - [x] Move the project to Krusofiya-ScreenPick and keep the legacy update channel / Перенос репозитория с сохранением канала обновлений для 1.0.4

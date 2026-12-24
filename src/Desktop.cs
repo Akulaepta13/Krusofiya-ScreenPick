@@ -35,7 +35,7 @@ sealed partial class Motion {
         int on=1;
         DwmSetWindowAttribute(window,transitionsForcedDisabled,ref on,sizeof(int));
     }
-    bool snipKeys=true,offline;
+    bool snipKeys=true,offline,checkLetters;
     readonly Windows.UI.ViewManagement.UISettings systemColors=new Windows.UI.ViewManagement.UISettings();
     bool lightTheme,contrastTheme;
     void ReadTheme(){
@@ -137,6 +137,7 @@ sealed partial class Motion {
                     case "color":color=on;break;
                     case "searchLeft":searchLeft=on;break;
                     case "offline":offline=on;break;
+                    case "checkLetters":checkLetters=on;break;
                     case "updates":automaticUpdates=on;break;
                     case "skipUpdate":skippedVersion=value;break;
                     case "quiet":quiet=on;break;
@@ -165,6 +166,7 @@ sealed partial class Motion {
                 "editorFirst="+Flag(editorFirst),"previewMs="+Shots.PreviewMs,
                 "videoFps="+videoFps,"recordCursor="+Flag(recordCursor),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
+            if(checkLetters)lines.Add("checkLetters=1");
             if(!automaticUpdates)lines.Add("updates=0");
             if(Updates.ParseVersion(skippedVersion)!=null)lines.Add("skipUpdate="+skippedVersion);
             foreach(string app in localApps)lines.Add("localApp="+app);

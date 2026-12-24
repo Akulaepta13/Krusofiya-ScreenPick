@@ -14,7 +14,7 @@ mkdirSync(out+'en',{recursive:true});
 mkdirSync(out+'media',{recursive:true});
 const lessons = [
   ['edge','Панель','Overlay','Win + Shift + S','Вызови панель поверх игры, видео или переписки. Начни выделять сразу, пока бежит свет.','Bring up the toolbar over a game, video or chat. Start selecting while the light travels around the screen.'],
-  ['capture','Снимок','Capture','PrtSc','Протяни рамку левой кнопкой. Снимок уже в буфере. Нажми Ctrl + V, чтобы вставить его в чат.','Drag with the left mouse button to copy the region. Press Ctrl + V to paste it into a chat.'],
+  ['capture','Снимок','Capture','ЛКМ','Протяни рамку левой кнопкой. Снимок уже в буфере. Нажми Ctrl + V, чтобы вставить его в чат.','Drag with the left mouse button to copy the region. Press Ctrl + V to paste it into a chat.'],
   ['edit','Редактор','Edit','Shift + ЛКМ','Зажми Shift и выдели область левой кнопкой. Нарисуй стрелку или скрой имя кистью размытия.','Hold Shift and drag with the left mouse button. Draw an arrow or brush over a name to blur it.'],
   ['copy','Текст','Text','Win + Shift + T','Выдели субтитры или надпись на фото. Распознавание текста работает на компьютере.','Select subtitles or words in a photo. Windows recognizes the text locally.'],
   ['lens','Google Lens','Google Lens','ПКМ','Начни выделение правой кнопкой рядом с предметом. Отпусти её, чтобы отправить фрагмент в Google Lens.','Right-drag from an empty spot around an object. Release to send the crop to Google Lens.'],
@@ -39,7 +39,7 @@ for(const en of [false,true]){
  const title=tr('Krusofiya ScreenPick — скриншоты, текст и Google Lens для Windows','Krusofiya ScreenPick — Windows screenshots, OCR and Google Lens');
  const description=tr('Скачать ScreenPick для Windows 10 и 11. Сделай скриншот, скопируй текст из видео, найди предмет через Google Lens или запиши экран. Бесплатно, с открытым кодом.','Download ScreenPick for Windows 10 and 11. Take screenshots, copy text from videos, search with Google Lens and record your screen. Free and open source.');
  const tabs=lessons.map(([id,ru,eng,key,txt,english],i)=>{
-  const shortcut=en ? ({edit:'Shift + drag',lens:'Right drag',translate:'Translate screen'})[id]||key : key;
+  const shortcut=en ? ({capture:'Left drag',edit:'Shift + drag',lens:'Right drag',translate:'Translate screen'})[id]||key : key;
   return `<button type="button" data-demo="${id}" aria-pressed="${i===0}" aria-controls="stage"><span>${tr(ru,eng)}</span><span class="shortcut">${shortcut}</span><span class="explain">${tr(txt,english)}</span></button>`;
  }).join('\n');
  const schema=JSON.stringify({'@context':'https://schema.org','@type':'SoftwareApplication',name:'Krusofiya ScreenPick',alternateName:'ScreenPick',url,description,operatingSystem:'Windows 10, Windows 11 (x64)',applicationCategory:'UtilitiesApplication',softwareVersion:version,downloadUrl:pkg+'Setup.exe',image:home+'media/cover.jpg',offers:{'@type':'Offer',price:'0',priceCurrency:'USD'}});
@@ -49,7 +49,13 @@ for(const en of [false,true]){
  const html=template.replace(/\{\{([^{}]+)\}\}/g,(_,id)=>{
    if(id.includes('|'))return tr(...id.split('|'));
    assert(Object.hasOwn(fields,id),id);return fields[id];
+ }).replace(/<(h2|summary) id="([a-z-]+)">([^<]+)<\/\1>/g,(_,tag,id,text)=>{
+   const title=tr('Ссылка на раздел','Link to section')+' «'+text+'»';
+   return `<${tag} id="${id}"><span>${text}<a class="anchor" href="#${id}" title="${title}" aria-label="${title}">#</a></span></${tag}>`;
  });
+ for(const id of ['in-action','getting-started','setup','offline','requirements','updates']){
+   assert(html.split('id="'+id+'"').length===2 && html.includes('class="anchor" href="#'+id+'"'));
+ }
  assert(html.includes(fields.setup)&&html.includes(fields.zip)&&!html.includes('{{'));
  writeFileSync(out+(en?'en/':'')+'index.html',html);
 }
