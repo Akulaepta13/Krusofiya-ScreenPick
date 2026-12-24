@@ -87,14 +87,17 @@ internal static class LocalOcr {
             .Select(row=>row.Key));
         foreach(var alternative in english) {
             string s=alternative.Text;
-            if(!Regex.IsMatch(s,@"^(?:[A-Z]?[a-z]{2,}[.,!?]?|[A-Za-z0-9_\-.:/@]+\.[A-Za-z]{2,}(?:/\S*)?)$")) continue;
+            if(!Regex.IsMatch(s,@"^(?:[AaI]|[A-Z]?[a-z]{2,}[.,!?]?|[A-Za-z0-9_\-.:/@]+\.[A-Za-z]{2,}(?:/\S*)?)$")) continue;
             var a=alternative.Bounds;
             foreach(var word in words) {
                 var b=word.Bounds;
                 if(!a.IntersectsWith(b)) continue;
                 var overlap=Rect.Intersect(a,b);
                 if(overlap.Width*overlap.Height<.72*Math.Max(a.Width*a.Height,b.Width*b.Height)) continue;
-                if((!russian.Contains(word.Line) || s.Contains(".")) && Regex.IsMatch(word.Text,@"[А-Яа-яЁё]")) {
+                bool latinRow=!russian.Contains(word.Line);
+                bool latinShape=latinRow && word.Text!=s && word.Text.Replace('I','l')==s.Replace('I','l');
+                if(latinShape || ((latinRow || s.IndexOf('.')>0 && !s.EndsWith(".")) &&
+                    Regex.IsMatch(word.Text,@"[А-Яа-яЁё]"))) {
                     word.Text=s;
                     word.Bounds=a;
                 }
@@ -130,8 +133,18 @@ internal static class LocalOcr {
 
 internal static class OcrSelection {
     public static int Hit(IList<OcrWord> words,Point p) {
-        if(words!=null) for(int i=0;i<words.Count;i++) if(words[i].Bounds.Contains(p)) return i;
-        return -1;
+        if(words==null)return -1;
+        int hit=-1;
+        double best=double.PositiveInfinity;
+        for(int i=0;i<words.Count;i++){
+            var b=words[i].Bounds;
+            if(b.Contains(p))return i;
+            // Short lowercase glyphs often leave a gap above or below the text baseline.
+            if(p.X<b.Left || p.X>b.Right)continue;
+            double d=Math.Max(b.Top-p.Y,p.Y-b.Bottom);
+            if(d<best && d<=Math.Min(3,b.Height*.26)){hit=i;best=d;}
+        }
+        return hit;
     }
 
     static int Closest(IList<OcrWord> words,Point p) {
@@ -141,7 +154,8 @@ internal static class OcrSelection {
             var b=words[i].Bounds;
             double dx=Math.Max(0,Math.Max(b.Left-p.X,p.X-b.Right));
             double dy=Math.Max(0,Math.Max(b.Top-p.Y,p.Y-b.Bottom));
-            double d=dx*dx+dy*dy;
+            // Keep the end on the current line when dragging past a short final word.
+            double d=dx*dx+dy*dy*16;
             if(d<distance) {nearest=i;distance=d;}
         }
         return nearest;
@@ -179,6 +193,44 @@ internal static class OcrSelection {
                 Bounds=new Rect(b.X+step*left,b.Y,step*(right-left),b.Height) });
         }
         return selected;
+    }
+
+    internal sealed class Block {
+        internal string Text;
+        internal Rect Bounds;
+        internal double RowHeight;
+        internal int Rows;
+    }
+
+    static bool Wraps(Block a,Block b){
+        double h=Math.Max(a.RowHeight,b.RowHeight);
+        double gap=b.Bounds.Top-a.Bounds.Bottom;
+        if(h<1 || Math.Min(a.RowHeight,b.RowHeight)<.55*h || gap<-.22*h || gap>1.12*h ||
+           Math.Abs(a.Bounds.Left-b.Bounds.Left)>h || a.Bounds.Width<8*h || a.Text.Length<14)return false;
+        if(Regex.IsMatch(a.Text,@"(?:[.!?:;…{}]|\.{2,})$") ||
+           Regex.IsMatch(b.Text,@"^(?:[•●▪*–—-]|\d+[.)])\s") ||
+           Regex.IsMatch(a.Text,@"[{}=]|://|\t"))return false;
+        return b.Text.Length>0 && (char.IsLower(b.Text[0]) || char.IsDigit(b.Text[0]) ||
+            a.Text.EndsWith(",") || a.Text.EndsWith("-") ||
+            (a.Text.Length>=24 && b.Text.Contains(" ") && !b.Text.Contains("://")));
+    }
+    internal static List<Block> Blocks(IList<OcrWord> words){
+        var all=new List<Block>();
+        foreach(var group in words.GroupBy(w=>w.Line)){
+            var row=group.ToList();
+            var r=row.Aggregate(Rect.Empty,(box,w)=>Rect.Union(box,w.Bounds));
+            var item=new Block{Text=Join(row),Bounds=r,RowHeight=r.Height,Rows=1};
+            var last=all.LastOrDefault();
+            if(last==null || !Wraps(last,item)){all.Add(item);continue;}
+            last.Text+=(last.Text.EndsWith("-")?"":" ")+item.Text;
+            last.Bounds=Rect.Union(last.Bounds,r);
+            last.RowHeight=Math.Max(last.RowHeight,r.Height);
+            last.Rows++;
+        }
+        return all;
+    }
+    internal static string Readable(IList<OcrWord> words){
+        return string.Join(Environment.NewLine,Blocks(words).Select(line=>line.Text));
     }
 
     public static string Join(IList<OcrWord> words) {

@@ -8,7 +8,9 @@ using Forms=System.Windows.Forms;
 
 static class PrintScreenTest {
     [STAThread] static void Main(){
-        Motion.TestPrintScreen(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true");
+        bool hosted=Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true";
+        Motion.TestPrintScreen(hosted);
+        Motion.TestText(hosted);
     }
 }
 

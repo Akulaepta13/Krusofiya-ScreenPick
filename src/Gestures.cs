@@ -149,7 +149,7 @@ sealed partial class Motion {
         if(mutedBar){QuietBar(false);mutedBar=false;}
         marks.Data=null;ForgetTranslation();
         if(Mouse.Captured==host)Mouse.Capture(null);
-        confirmBox=modifying=false;grips=0;region=Rect.Empty;picked=null;
+        confirmBox=modifying=false;grips=0;region=Rect.Empty;picked=null;sourceText=null;
         selection.Clear();selection.BeginAnimation(UIElement.OpacityProperty,null);selection.Opacity=1;
         ink.Children.Clear();tips.Children.Clear();host.Cursor=null;rim=null;
         if(!showing){veil.BeginAnimation(UIElement.OpacityProperty,null);veil.Opacity=.19;}
@@ -168,7 +168,7 @@ sealed partial class Motion {
             var result=await LocalQr.Read(frozen);
             if(stamp!=version || showing)return;
             if(result==null){Notice("QR-код не найден");return;}
-            qr=result;picked=qr;TextActions(new Point(host.Width*.5,148));
+            qr=result;picked=qr;sourceText=null;TextActions(new Point(host.Width*.5,148));
         }catch{if(stamp==version)Notice("Не удалось прочитать QR-код");}
     }
     void Strip(Point center,params FrameworkElement[] children){
@@ -265,7 +265,7 @@ sealed partial class Motion {
         forced=ForcePhoto(Keyboard.Modifiers);
         if(photo && !pan && !modifying)confirmBox=ctrlReady && (Keyboard.Modifiers&ModifierKeys.Control)!=0 && button==MouseButton.Right;
         editFirst=EditHeld();
-        picked=null;
+        picked=null;sourceText=null;
         if(photo && !pan){
             Edges(.25);
             Fade(veil,veil.Opacity,.31,animate.IsChecked==true?125:1);
@@ -380,18 +380,28 @@ sealed partial class Motion {
             else Shots.Save(saved,false,quiet,start);
         }catch(Exception ex){MessageBox.Show(ex.Message,"Не удалось создать снимок");}
     }
+    Task<string> sourceText;
     void SelectText(List<OcrWord> selected){
         if(selected.Count==0)return;
         ink.Children.Clear();selection.Clear();region=Rect.Empty;
         MarkWords(selected,111);
         if(animate.IsChecked==true)marks.BeginAnimation(UIElement.OpacityProperty,Glide(.82,1,88));
-        picked=OcrSelection.Join(selected);
+        picked=OcrSelection.Readable(selected);
+        sourceText=null;
+        if(mode!="translate" && selected!=words && previous!=IntPtr.Zero){
+            var screen=System.Windows.Forms.Screen.FromHandle(previous).Bounds;
+            Func<Rect,Point> center=b=>new Point(screen.Left+b.X+b.Width/2,screen.Top+b.Y+b.Height/2);
+            sourceText=ScreenText.Check(previous,center(selected[0].Bounds),center(selected[selected.Count-1].Bounds),picked);
+        }
         var r=View(selected[0].Bounds);
         if(mode=="translate"){Translate();return;}
         TextActions(new Point(r.X+r.Width*.5,r.Top<140?r.Bottom+72:r.Top-8));
     }
     void CopyText(){
-        try{Clipboard.SetText(picked);Dismiss();}
+        string text=picked;
+        if(sourceText!=null && sourceText.Status==TaskStatus.RanToCompletion)
+            text=sourceText.Result??picked;
+        try{Clipboard.SetText(text);Dismiss();}
         catch(Exception){Notice("Буфер недоступен, попробуй ещё раз");}
     }
     void TextActions(Point point){

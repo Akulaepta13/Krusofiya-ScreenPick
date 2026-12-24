@@ -35,7 +35,7 @@ foreach($page in 'README.md','README.ru.md'){
 }
 Copy-Item docs\ZXing-LICENSE.txt,docs\MEASUREMENTS.md,docs\ALPHA4.md,docs\ALPHA5.md,docs\ALPHA6.md,docs\ALPHA7.md,docs\benchmark.csv -Destination $bin\docs -Force
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-$refs=@('/nologo','/optimize+','/platform:x64','/codepage:65001','/r:System.dll','/r:System.Core.dll','/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$bin\Microsoft.Web.WebView2.Core.dll","/r:$bin\Microsoft.Web.WebView2.Wpf.dll","/r:$bin\zxing.dll")
+$refs=@('/nologo','/optimize+','/platform:x64','/codepage:65001','/r:System.dll','/r:System.Core.dll','/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll","/r:$bin\Microsoft.Web.WebView2.Core.dll","/r:$bin\Microsoft.Web.WebView2.Wpf.dll","/r:$bin\zxing.dll")
 $refs+=@('System.Runtime','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime') | ForEach-Object { "/r:$fx\$_.dll" }
 $refs+=@('Foundation','Graphics','Media','UI','Globalization','Storage') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
 function Build-Target($name,$sources,$options) {
@@ -55,7 +55,7 @@ if($PrintTest -or $Test -or $Lab){
     Copy-Item $bin\*.dll -Destination out -Force
 }
 if($PrintTest -or $Test){
-    Build-Target out\PrintScreenTest ($src+'tests\PrintScreenTest.cs') @('/main:PrintScreenTest')
+    Build-Target out\PrintScreenTest ($src+'tests\PrintScreenTest.cs'+'tests\TextTest.cs') @('/main:PrintScreenTest')
     & ".\out\PrintScreenTest.exe"
     if($LASTEXITCODE){throw 'Test failed PrintScreenTest'}
 }
@@ -75,7 +75,7 @@ if($Test){
     }
 }
 if($Lab){
-    Build-Target out\SearchFocusTest @('tests\SearchFocusTest.cs','tests\FixtureFocus.cs') @('/target:exe',"/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll")
+    Build-Target out\SearchFocusTest @('tests\SearchFocusTest.cs','tests\FixtureFocus.cs') @('/target:exe')
     Copy-Item tests\drive.hlsl out
     New-Item -ItemType Directory -Path out\warm5 -Force | Out-Null
     Copy-Item $bin\*.dll -Destination out\warm5 -Force

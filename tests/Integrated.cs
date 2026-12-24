@@ -215,10 +215,10 @@ sealed partial class Motion {
             System.Windows.Forms.Cursor.Position=temp;
             Check(wheel.Handled && showOriginal && zoom>1 && translatedLines.Length==2 && frozen==frame,"translation zoom keeps source");
             showOriginal=false;PaintTranslation("en");
-            Check(ink.Children.Count==2 && Math.Abs(Canvas.GetLeft(ink.Children[0])-(View(translatedBounds[0]).Left-5))<.1,"translation follows scaled positions");
+            Check(ink.Children.Count==2 && Math.Abs(Canvas.GetLeft(ink.Children[0])-(View(translatedBlocks[0].Bounds).Left-5))<.1,"translation follows scaled positions");
             zoom=1;panX=panY=0;UpdateZoom();
-            translatedBounds=new System.Collections.Generic.List<Rect>();
-            for(int n=0;n<14;n++)translatedBounds.Add(new Rect(122,221+25*n,522,20));
+            translatedBlocks=new System.Collections.Generic.List<OcrSelection.Block>();
+            for(int n=0;n<14;n++)translatedBlocks.Add(new OcrSelection.Block{Bounds=new Rect(122,221+25*n,522,20),RowHeight=20,Rows=1});
             translatedLines=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat("Длинная строка перевода, в которой больше знаков, чем в оригинале. Продолжение строки.",14));
             PaintTranslation("ru");
             double bottom=0;
