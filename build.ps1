@@ -26,7 +26,7 @@ Restore-PackageFile zxing.net 0.16.11 7D39234D668E558B3D374D18116ED57021D7C0DF48
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.0.6'
+$tag='v1.0.7'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -58,6 +58,9 @@ if($PrintTest -or $Test){
     Build-Target out\PrintScreenTest ($src+'tests\PrintScreenTest.cs'+'tests\TextTest.cs') @('/main:PrintScreenTest')
     & ".\out\PrintScreenTest.exe"
     if($LASTEXITCODE){throw 'Test failed PrintScreenTest'}
+    Build-Target out\UpdateWindowTest ($src+'tests\UpdateWindowTest.cs') (($app -notlike '/target:*')+@('/main:UpdateWindowTest','/define:UPDATE_WINDOW_TEST'))
+    & ".\out\UpdateWindowTest.exe"
+    if($LASTEXITCODE){throw 'Test failed UpdateWindowTest'}
 }
 if($Test){
     Build-Target out\UpdatesTest @('src\Updates.cs','tests\UpdatesTest.cs') @('/main:UpdatesTest')

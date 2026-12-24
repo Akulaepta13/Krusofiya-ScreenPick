@@ -2,11 +2,11 @@
 
 Сними момент из игры, скопируй субтитры или найди предмет из видео прямо поверх плеера.
 
-**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.6/Krusofiya-ScreenPick-1.0.6-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.6/Krusofiya-ScreenPick-1.0.6-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.0.6](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.0.6)　·　[English](README.md)
+**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/Krusofiya-ScreenPick-1.0.7-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/Krusofiya-ScreenPick-1.0.7-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.0.7](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.0.7)　·　[English](README.md)
 
-[![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.6/ScreenPick.mp4)
+[![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/ScreenPick.mp4)
 
-**[Смотреть все семь уроков · 1080p60 · 39 с](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.6/ScreenPick.mp4)**　·　[Поиск, перевод и запись видео](docs/DEMO.md)
+**[Смотреть все семь уроков · 1080p60 · 39 с](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/ScreenPick.mp4)**　·　[Поиск, перевод и запись видео](docs/DEMO.md)
 
 ## Первый снимок
 
@@ -27,11 +27,9 @@
 <details>
 <summary>Обновление, системные ссылки и возврат к «Ножницам»</summary>
 
-**В версиях до 1.0.4** заверши запись и сохрани правки, выбери **Пуск → Настройки ScreenPick → Выйти из ScreenPick**, затем запусти новый Setup.
+**Если у тебя 1.0.4,** по старому адресу доступна переходная 1.0.5. Для прямого перехода с любой версии до 1.0.7 сохрани правки, заверши запись, выбери **Пуск → Настройки ScreenPick → Выйти из ScreenPick** и запусти последний установщик.
 
-**Если у тебя 1.0.4**, сначала установится 1.0.5. После перезапуска повтори проверку или закрой приложение и установи последнюю версию напрямую.
-
-Установленная копия раз в сутки проверяет GitHub. Точка на значке настроек означает, что вышло обновление. Выбери **Обновить и перезапустить**, чтобы загрузить и установить его. Проверки можно отключить в разделе **Обновления**. Для переносной версии скачай новый ZIP.
+Установленная копия проверяет GitHub раз в сутки. Точка у настроек и номер версии внизу слева ведут в **Обновления**. Нажми **Обновить и перезапустить** или скрой напоминание до следующей версии. Здесь же можно отключить проверки. Для переносной версии скачай новый ZIP. Чтобы полностью выйти из ScreenPick 1.0.7, нажми **Ctrl + Q** в настройках и подтверди выход.
 
 Для запросов на снимок из других приложений после установки открой **Настройки ScreenPick → Клавиши → Выбрать в Windows** и укажи ScreenPick для `MS-SCREENCLIP`. Для работы горячих клавиш этот шаг можно пропустить.
 
@@ -39,6 +37,6 @@
 
 </details>
 
-Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2, для записи MP4 без звука — [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.6/SHA256SUMS.txt)
+Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2, для записи MP4 без звука — [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/SHA256SUMS.txt)
 
 [Руководство](GUIDE.ru.md) · [Сборка](docs/BUILD.md) · [План](PLAN.md) · [Ошибки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/issues) · [MIT](LICENSE) · [Бренд](BRAND.md)

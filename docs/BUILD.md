@@ -30,11 +30,11 @@ Installed copies from 1.0.5 check the latest stable release of [Akulaepta13/Krus
 
 Keep `Akulaepta13/CircleSnip-Windows` and its 1.0.5 installer available. The 1.0.4 client requests that exact name and rejects repository redirects. After installing 1.0.5 it uses the main channel. Preserve the original tag and installer bytes on both channels. Never rebuild the migration package for the old address.
 
-The resident starts a short-lived check after 90 seconds without a ScreenPick session. The success interval is 24 hours. Failed checks retry at most hourly while running. The local cache stores a version, never a trusted download URL or digest. Installation requires a click. Portable builds check manually and link to the release.
+The resident schedules a check 2.5 seconds after startup and rechecks eligibility hourly, including when the overlay is open. The success interval is 24 hours. Failed checks retry at most hourly while running. The local cache stores a version, never a trusted download URL or digest. Installation requires a click. Portable builds check manually and link to the release.
 
 Keep the assembly, Inno Setup and tag versions aligned. The installer must be named `Krusofiya-ScreenPick-X.Y.Z-x64-Setup.exe`. The client requires GitHub’s SHA-256 digest and file size and checks the executable’s numeric version. Both metadata and the download depend on trust in the GitHub repository. There is no independent publisher signature. Forks should change the repository name and numeric ID, installer identity and Windows registration before enabling updates.
 
-Run `out\UpdatesTest.exe` after `.\build.ps1 -Test` for offline checks. Before tagging, run `out\UpdatesTest.exe --download` to test a real stable package in a temporary folder without executing it. The test calls the same download method as Settings from an MTA thread. Attachment Services must run in its own STA. The release workflow tests the installer’s readiness signal and background restart in a disposable Windows account.
+`.\build.ps1 -PrintTest` exercises update reminders and tutorial lifetime in a separate profile without opening the settings window. Run `out\UpdatesTest.exe` after `.\build.ps1 -Test` for offline checks. Before tagging, run `out\UpdatesTest.exe --download` to test a real stable package in a temporary folder without executing it. The test calls the same download method as Settings from an MTA thread. Attachment Services must run in its own STA. The release workflow tests the installer’s readiness signal and background restart in a disposable Windows account.
 
 ## Website
 

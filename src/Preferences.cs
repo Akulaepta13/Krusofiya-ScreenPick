@@ -16,6 +16,8 @@ using Forms=System.Windows.Forms;
 sealed partial class Motion {
     Window preferences;
     bool editorFirst;
+    int guideVisits;
+    const int UpdatesSection=6;
     bool PrefsOpen { get { return preferences!=null && preferences.IsVisible; } }
     void ClosePrefs(){if(preferences!=null)preferences.Close();}
 
@@ -32,7 +34,11 @@ sealed partial class Motion {
         for(int i=0;i<names.Length;i++)window.Resources[names[i]]=contrast?system[i]:converter.ConvertFromString(palette[i]);
     }
     void OpenPrefs(){
+        if(installingUpdate)return;
         if(PrefsOpen){preferences.Activate();return;}
+        CreatePreferences().Show();
+    }
+    Window CreatePreferences(){
         var screen=SystemParameters.WorkArea;
         Window view;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Preferences.xaml"))
@@ -45,13 +51,19 @@ sealed partial class Motion {
                 view.Icon=logo;
                 ((Image)view.FindName("brand")).Source=logo;
             }
-        ((Button)view.FindName("guide")).Click+=delegate{Guide(view);};
-        ((Button)view.FindName("quit")).Click+=delegate{
+        view.KeyDown+=(s,e)=>{
+            if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)view.Close();return;}
+            if(e.Key!=Key.Q || Keyboard.Modifiers!=ModifierKeys.Control)return;
+            e.Handled=true;
+            if(e.IsRepeat || installingUpdate)return;
             if(BusyForUpdate()){
                 MessageBox.Show(view,"Завершите запись, сохранение снимка или редактирование.","ScreenPick");
                 return;
             }
-            ClosePrefs();Quit();
+            if(MessageBox.Show(view,"Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска.",
+                "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){
+                ClosePrefs();Quit();
+            }
         };
         if(host.IsVisible){
             view.Owner=host;view.WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -74,12 +86,11 @@ sealed partial class Motion {
         };
         replay.Click+=delegate{play();};
         ((Button)view.FindName("close")).Click+=delegate{view.Close();};
-        view.KeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)view.Close();}};
         view.Closed+=delegate{
-            sample.Stop();preferences=null;
+            sample.Stop();preferences=null;refreshUpdates=null;
             if(host.IsVisible && !closed)input.Focus();
         };
-        var names=new[]{"Клавиши","Снимки","Запись видео","Поиск и перевод","Приватность","Интерфейс","Обновления"};
+        var names=new[]{"Клавиши","Снимки","Запись видео","Поиск и перевод","Приватность","Интерфейс","Обновления","Первый запуск"};
         var paths=new[]{
             "M4,5H20Q22,5 22,7V17Q22,19 20,19H4Q2,19 2,17V7Q2,5 4,5M6,10H6.1M10,10H10.1M14,10H14.1M18,10H18.1M8,15H16",
             "M5,3H19Q21,3 21,5V19Q21,21 19,21H5Q3,21 3,19V5Q3,3 5,3M3,17L8,12 14,18M12,16L17,11 21,15M15,8H15.1",
@@ -87,9 +98,11 @@ sealed partial class Motion {
             "M18,10A8,8 0 1 0 18,10.01M16,16L22,22",
             "M12,2L20,5V11Q20,18 12,22Q4,18 4,11V5ZM9,12L11,14 15,10",
             "M3,10V5Q3,3 5,3H10M14,3H19Q21,3 21,5V10M21,14V19Q21,21 19,21H14M10,21H5Q3,21 3,19V14M8,12H16M12,8V16",
-            "M3 10A9 9 0 1 1 5 18 M3 4V10H9 M12 7V17 M8 13L12 17 16 13"
+            "M3 10A9 9 0 1 1 5 18 M3 4V10H9 M12 7V17 M8 13L12 17 16 13",
+            "M3 7Q3 4 6 4H18Q21 4 21 7V17Q21 20 18 20H6Q3 20 3 17Z M10 8L16 12 10 16Z"
         };
-        for(int i=0;i<names.Length;i++){
+        bool lessons=guideVisits<2;
+        for(int i=0;i<names.Length-(lessons?0:1);i++){
             var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Width=24,Height=24,
                 Margin=new Thickness(0,0,11,0),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
@@ -97,12 +110,19 @@ sealed partial class Motion {
                 RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(ListBoxItem),1)});
             var item=new ListBoxItem {Content=new StackPanel{Orientation=Orientation.Horizontal,
                 Children={icon,new TextBlock{Text=names[i],VerticalAlignment=VerticalAlignment.Center}}}};
+            if(i==UpdatesSection){
+                var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=new Thickness(10,0,0,0),Visibility=Visibility.Collapsed};
+                dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");
+                ((StackPanel)item.Content).Children.Add(dot);
+                view.RegisterName("updateDot",dot);
+            }
             AutomationProperties.SetName(item,names[i]);menu.Items.Add(item);
         }
         menu.SelectionChanged+=delegate{
             int index=menu.SelectedIndex;
             if(index<0)return;
             ((TextBlock)view.FindName("heading")).Text=names[index];
+            refreshUpdates=null;
             rows.Children.Clear();
             sample.Stop();
             preview.Visibility=index==5?Visibility.Visible:Visibility.Collapsed;
@@ -113,7 +133,13 @@ sealed partial class Motion {
                 case 3: SearchOptions(rows);break;
                 case 4: PrivacyOptions(rows);break;
                 case 5: AppearanceOptions(rows,replay,play);break;
-                case 6: UpdateOptions(rows);break;
+                case UpdatesSection: UpdateOptions(rows);break;
+                case 7:
+                    var practice=new Button{Content="Попробовать жесты"};
+                    practice.Click+=delegate{Guide(view);};
+                    Pair(Group(rows,"Семь коротких уроков"),"Снимок, текст и поиск",practice,
+                        "Потренируйтесь на учебном фото. Буфер обмена останется без изменений.");
+                    break;
             }
             ((ScrollViewer)view.FindName("pane")).ScrollToTop();
             var page=(StackPanel)view.FindName("page");
@@ -124,9 +150,12 @@ sealed partial class Motion {
                 Fade(page,.58,1,152);
             }
         };
-        menu.SelectedIndex=updateBadge!=null && updateBadge.Visibility==Visibility.Visible?6:0;
+        ((Button)view.FindName("updateNotice")).Click+=delegate{menu.SelectedIndex=UpdatesSection;};
+        ShowUpdateBadge();
+        menu.SelectedIndex=updateBadge!=null && updateBadge.Visibility==Visibility.Visible?UpdatesSection:0;
         view.Loaded+=delegate{((ListBoxItem)menu.SelectedItem).Focus();play();};
-        view.Show();
+        if(lessons){guideVisits++;Persist();}
+        return view;
     }
 
     static TextBlock Detail(string text){

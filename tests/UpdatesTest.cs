@@ -43,6 +43,15 @@ static class UpdatesTest {
                 stream.Position=1;stream.WriteByte(0);stream.Position=0;
                 Check(!Updates.Matches(stream,package),"tamper");
             }
+            string token=Guid.NewGuid().ToString("N");
+            using(var setup=System.Diagnostics.Process.GetCurrentProcess()){
+                Check(!Updates.WaitForReadyAsync(null,token).Result,"no setup");
+                var wait=Updates.WaitForReadyAsync(setup,token);
+                Check(!wait.IsCompleted,"wait for setup regardless of settings visibility");
+                using(var ready=new System.Threading.Mutex(false,@"Local\Krusofiya.ScreenPick.Ready."+token)){
+                    Check(wait.Wait(3000) && wait.Result,"delayed setup acknowledgement");
+                }
+            }
             Check(Updates.Pending(cache)==null && !Updates.Due(profile,cache),"no profile");
             File.WriteAllText(profile,"guide=1\nsnip=1");
             Check(Updates.Due(profile,cache),"existing profile");

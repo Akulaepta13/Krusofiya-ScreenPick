@@ -139,11 +139,16 @@ body:has(dialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 h2[id],summary[id]{scroll-margin-top:32px}
 h2[id]{width:fit-content}
-h2 span,summary span,figcaption span{position:relative}
-a.anchor{display:inline-block;text-align:center;font-size:.82em;line-height:1.25;font-weight:550;vertical-align:.04em;letter-spacing:normal;width:1em;margin-left:.18em;color:var(--glow);text-decoration:none;opacity:0;transition:opacity .14s}
-summary a.anchor,figcaption a.anchor{width:24px;font-size:1.05em}
-:is(h2,summary,figcaption):hover .anchor,.anchor:focus{opacity:1}
-a.anchor:hover{color:white}
+h2[id] span,summary[id] span,figcaption span{position:relative;display:block}
+summary[id] span,figcaption span{margin-inline-end:32px}
+summary a.anchor,figcaption a.anchor{margin-inline-start:6px}
+a.anchor{position:absolute;user-select:none;inset-inline-start:100%;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:26px;height:26px;border-radius:6px;font:500 16px/1 "Segoe UI",system-ui,sans-serif;letter-spacing:normal;color:var(--muted);opacity:0;transition:opacity .12s}
+h2 a.anchor{inset-inline-start:auto;inset-inline-end:calc(100% + 4px);font-size:20px}
+a.anchor:focus-visible{opacity:1;outline-offset:1px}
+@media(hover:hover){a.anchor:hover{opacity:1}}
+@media(max-width:660px){
+ h2[id]{max-width:calc(100% - 26px)}
+ h2 a.anchor{inset-inline-start:100%;inset-inline-end:auto;font-size:17px}
+}
 summary:target{color:var(--ice)}
-@media(hover:none){a.anchor{opacity:.78}}
 @media(max-width:400px){.help h2{font-size:clamp(28px,8vw,34px)}}

@@ -169,8 +169,8 @@ sealed partial class Motion {
         RequirePref(PrefsOpen && !host.IsVisible && boot==null && menu.IsKeyboardFocusWithin,"standalone window, no capture");
         OpenPrefs();RequirePref(view==preferences,"opened duplicate");
         RequirePref(view.Icon!=null && ((Image)view.FindName("brand")).Source!=null,"branded preferences");
-        RequirePref(((Button)view.FindName("quit")).IsVisible,"exit without tray");
-        RequirePref(menu.Items.Count==7,"all seven sections");
+        RequirePref(view.FindName("quit")==null && view.FindName("guide")==null,"no accidental exit or permanent tutorial");
+        RequirePref(menu.Items.Count==8 && guideVisits==1,"intro on first visit");
         for(int i=0;i<menu.Items.Count;i++){
             menu.SelectedIndex=i;view.UpdateLayout();
             RequirePref(rows.ActualWidth>400 && rows.ActualHeight>100,"empty page "+i);
@@ -242,7 +242,9 @@ sealed partial class Motion {
         Shots.PreviewMs=3600;videoFps=60;recordCursor=true;editorFirst=false;editDelay=300;LoadSettings();
         RequirePref(Shots.PreviewMs==5000 && videoFps==30 && !recordCursor && editorFirst && editDelay==650,"persisted values reloaded");
         OpenPrefs();
-        ((Button)preferences.FindName("quit")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        RequirePref(closed && !PrefsOpen,"exit closes background session");
+        RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==8 && guideVisits==2,"second intro visit");
+        ClosePrefs();LoadSettings();OpenPrefs();
+        RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==7,"intro retired");
+        ClosePrefs();Quit();
     }
 }

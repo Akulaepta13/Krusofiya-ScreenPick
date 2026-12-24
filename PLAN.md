@@ -8,6 +8,14 @@
 - [x] Check signed-out GitHub search for `screenpick` and `user:Akulaepta13 screenpick` / Проверить поиск GitHub без авторизации
 - [ ] Confirm indexing in Google / Проверить появление сайта и репозитория в Google по запросу `"Krusofiya ScreenPick"`
 
+## 1.0.7
+
+- [x] Release the overlay before opening links or running Setup / Убирать оверлей перед открытием ссылок и запуском установщика
+- [x] Wait for Setup after closing Settings / Дожидаться ответа установщика после закрытия настроек
+- [x] Show the version in the sidebar and allow restoring reminders / Показывать номер версии в боковой панели и возвращать скрытые напоминания
+- [x] Retire the tutorial after two visits / Убирать раздел обучения после двух открытий настроек
+- [x] Hide section links until direct hover or keyboard focus / Показывать ссылки при наведении на сам знак или фокусе с клавиатуры
+
 ## 1.0.6
 
 - [x] Capture the desktop directly on PrtSc / Снимать весь рабочий стол без панели по PrtSc

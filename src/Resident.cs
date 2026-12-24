@@ -44,11 +44,8 @@ sealed partial class Motion {
     }
 
     static string updateCache {get{return Path.ChangeExtension(settingsFile,"updates");}}
-    static DateTime nextCheck;
-    static void CheckWhenIdle(object unused){
+    static void CheckForUpdates(object unused){
         try{
-            if(DateTime.UtcNow<nextCheck)return;
-            nextCheck=DateTime.UtcNow.AddHours(1);
             if(!Updates.Due(settingsFile,updateCache) || !DefaultCapture.Installed())return;
             var check=Process.Start(new ProcessStartInfo(Forms.Application.ExecutablePath,"--check-updates"){
                 UseShellExecute=false,CreateNoWindow=true});
@@ -96,6 +93,7 @@ sealed partial class Motion {
             string initial=prefs?"settings":!background && NeedsGuide()?"welcome":clip??"capture";
             bool local=false;
             string flags=(Array.IndexOf(args,"--enter")>=0?" --enter":"")+(Array.IndexOf(args,"--engine")>=0?" --engine":"");
+            using(var timer=new System.Threading.Timer(CheckForUpdates,null,2500,3600000))
             while(true){
                 string options=flags+(local?" --local":"");
                 using(var child=background?WaitForShortcut(wake,settingsWake,videoWake,options):StartSession(initial,options,false)){
@@ -143,7 +141,6 @@ sealed partial class Motion {
             var registration=Listen(wake,capture);
             var preferences=Listen(settingsWake,()=>next("settings"));
             var video=Listen(videoWake,()=>next("video"));
-            using(var timer=new System.Threading.Timer(CheckWhenIdle,null,90000,3600000))
             try{Dispatcher.PushFrame(loop);}
             finally{registration.Unregister(null);preferences.Unregister(null);video.Unregister(null);}
             if(request==null)return null;
@@ -219,7 +216,8 @@ sealed partial class Motion {
         var sinceUse=Stopwatch.StartNew();
         ui.host.IsVisibleChanged+=delegate{sinceUse.Restart();};
         idle.Tick+=delegate{
-            if(ui.Recording || Shots.Busy || app.Windows.Count!=1 || ui.host.IsVisible){sinceUse.Restart();return;}
+            ui.PollUpdateCache();
+            if(ui.applyingUpdate || ui.Recording || Shots.Busy || app.Windows.Count!=1 || ui.host.IsVisible){sinceUse.Restart();return;}
             if(sinceUse.Elapsed.TotalSeconds<6)return;
             Environment.ExitCode=ui.localSession?SleepLocal:SleepNormal;
             ui.Quit();

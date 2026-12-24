@@ -19,7 +19,9 @@ sealed partial class Motion {
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
     [DllImport("dwmapi.dll",EntryPoint="DwmFlush")] static extern int FlushDesktop();
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
-#if PREFERENCES_TEST
+#if UPDATE_WINDOW_TEST
+    static readonly string settingsFile=Path.Combine(Path.GetTempPath(),"ScreenPick-Window-"+Guid.NewGuid().ToString("N"),"settings.ini");
+#elif PREFERENCES_TEST
     static readonly string settingsFile=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"prefs-settings.ini");
 #else
     static readonly string settingsFile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Krusofiya","CircleSnip","settings.ini");
@@ -97,6 +99,7 @@ sealed partial class Motion {
         ShowUpdateBadge();
     }
     void ActivateKey(string chord){
+        if(installingUpdate)return;
         if(TryPrintDesktop(chord,animate.IsChecked==true))return;
         activationKey=chord;fromShortcut=true;
         try{if(chord=="Win+Shift+R")VideoMode();else Capture();}
@@ -139,6 +142,7 @@ sealed partial class Motion {
                     case "offline":offline=on;break;
                     case "checkLetters":checkLetters=on;break;
                     case "updates":automaticUpdates=on;break;
+                    case "guideVisits":guideVisits=value=="2"?2:value=="1"?1:0;break;
                     case "skipUpdate":skippedVersion=value;break;
                     case "quiet":quiet=on;break;
                     case "localApp":if(value.Length>0)localApps.Add(value);break;
@@ -168,6 +172,7 @@ sealed partial class Motion {
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             if(checkLetters)lines.Add("checkLetters=1");
             if(!automaticUpdates)lines.Add("updates=0");
+            if(guideVisits>0)lines.Add("guideVisits="+guideVisits);
             if(Updates.ParseVersion(skippedVersion)!=null)lines.Add("skipUpdate="+skippedVersion);
             foreach(string app in localApps)lines.Add("localApp="+app);
             File.WriteAllLines(settingsFile,lines);
@@ -235,7 +240,7 @@ sealed partial class Motion {
     BitmapSource earlyFrame;
     bool earlyButtonFree;
     void Capture(){
-        if(closed)return;
+        if(closed || installingUpdate)return;
         double began=Immediate.Now;
         if(ScreenFlash.Stop())FlushDesktop();
         if(PrefsOpen){ClosePrefs();FlushDesktop();}
@@ -336,14 +341,17 @@ sealed partial class Motion {
         await Task.Delay(duration);
         if(!closed && version==stamp && closingPanel)Dismiss();
     }
-    void Dismiss(bool restoreFocus=true){
+    void Dismiss(bool restoreFocus=true,bool keepSettings=false){
         closingPanel=false;fastEntry=false;needsBar=false;
         if(!desktop){host.Close();return;}
         if(showing || pending){
             restoring=true;Escape();restoring=false;
         }
         ++version;
-        ClosePrefs();
+        if(keepSettings && preferences!=null){
+            preferences.Owner=null;
+            preferences.ShowInTaskbar=true;
+        }else ClosePrefs();
         StopFlow();edges.Stop();host.Hide();LiveBackdrop(false);
         if(restoreFocus && previous!=IntPtr.Zero)SetForegroundWindow(previous);
 #if LOAD

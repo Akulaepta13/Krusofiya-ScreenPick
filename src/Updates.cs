@@ -117,11 +117,16 @@ internal static class Updates {
             File.WriteAllText(cache,version.ToString());
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
+    internal static DateTime CacheTime(string cache){
+        try{return File.GetLastWriteTimeUtc(cache);}
+        catch(IOException){return DateTime.MinValue;}
+        catch(UnauthorizedAccessException){return DateTime.MinValue;}
+    }
     internal static bool Due(string profile,string cache){
         if(!File.Exists(profile))return false;
         var flags=File.ReadAllLines(profile);
         if(Array.IndexOf(flags,"guide=1")<0 || Array.IndexOf(flags,"updates=0")>=0)return false;
-        var age=DateTime.UtcNow-File.GetLastWriteTimeUtc(cache);
+        var age=DateTime.UtcNow-CacheTime(cache);
         return age.TotalHours>=24 || age.TotalHours<0;
     }
     internal static void CheckInBackground(string profile,string cache){
@@ -203,6 +208,15 @@ internal static class Updates {
                 UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)
             });
         }
+    }
+    // Once started, setup waits for the application mutex even if Settings has already closed.
+    internal static async Task<bool> WaitForReadyAsync(Process setup,string token){
+        if(setup==null)return false;
+        for(int i=0;i<300 && !setup.HasExited;i++){
+            if(Ready(token))return true;
+            await Task.Delay(100);
+        }
+        return false;
     }
     internal static bool Ready(string token){
         Mutex ready;

@@ -1,19 +1,19 @@
 ﻿[Setup]
 AppId=Krusofiya.ScreenPick
 AppName=Krusofiya ScreenPick
-AppVersion=1.0.6
+AppVersion=1.0.7
 AppPublisher=Krusofiya
 AppPublisherURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick
 AppSupportURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/issues
 AppUpdatesURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases
 AppMutex=Local\Krusofiya.ScreenPick.Running
-VersionInfoVersion=1.0.6.0
+VersionInfoVersion=1.0.7.0
 DefaultDirName={localappdata}\Programs\Krusofiya\ScreenPick
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
 OutputDir=out
-OutputBaseFilename=Krusofiya-ScreenPick-1.0.6-x64-Setup
+OutputBaseFilename=Krusofiya-ScreenPick-1.0.7-x64-Setup
 SetupIconFile=src\Dove.ico
 UninstallDisplayIcon={app}\ScreenPick.exe
 WizardStyle=modern
@@ -34,10 +34,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-ru.SetupAppRunningError=ScreenPick работает. Откройте «Настройки ScreenPick» в меню «Пуск», завершите запись или редактирование и нажмите «Выйти из ScreenPick».%n%nЗатем нажмите «ОК».
-en.SetupAppRunningError=ScreenPick is running. Open ScreenPick Settings in Start, finish any recording or edit and choose Exit (Выйти из ScreenPick). Then press OK.
-ru.UninstallAppRunningError=В меню «Пуск» откройте «Настройки ScreenPick», завершите запись или редактирование и нажмите «Выйти из ScreenPick». Затем продолжите удаление.
-en.UninstallAppRunningError=Open ScreenPick Settings in Start, finish any recording or edit and choose Exit (Выйти из ScreenPick) before uninstalling.
+ru.SetupAppRunningError=Сохраните правки и завершите запись. Откройте «Настройки ScreenPick» через меню «Пуск». Нажмите Ctrl+Q и подтвердите выход. В версиях до 1.0.7 нажмите «Выйти из ScreenPick».%n%nЗатем нажмите «ОК».
+en.SetupAppRunningError=Save your edits and finish recording. Open ScreenPick Settings from Start. Press Ctrl+Q and confirm. In versions before 1.0.7 choose «Выйти из ScreenPick».%n%nThen press OK.
+ru.UninstallAppRunningError=Сохраните правки и завершите запись. Откройте «Настройки ScreenPick» через меню «Пуск», нажмите Ctrl+Q и подтвердите выход. Затем продолжите удаление.
+en.UninstallAppRunningError=Save your edits and finish recording. Open ScreenPick Settings from Start, press Ctrl+Q and confirm before uninstalling.
 ru.ReadyLabel1=Установка для текущего пользователя. После запуска можно выбрать ScreenPick по умолчанию и настроить клавиши. Системные «Ножницы» останутся в Windows.
 en.ReadyLabel1=Install for your account. Choose your default capture app and shortcuts after setup. Windows Snipping Tool will remain installed. The app interface is in Russian.
 

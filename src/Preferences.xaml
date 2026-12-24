@@ -127,8 +127,13 @@
      <Image Name="brand" Width="34" Height="34" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
      <TextBlock VerticalAlignment="Center" Text="ScreenPick" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="21" FontWeight="SemiBold"/>
     </StackPanel>
-    <Button Name="quit" DockPanel.Dock="Bottom" Margin="16,0,16,16" Content="Выйти из ScreenPick"/>
-    <Button Name="guide" DockPanel.Dock="Bottom" Margin="16,0,16,8" Content="Попробовать жесты"/>
+    <Button Name="updateNotice" DockPanel.Dock="Bottom" Margin="12,0,12,16" Padding="12,11"
+      Visibility="Collapsed" Background="{DynamicResource Selection}" Foreground="{DynamicResource SelectedInk}">
+     <StackPanel>
+      <TextBlock FontSize="13" Text="Доступно обновление"/>
+      <TextBlock Name="noticeVersion" Margin="0,2,0,0" FontSize="16" FontWeight="SemiBold"/>
+     </StackPanel>
+    </Button>
     <ListBox Name="sections" Background="Transparent" BorderThickness="0" Padding="0" Margin="12,0,12,18" AutomationProperties.Name="Разделы настроек"
         ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"/>
    </DockPanel>
