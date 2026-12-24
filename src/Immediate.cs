@@ -65,6 +65,7 @@ sealed partial class Motion {
             finally{DeleteObject(brush);}
             if(!AlphaBlend(target.DC,0,0,w,h,source.DC,0,0,w,h,207<<16))throw new InvalidOperationException("Не удалось затемнить кадр");
         }
+        internal bool Animations {get{return motion;}}
         internal void Open(string request,double invoked,string shortcut){
             started=invoked-28;
             if(request=="extra"){
@@ -72,7 +73,7 @@ sealed partial class Motion {
                 ignoreCtrl=shortcut.Contains("Ctrl+");
                 ignoreAlt=shortcut.Contains("Alt+");
             }
-            bool quick=request=="Win+Shift+S" || request=="PrintScreen";
+            bool quick=request=="Win+Shift+S";
             bool free=quick && ButtonState(1)>=0;
             previous=GetForegroundWindow();
             bounds=Forms.Screen.FromHandle(previous).Bounds;

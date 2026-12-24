@@ -228,9 +228,13 @@ internal static class Shots {
         failures.Add(job);
         Notice(job);
     }
-    public static void Save(BitmapSource frozen,bool edit,bool quiet,Rect? selection=null){
+    internal static Shot Publish(BitmapSource frozen,bool quiet){
         var shot=new Shot(frozen);
         shot.Pending=Deliver(new Failure{ Shot=shot,Disk=!ClipboardOnly,Clipboard=true,Quiet=quiet });
+        return shot;
+    }
+    public static void Save(BitmapSource frozen,bool edit,bool quiet,Rect? selection=null){
+        var shot=Publish(frozen,quiet);
         if(edit)new Editor(new[]{shot}).Show();
         else if(PreviewMs>0)ShowThumb(shot,quiet,selection);
         else Clear();

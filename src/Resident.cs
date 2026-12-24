@@ -26,6 +26,18 @@ sealed partial class Motion {
             if(line.StartsWith("snip=",StringComparison.Ordinal))enabled=line=="snip=1";
         }
     }
+    static void ReadShotOptions(string[] lines){
+        Shots.Folder=null;
+        Shots.ClipboardOnly=Shots.SortByApp=false;
+        foreach(string line in lines){
+            if(line.StartsWith("clip=",StringComparison.Ordinal))Shots.ClipboardOnly=line=="clip=1";
+            if(line.StartsWith("sort=",StringComparison.Ordinal))Shots.SortByApp=line=="sort=1";
+            if(line.StartsWith("folder=",StringComparison.Ordinal)){
+                string path=line.Substring(7);
+                if(path.IndexOfAny(Path.GetInvalidPathChars())<0 && Path.IsPathRooted(path))Shots.Folder=path;
+            }
+        }
+    }
     static RegisteredWaitHandle Listen(EventWaitHandle wake,Action action){
         var dispatcher=Dispatcher.CurrentDispatcher;
         return ThreadPool.RegisterWaitForSingleObject(wake,delegate{dispatcher.BeginInvoke(action);},null,Timeout.Infinite,false);
@@ -114,12 +126,18 @@ sealed partial class Motion {
         double invoked=0;
         string request=null;
         var loop=new DispatcherFrame();
-        Action<string> next=value=>{if(loop.Continue){invoked=Immediate.Now;request=value;loop.Continue=false;}};
-        Action capture=()=>next("capture");
+        ReadShotOptions(settings);
+        Action<string> next=null;
         using(var first=new Immediate(settings))
-        using(var bindings=new Hotkeys(null,()=>next("extra")))
+        using(var bindings=new Hotkeys(null,()=>next(key=="PrintScreen"?key:"extra")))
         {
-            bindings.Bind(key);
+            next=value=>{
+                if(!loop.Continue)return;
+                if(TryPrintDesktop(value,first.Animations))return;
+                invoked=Immediate.Now;request=value;loop.Continue=false;
+            };
+            Action capture=()=>next("capture");
+            if(bindings.Bind(key))key=bindings.Active;
             bindings.VideoKey=RegionVideo.Available();
             if(enabled)bindings.Snipping(next);
             var registration=Listen(wake,capture);
@@ -130,6 +148,7 @@ sealed partial class Motion {
             finally{registration.Unregister(null);preferences.Unregister(null);video.Unregister(null);}
             if(request==null)return null;
             bindings.Bind("");
+            if(ScreenFlash.Stop() | Shots.Hide())FlushDesktop();
             if(request=="settings" || request=="video")return StartSession(request,options,false);
             bindings.Cancel=first.Cancel;
             try{first.Open(request,invoked,key);}

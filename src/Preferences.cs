@@ -360,7 +360,8 @@ sealed partial class Motion {
         remove.Click+=delegate{change("");entry.Focus();};
 
         var system=Group(rows,"Системные сочетания");
-        var shot=Chord("Win","Shift","S","или","PrtSc");
+        var shot=Chord("Win","Shift","S");
+        var full=Chord("PrtSc");
         var text=Chord("Win","Shift","T");
         var video=Chord("Win","Shift","R");
         var state=Detail("");
@@ -376,11 +377,12 @@ sealed partial class Motion {
         Action sync=delegate{
             enabled.IsChecked=snipKeys;
             state.Visibility=state.Text==""?Visibility.Collapsed:Visibility.Visible;
-            shot.Opacity=text.Opacity=video.Opacity=snipKeys || SystemParameters.HighContrast?1:.55;
+            shot.Opacity=full.Opacity=text.Opacity=video.Opacity=snipKeys || SystemParameters.HighContrast?1:.55;
         };
         enabled.Click+=delegate{sync();};sync();
         system.Children.Add(state);
-        Pair(system,"Снимок экрана",shot);
+        Pair(system,"Выделение области",shot);
+        Pair(system,"Весь экран без панели",full);
         Pair(system,"Выделение текста",text);
         Pair(system,RegionVideo.Available()?"Начало и остановка записи":"Запись в Windows до установки FFmpeg",video);
     }

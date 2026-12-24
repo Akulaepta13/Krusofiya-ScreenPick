@@ -56,12 +56,15 @@ sealed partial class Motion {
         if(privateMode){CancelTranslation();++serial;Reset();}
         preload.IsEnabled=!privateMode && boot==null;
     }
-    void SetApplication(IntPtr window){
-        sourceApp="";
+    static string ApplicationName(IntPtr window){
         try{
             int pid;GetWindowThreadProcessId(window,out pid);
-            using(var process=System.Diagnostics.Process.GetProcessById(pid))sourceApp=process.ProcessName;
+            using(var process=System.Diagnostics.Process.GetProcessById(pid))return process.ProcessName;
         }catch(ArgumentException){}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+        return "";
+    }
+    void SetApplication(IntPtr window){
+        sourceApp=ApplicationName(window);
         Shots.SourceApp=sourceApp;
         ApplyPrivacy();
     }
@@ -94,6 +97,7 @@ sealed partial class Motion {
         ShowUpdateBadge();
     }
     void ActivateKey(string chord){
+        if(TryPrintDesktop(chord,animate.IsChecked==true))return;
         activationKey=chord;fromShortcut=true;
         try{if(chord=="Win+Shift+R")VideoMode();else Capture();}
         finally{activationKey=null;fromShortcut=false;}
@@ -120,6 +124,7 @@ sealed partial class Motion {
             if(!File.Exists(settingsFile))return;
             string[] lines=File.ReadAllLines(settingsFile);
             ReadShortcuts(lines,out shortcut,out snipKeys);
+            ReadShotOptions(lines);
             foreach(string row in lines){
                 var pair=row.Split(new[]{'='},2);
                 if(pair.Length!=2)continue;
@@ -138,10 +143,7 @@ sealed partial class Motion {
                     case "localApp":if(value.Length>0)localApps.Add(value);break;
                     case "light":int power;if(int.TryParse(value,out power))intensity=Math.Max(.15,Math.Min(1.15,power/100.0));break;
                     case "lang":lang=value=="en"?"en":"ru";break;
-                    case "folder":if(Path.IsPathRooted(value))Shots.Folder=value;break;
-                    case "sort":Shots.SortByApp=on;break;
                     case "copy":Shots.SaveCopy=on;break;
-                    case "clip":Shots.ClipboardOnly=on;break;
                     case "editorFirst":editorFirst=on;break;
                     case "previewMs":int ms;if(int.TryParse(value,out ms))Shots.PreviewMs=Math.Max(0,Math.Min(10000,ms));break;
                     case "videoFps":videoFps=value=="30"?30:60;break;
@@ -218,10 +220,11 @@ sealed partial class Motion {
             if(DC!=IntPtr.Zero)DeleteDC(DC);
         }
     }
-    static BitmapSource Grab(Drawing.Rectangle bounds){
+    static BitmapSource Grab(Drawing.Rectangle bounds,bool flash=false){
         int w=bounds.Width,h=bounds.Height;
         using(var raw=new Dib(w,h)){
             raw.Copy(bounds);
+            if(flash)ScreenFlash.Start(bounds);
             var frame=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,raw.Data,checked(w*h*4),w*4);
             frame.Freeze();return frame;
         }
@@ -232,6 +235,7 @@ sealed partial class Motion {
     void Capture(){
         if(closed)return;
         double began=Immediate.Now;
+        if(ScreenFlash.Stop())FlushDesktop();
         if(PrefsOpen){ClosePrefs();FlushDesktop();}
         if(host.IsVisible){Dismiss();FlushDesktop();}
         bool quick=fromShortcut && activationKey!="Win+Shift+R" && activationKey!="Win+Shift+T" &&

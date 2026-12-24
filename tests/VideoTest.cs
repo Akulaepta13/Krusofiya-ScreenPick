@@ -28,6 +28,16 @@ sealed partial class Motion {
         keybd_event(key,0,0,UIntPtr.Zero);keybd_event(key,0,2,UIntPtr.Zero);
         if(key!=44){keybd_event(16,0,2,UIntPtr.Zero);keybd_event(91,0,3,UIntPtr.Zero);}
     }
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    async Task CheckPrint(IntPtr scene){
+        uint before=GetClipboardSequenceNumber();
+        SendShortcut(44);
+        for(int i=0;i<70 && (before==GetClipboardSequenceNumber() || Shots.Busy);i++)await Task.Delay(40);
+        var image=Clipboard.GetImage();
+        var bounds=Forms.SystemInformation.VirtualScreen;
+        Check(before!=GetClipboardSequenceNumber() && image!=null && image.PixelWidth==bounds.Width &&
+              image.PixelHeight==bounds.Height && !host.IsVisible && GetForegroundWindow()==scene,"PrintScreen preserves focus and copies the desktop");
+    }
     async void Inspect(){
         if(started)return;started=true;
         File.WriteAllText(LogPath,"");
@@ -46,12 +56,14 @@ sealed partial class Motion {
             FixtureFocus.Activate(window);await Task.Delay(160);
             scene.Topmost=Array.IndexOf(Environment.GetCommandLineArgs(),"--pinned")>=0;
             SetSnipKeys(true);Check(snipKeys,"enable shortcuts");
-            foreach(byte code in new byte[]{83,44,84,82}){
+            Shots.ClipboardOnly=true;
+            await CheckPrint(window);
+            foreach(byte code in new byte[]{83,84,82}){
                 Check(window==GetForegroundWindow(),"neutral playback in foreground");
                 SendShortcut(code);
                 for(int i=0;i<30 && !host.IsVisible;i++)await Task.Delay(70);
                 await Task.Delay(260);
-                Check(frozen!=null && GetForegroundWindow()==overlay && mode==(code==82?"video":code==84?"type":"frame"),code==83?"Win Shift S":code==82?"Win Shift R":code==84?"Win Shift T":"PrintScreen");
+                Check(frozen!=null && GetForegroundWindow()==overlay && mode==(code==82?"video":code==84?"type":"frame"),code==83?"Win Shift S":code==82?"Win Shift R":"Win Shift T");
                 if(code==82)break;
                 var position=player.Position;
                 if(code==83){
@@ -101,7 +113,10 @@ sealed partial class Motion {
                 File.AppendAllText(LogPath,"Timer display affinity "+affinity+Environment.NewLine);
             }
             await Task.Delay(750);
-            foreach(byte key in new byte[]{83,84,44}){
+            await CheckPrint(window);
+            Check(Recording && video==running && !running.Stopping,"PrintScreen keeps recording");
+            for(int step=0;step<3;step++){
+                byte key=(byte)(step==1?84:83);
                 Check(GetForegroundWindow()==window,"recording neutral scene");
                 SendShortcut(key);
                 await Task.Delay(530);
@@ -109,13 +124,13 @@ sealed partial class Motion {
                 Check(WindowFromPoint(new System.Drawing.Point(750,330))==overlay,"overlay above fixture");
                 Check(Btn("video").Content is Border,"stop icon replaces camera");
                 Check(Recording && recordingBar.IsVisible && video==running && !running.Stopping && !running.Finished.IsCompleted,"same recorder and visible timer");
-                if(whole && key==83){
+                if(whole && step==0){
                     await Search(Home,null);
                     await Task.Delay(1150);
                     Check(showing && freeze.Opacity<.01 && video==running && !video.Stopping,"Google during full-screen recording");
                     Escape();await Task.Delay(490);
                 }
-                if(whole && key==44){
+                if(whole && step==2){
                     region=new Rect(280,140,840,520);
                     FinishShot(true);
                     await Task.Delay(680);

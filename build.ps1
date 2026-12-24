@@ -1,4 +1,4 @@
-﻿param([switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
+﻿param([switch]$PrintTest,[switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $null=[xml][IO.File]::ReadAllText("$PSScriptRoot\src\Guide.xaml")
@@ -26,7 +26,7 @@ Restore-PackageFile zxing.net 0.16.11 7D39234D668E558B3D374D18116ED57021D7C0DF48
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.0.5'
+$tag='v1.0.6'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -50,9 +50,14 @@ if($LASTEXITCODE){throw 'Toolbar render failed'}
 $app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
 if(!$PartsOnly){Build-Target $bin\ScreenPick $src $app}
-if($Test -or $Lab){
+if($PrintTest -or $Test -or $Lab){
     New-Item -Path out -ItemType Directory -Force | Out-Null
     Copy-Item $bin\*.dll -Destination out -Force
+}
+if($PrintTest -or $Test){
+    Build-Target out\PrintScreenTest ($src+'tests\PrintScreenTest.cs') @('/main:PrintScreenTest')
+    & ".\out\PrintScreenTest.exe"
+    if($LASTEXITCODE){throw 'Test failed PrintScreenTest'}
 }
 if($Test){
     Build-Target out\UpdatesTest @('src\Updates.cs','tests\UpdatesTest.cs') @('/main:UpdatesTest')
