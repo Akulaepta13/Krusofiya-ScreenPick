@@ -1,4 +1,4 @@
-name: Release Krusofiya ScreenPick 1.0.5
+name: Release Krusofiya ScreenPick
 on:
   push:
     tags: ['v1.0.5']

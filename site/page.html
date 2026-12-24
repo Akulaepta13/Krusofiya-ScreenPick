@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="theme-color" content="#0c1e36">
+<link rel="canonical" href="{{url}}">
+<link rel="alternate" hreflang="ru" href="{{home}}">
+<link rel="alternate" hreflang="en" href="{{home}}en/">
+<link rel="alternate" hreflang="x-default" href="{{home}}en/">
+<link rel="icon" href="/media/Dove.ico">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{home}}media/cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/media/practice.jpg" as="image">
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">{{schema}}</script>
+<script defer src="/demo.js"></script>
+</head>
+<body>
+<main>
+<section class="hero" aria-labelledby="title">
+  <div class="panorama" aria-hidden="true"></div>
+  <header class="wrap">
+    <a class="brand" href="{{/|/en/}}"><img width="42" height="42" src="/media/Dove.png" alt="">Krusofiya</a>
+    <nav aria-label="{{Навигация|Navigation}}">
+      <a href="#demo">{{Возможности|Features}}</a>
+      <a href="#guide">{{Установка|Get started}}</a>
+      <a href="{{repo}}">GitHub {{arrow}}</a>
+      <a class="language" href="{{/en/|/}}" lang="{{en|ru}}" hreflang="{{en|ru}}">{{EN|RU}}</a>
+    </nav>
+  </header>
+  <div class="crop" aria-hidden="true">
+    <span class="corner"></span><span class="corner"></span><span class="corner"></span><span class="corner"></span>
+    <svg class="pointer" viewBox="0 0 32 36"><path d="M3 2 27 21 16 22 11 32Z" fill="white" stroke="#142235" stroke-width="1.8" stroke-linejoin="round"/></svg>
+  </div>
+  <div class="wrap headline">
+    <div>
+      <h1 id="title">ScreenPick</h1>
+      <p>{{Сделай скриншот, скопируй текст из видео или найди предмет в Google Lens. Всё с одной панели поверх экрана.|Take a screenshot, copy text from a video or find an object with Google Lens. All from one toolbar over your screen.}}</p>
+      <div class="actions">
+        <a class="install" href="{{setup}}">{{win}}{{Скачать для Windows|Download for Windows}}</a>
+        <a class="watch" href="/media/ScreenPick.mp4">{{play}}{{Демо|Demo}} <time datetime="PT39S">0:39</time></a>
+      </div>
+      <div class="meta">{{Бесплатно|Free}} <i>·</i> v{{version}} <i>·</i> x64 <i>·</i> <a href="{{zip}}">{{Без установки|Portable ZIP}}</a></div>
+      <small>{{Windows 10 и 11 · Интерфейс на русском|Windows 10 and 11 · Russian interface}}</small>
+    </div>
+  </div>
+</section>
+<section class="wrap tour" id="demo">
+  <h2>{{В действии|In action}}</h2>
+  <div class="showcase">
+    <div class="choices" role="group" aria-label="{{Выбери действие|Choose an action}}">{{tabs}}</div>
+    <p id="action" aria-live="polite"></p>
+    <figure id="stage">
+      <div class="viewport"><img id="shot" src="/media/cover.jpg" width="1104" height="622" alt="{{Панель ScreenPick поверх горного пейзажа|ScreenPick toolbar over a mountain lake}}"></div>
+      <figcaption><span>{{Уроки ScreenPick. Поиск и перевод показаны на примерах.|In-app lessons. Search and translation use example results.}}</span>
+        <button hidden type="button" id="motion" data-on="{{Включить анимацию|Play animation}}" data-off="{{Остановить|Stop}}"></button>
+      </figcaption>
+    </figure>
+  </div>
+  <noscript><a href="{{repo}}/blob/main/docs/DEMO.md">{{Посмотреть все уроки|View all lessons}}</a></noscript>
+</section>
+<section class="wrap help" id="guide">
+  <h2>{{Первый запуск|Getting started}}</h2>
+  <div>
+    <details open><summary>{{Как заменить «Ножницы»?|How do I switch from Snipping Tool?}}</summary>
+    <p>{{Запусти установщик и выбери «Использовать ScreenPick по умолчанию». Это включит автозапуск и привычные сочетания клавиш. Чтобы открыть панель, нажми|Run Setup and choose «Использовать ScreenPick по умолчанию» to enable startup and the usual capture shortcuts. Open the toolbar with}} <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> {{или|or}} <kbd>PrtSc</kbd>. {{Сами «Ножницы» останутся на компьютере.|Snipping Tool stays installed.}}</p></details>
+    <details><summary>{{Можно работать без Google?|Can I work offline?}}</summary>
+    <p>{{Да. Выбери «Работать без Google». Снимки, редактор и распознавание текста работают локально. Если включить Google, поиск по картинке отправляет выделенный фрагмент, перевод — распознанный текст. Текстовый запрос уходит по Enter.|Yes. Enable «Работать без Google». Capture, editing and OCR run locally. With Google enabled, Lens receives the crop, and translation sends recognized text. Text searches are sent on Enter.}}</p></details>
+    <details><summary>{{Что нужно для установки?|What do I need?}}</summary>
+    <p>{{Windows 10 начиная с версии 1809 или Windows 11, x64, .NET Framework 4.8. Для функций Google нужен WebView2, для записи MP4 без звука — FFmpeg. Установщик без цифровой подписи, поэтому Windows может показать предупреждение.|Windows 10 (1809+) or Windows 11 x64 with .NET Framework 4.8. Google features need WebView2. Silent MP4 capture requires FFmpeg. Windows may show a warning because the installer is unsigned.}} <a href="{{sums}}">SHA-256</a></p></details>
+    <details><summary>{{Как обновиться?|How do I update?}}</summary><p>{{Начиная с 1.0.4 открой «Настройки → Обновления → Проверить» и нажми «Обновить и перезапустить». Для более ранней версии выйди через настройки и один раз запусти новый установщик. Для переносной версии скачай новый ZIP.|From 1.0.4 open «Настройки → Обновления → Проверить», then choose «Обновить и перезапустить». On older versions quit from Settings and run Setup once. Portable users can download the latest ZIP.}}</p></details>
+  </div>
+</section>
+</main>
+<footer class="wrap"><b>Krusofiya ScreenPick</b><a href="{{repo}}/blob/main/LICENSE">MIT</a><a href="{{repo}}/issues">{{Сообщить об ошибке|Report an issue}}</a><a href="{{repo}}">GitHub {{arrow}}</a></footer>
+<dialog aria-label="{{Семь уроков ScreenPick|Seven ScreenPick lessons}}"><form method="dialog"><button aria-label="{{Закрыть|Close}}">{{close}}</button></form><video controls muted playsinline preload="none" poster="/media/cover.jpg"></video></dialog>
+</body>
+</html>

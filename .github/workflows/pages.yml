@@ -1,0 +1,41 @@
+name: ScreenPick website
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/media/**', 'src/Dove.*', '.github/workflows/pages.yml']
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Release Krusofiya ScreenPick']
+    types: [completed]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build with verified release links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view --json tagName,assets > "$RUNNER_TEMP/release.json"
+          node site/build.mjs "$RUNNER_TEMP/release.json"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/site
+      - uses: actions/deploy-pages@v4
+        id: deployment
