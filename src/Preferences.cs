@@ -521,7 +521,7 @@ sealed partial class Motion {
         var how=Group(rows,"Запись интерфейса");
         var full=new Button{Content="Записать весь экран",IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};
         full.Click+=delegate{if(!Recording){ClosePrefs();RecordScreen();}};
-        Pair(how,"Весь экран с ScreenPick",full,"Через 3 секунды начнётся запись монитора под курсором. Панель, поиск и редактор попадут в видео.");
+        Pair(how,"Весь экран с ScreenPick",full,"Через 3 секунды начнётся запись монитора под курсором. Панель, поиск и редактор попадут в видео. Звук — как выбран на панели записи.");
     }
     void SearchOptions(Panel rows){
         var search=Group(rows,"Google");

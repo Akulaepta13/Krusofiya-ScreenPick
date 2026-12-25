@@ -85,6 +85,7 @@ sealed partial class Motion {
     void InitGestures(){
         ink=Get<Canvas>("ink");tips=Get<Canvas>("tips");
         freeze=Get<Grid>("freeze");still=Get<Image>("still");
+        InitVideoPanel();
         host.PreviewMouseDown+=StartDrag;host.PreviewMouseMove+=MoveDrag;host.PreviewMouseUp+=EndDrag;
         host.PreviewMouseWheel+=Wheel;
         host.LostMouseCapture+=delegate{if(dragging && Mouse.Captured!=host)ClearSelection();};
@@ -98,6 +99,7 @@ sealed partial class Motion {
             var hint=Get<StackPanel>("loadHint");
             Fade(hint,hint.Opacity,1,100);
             nav=0;pending=true;expected=GoogleLens.Manual;
+            UpdateVideoBar();
             web.Session.Navigate(expected);
         };
     }
@@ -124,6 +126,7 @@ sealed partial class Motion {
         shiftReady=activationKey=="Win+Shift+S" || !fromShortcut || !(activationKey??shortcut).Contains("Shift+") || (Keyboard.Modifiers&ModifierKeys.Shift)==0;
         altReady=!fromShortcut || !(activationKey??shortcut).Contains("Alt+") || (Keyboard.Modifiers&ModifierKeys.Alt)==0;
         zoom=1;panX=panY=0;UpdateZoom();
+        videoScreen=DefaultVideoScreen();
         words=new List<OcrWord>();qr=null;
         SelectMode("frame");
         recognition=ReadFrame(frame,version);
@@ -227,7 +230,7 @@ sealed partial class Motion {
         still.RenderTransform=new MatrixTransform(zoom,0,0,zoom,panX,panY);
     }
     void Wheel(object sender,MouseWheelEventArgs e){
-        if(showing || frozen==null || dragging || PrefsOpen || dock.IsMouseOver || tips.IsMouseOver)return;
+        if(showing || frozen==null || dragging || PrefsOpen || dock.IsMouseOver || (videoBar!=null && videoBar.IsMouseOver) || tips.IsMouseOver)return;
         e.Handled=true;
         Point p=e.GetPosition(host),a=Pixel(p);
         zoom=Math.Max(.55,Math.Min(5,zoom*Math.Pow(1.14,e.Delta/120.0)));
@@ -261,7 +264,7 @@ sealed partial class Motion {
             Escape(true);
             if(frozen==null || showing || Mouse.RightButton!=MouseButtonState.Pressed)return;
         }
-        if(dock.IsMouseOver)return;
+        if(dock.IsMouseOver || (videoBar!=null && videoBar.IsMouseOver))return;
         e.Handled=true;
         if(PrefsOpen){ExitPrefs();return;}
         BeginDrag(e.ChangedButton,e.GetPosition(host),e.ClickCount>=2);
@@ -307,7 +310,7 @@ sealed partial class Motion {
         if(!dragging){
             int grip=HitGrip(p);
             if(grip!=0)host.Cursor=grip==Move?Cursors.SizeAll:grip==Left||grip==Right?Cursors.SizeWE:grip==Up||grip==Down?Cursors.SizeNS:grip==5||grip==10?Cursors.SizeNWSE:Cursors.SizeNESW;
-            else if(dock.IsMouseOver || tips.IsMouseOver || PrefsOpen)host.Cursor=null;
+            else if(dock.IsMouseOver || (videoBar!=null && videoBar.IsMouseOver) || tips.IsMouseOver || PrefsOpen)host.Cursor=null;
             else {
                 var pos=Pixel(p);
                 int index=mode=="lens" || ForcePhoto(Keyboard.Modifiers)?-1:OcrSelection.Hit(words,pos,WordScreen(pos));

@@ -159,6 +159,8 @@ sealed partial class Motion {
                     case "previewMs":int ms;if(int.TryParse(value,out ms))Shots.PreviewMs=Math.Max(0,Math.Min(10000,ms));break;
                     case "videoFps":videoFps=value=="30"?30:60;break;
                     case "recordCursor":recordCursor=on;break;
+                    case "soundSystem":soundSystem=on;break;
+                    case "soundMic":soundMic=on;break;
                     case "videoFolder":if(Path.IsPathRooted(value))videoFolder=value;break;
                     case "delay":int d;if(int.TryParse(value,out d))editDelay=Math.Max(100,Math.Min(1500,d));break;
                 }
@@ -174,7 +176,7 @@ sealed partial class Motion {
                 "searchLeft="+Flag(searchLeft),"warm="+Flag(preload.IsChecked==true),"quiet="+Flag(quiet),"color="+Flag(color),"light="+(int)Math.Round(intensity*100),
                 "lang="+lang,"folder="+Shots.Folder,"copy="+Flag(Shots.SaveCopy),
                 "editorFirst="+Flag(editorFirst),"previewMs="+Shots.PreviewMs,
-                "videoFps="+videoFps,"recordCursor="+Flag(recordCursor),"videoFolder="+videoFolder,
+                "videoFps="+videoFps,"recordCursor="+Flag(recordCursor),"soundSystem="+Flag(soundSystem),"soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             if(checkLetters)lines.Add("checkLetters=1");
             if(captureInterface)lines.Add("captureInterface=1");
@@ -201,9 +203,11 @@ sealed partial class Motion {
         mode=name;
         foreach(string other in new[]{"frame","video","lens","type","translate"})Btn(other).Tag=other==name?"active":null;
         if(!desktop)return;
+        if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
         ClearSelection();input.Focus();
         if(mode=="type" || mode=="translate")ShowWords();
         if(mode=="video" && !RegionVideo.Available())VideoHelp();
+        UpdateVideoBar();
     }
     [DllImport("user32.dll",EntryPoint="GetDC")] static extern IntPtr ScreenDC(IntPtr window);
     [DllImport("user32.dll",EntryPoint="ReleaseDC")] static extern int ReturnDC(IntPtr window,IntPtr dc);
@@ -216,9 +220,9 @@ sealed partial class Motion {
     internal sealed class Dib:IDisposable {
         internal readonly IntPtr DC,Data;
         readonly IntPtr map,old;
-        internal Dib(int w,int h){
+        internal Dib(int w,int h,bool topDown=true){
             DC=CreateCompatibleDC(IntPtr.Zero);
-            map=CreateDIBSection(DC,new[]{40,w,-h,32<<16|1,0,0,0,0,0,0},0,out Data,IntPtr.Zero,0);
+            map=CreateDIBSection(DC,new[]{40,w,topDown?-h:h,32<<16|1,0,0,0,0,0,0},0,out Data,IntPtr.Zero,0);
             old=SelectObject(DC,map);
             if(old==IntPtr.Zero || Data==IntPtr.Zero){Dispose();throw new InvalidOperationException("Недостаточно ресурсов для кадра");}
         }
@@ -353,11 +357,15 @@ sealed partial class Motion {
         if(!desktop || animate.IsChecked!=true || !SystemParameters.ClientAreaAnimation || dragging || !host.IsVisible){Dismiss();return;}
         int stamp=version;
         closingPanel=true;
-        if(!showing && !pending && freeze.Opacity>=1)LiveBackdrop(false);
+        if(!showing && !pending && freeze!=null && freeze.Opacity>=1)LiveBackdrop(false);
         int duration=showing?ReturnMs+48:ExitMs;
         if(PrefsOpen)ExitPrefs(duration);
         if(showing || pending)Escape();
         dock.IsHitTestVisible=false;
+        if(videoBar!=null && videoBar.Visibility==Visibility.Visible){
+            videoBar.IsHitTestVisible=false;
+            Fade(videoBar,videoBar.Opacity,0,duration-ExitFadeLead);
+        }
         edges.FadeOut(ExitMs);
         var slide=(TranslateTransform)dock.RenderTransform;
         slide.BeginAnimation(TranslateTransform.YProperty,Ease(slide.Y,-ExitRise,duration));
@@ -384,6 +392,7 @@ sealed partial class Motion {
 #if LOAD
         if(GetForegroundWindow()==previous)restoredAt=At;
 #endif
+        if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
         ClearSelection();
         frozen=null;still.Source=null;words.Clear();recognition=null;
         LiveBackdrop(false);

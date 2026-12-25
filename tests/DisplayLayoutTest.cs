@@ -49,6 +49,16 @@ sealed partial class Motion {
         CheckDisplay(OcrSelection.Hit(new[]{new OcrWord{Bounds=new Rect(30,1080,40,20)}},new Point(40,1079),top)<0,"vertical tolerance crossed seam");
         CheckRecordingScreen(desk,desk);
         CheckDisplay(RegionVideo.Area(desk,new Rect(1900,155,60,35))==new Drawing.Rectangle(-20,35,60,35),"video seam");
+        var deskDisplays=new[]{new Drawing.Rectangle(0,0,1920,1080),new Drawing.Rectangle(1920,120,2560,1440)};
+        CheckDisplay(RegionVideo.Area(desk,new Rect(0,0,1919,1079),deskDisplays)==new Drawing.Rectangle(-1920,-120,1920,1080),"left monitor last pixel");
+        CheckDisplay(RegionVideo.Area(desk,new Rect(1920,120,2559,1439),deskDisplays)==new Drawing.Rectangle(0,0,2560,1440),"right monitor last pixel");
+        CheckDisplay(RegionVideo.Area(desk,new Rect(1900,155,60,35),deskDisplays)==new Drawing.Rectangle(-20,35,60,35),"video seam with displays");
+        foreach(double dpi in new[]{1,1.25,1.5}){
+            double w=1920/dpi,h=1080/dpi;
+            double sx=w/1920,sy=h/1080;
+            var sel=new Rect(0,0,(1919/dpi)/sx,(1079/dpi)/sy);
+            CheckDisplay(RegionVideo.Area(new Drawing.Rectangle(0,0,1920,1080),sel)==new Drawing.Rectangle(0,0,1920,1080),"DPI "+dpi);
+        }
         try{
             CheckRecordingScreen(desk,new Drawing.Rectangle(Drawing.Point.Empty,desk.Size));
             throw new Exception("accepted stale recording coordinates");

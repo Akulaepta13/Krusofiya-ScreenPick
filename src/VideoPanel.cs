@@ -1,0 +1,156 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Forms=System.Windows.Forms;
+using Drawing=System.Drawing;
+
+sealed partial class Motion {
+    bool soundSystem,soundMic;
+    int videoScreen;
+    int[] monitorOrder=new int[0];
+    Border videoBar;
+    StackPanel monitors;
+    Button screenVideo,systemSound,micSound;
+    System.Windows.Shapes.Path systemSlash,micSlash;
+    TextBlock soundState;
+
+    void InitVideoPanel(){
+        videoBar=Get<Border>("videoBar");
+        monitors=Get<StackPanel>("monitors");
+        screenVideo=Btn("screenVideo");
+        systemSound=Btn("systemSound");
+        micSound=Btn("micSound");
+        systemSlash=Get<System.Windows.Shapes.Path>("systemSlash");
+        micSlash=Get<System.Windows.Shapes.Path>("micSlash");
+        soundState=Get<TextBlock>("soundState");
+        screenVideo.Click+=delegate{StartWholeScreenVideo();};
+        screenVideo.MouseEnter+=delegate{PreviewMonitor(true);};
+        screenVideo.MouseLeave+=delegate{PreviewMonitor(false);};
+        screenVideo.GotKeyboardFocus+=delegate{PreviewMonitor(true);};
+        screenVideo.LostKeyboardFocus+=delegate{PreviewMonitor(false);};
+        systemSound.Click+=delegate{ToggleSound(true);input.Focus();};
+        micSound.Click+=delegate{ToggleSound(false);input.Focus();};
+        UpdateSoundUi();
+        dock.SizeChanged+=delegate{if(videoBar!=null && videoBar.Visibility==Visibility.Visible)PositionVideoBar();};
+    }
+
+    void PositionVideoBar(){
+        double dockH=dock.ActualHeight>0?dock.ActualHeight:57;
+        videoBar.Margin=new Thickness(dock.Margin.Left,dock.Margin.Top+dockH+8,dock.Margin.Right,0);
+    }
+
+    int DefaultVideoScreen(){
+        if(displays==null || displays.Length<=1)return 0;
+        for(int i=0;i<displays.Length;i++)if(ScreenRect(displays[i])==panelPixels)return i;
+        return 0;
+    }
+
+    void UpdateVideoBar(){
+        if(videoBar==null)return;
+        bool show=desktop && frozen!=null && mode=="video" && !showing && !pending && !Recording;
+        if(!show){
+            videoBar.Visibility=Visibility.Collapsed;
+            return;
+        }
+        PositionVideoBar();
+        BuildMonitorChips();
+        UpdateSoundUi();
+        if(videoBar.Visibility!=Visibility.Visible){
+            videoBar.Visibility=Visibility.Visible;
+            if(animate.IsChecked==true){
+                var move=(TranslateTransform)videoBar.RenderTransform;
+                move.BeginAnimation(TranslateTransform.YProperty,Glide(-6,0,180));
+                videoBar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,180));
+            }else{
+                videoBar.BeginAnimation(UIElement.OpacityProperty,null);
+                videoBar.Opacity=1;
+            }
+        }
+    }
+
+    void BuildMonitorChips(){
+        monitors.Children.Clear();
+        if(!Multiple || displays==null){videoScreen=0;monitorOrder=new[]{0};return;}
+        if(videoScreen<0 || videoScreen>=displays.Length)videoScreen=DefaultVideoScreen();
+        monitorOrder=Enumerable.Range(0,displays.Length).OrderBy(i=>displays[i].X).ThenBy(i=>displays[i].Y).ToArray();
+        for(int k=0;k<monitorOrder.Length;k++){
+            int idx=monitorOrder[k];
+            var d=displays[idx];
+            var chip=new Button{Width=34,Content=(k+1).ToString(),Tag=idx==videoScreen?"active":null,
+                ToolTip="Экран "+(k+1)+" · "+d.Width+" × "+d.Height};
+            System.Windows.Automation.AutomationProperties.SetName(chip,"Экран "+(k+1)+" · "+d.Width+" × "+d.Height);
+            chip.Click+=delegate{videoScreen=idx;UpdateMonitorChips();PreviewMonitor(true,idx);input.Focus();};
+            chip.MouseEnter+=delegate{PreviewMonitor(true,idx);};
+            chip.MouseLeave+=delegate{PreviewMonitor(false);};
+            chip.GotKeyboardFocus+=delegate{PreviewMonitor(true,idx);};
+            chip.LostKeyboardFocus+=delegate{PreviewMonitor(false);};
+            monitors.Children.Add(chip);
+        }
+    }
+
+    void UpdateMonitorChips(){
+        for(int k=0;k<monitors.Children.Count && k<monitorOrder.Length;k++){
+            var btn=monitors.Children[k] as Button;
+            if(btn!=null)btn.Tag=monitorOrder[k]==videoScreen?"active":null;
+        }
+    }
+
+    void PreviewMonitor(bool show,int? index=null){
+        if(dragging || !region.IsEmpty || frozen==null)return;
+        if(!show){selection.Clear();Dim(.19);return;}
+        int idx=index??videoScreen;
+        if(displays==null || idx<0 || idx>=displays.Length)return;
+        selection.Show(frozen,new Rect(panX,panY,host.Width*zoom,host.Height*zoom),View(ScreenRect(displays[idx])),false,null,false,false,new Point());
+        Dim(.31,animate.IsChecked==true?120:1);
+    }
+
+    void StartWholeScreenVideo(){
+        if(Recording || displays==null || videoScreen<0 || videoScreen>=displays.Length)return;
+        var targetBounds=displays[videoScreen];
+        targetBounds.Offset(desktopBounds.Left,desktopBounds.Top);
+        var screen=Array.Find(Forms.Screen.AllScreens,s=>s.Bounds==targetBounds);
+        if(screen==null){Notice("Экран не найден. Откройте панель ещё раз.");return;}
+        BeginRecording(screen);
+    }
+
+    void ToggleSound(bool system){
+        if(system){
+            if(!soundSystem){
+                string problem=SoundCapture.Check(true,false);
+                if(problem!=null){ShowSoundProblem(problem,false);return;}
+            }
+            soundSystem=!soundSystem;
+        }else{
+            if(!soundMic){
+                string problem=SoundCapture.Check(false,true);
+                if(problem!=null){ShowSoundProblem(problem,true);return;}
+            }
+            soundMic=!soundMic;
+        }
+        UpdateSoundUi();
+        Persist();
+    }
+
+    void ShowSoundProblem(string message,bool mic){
+        string settingsUri=mic?"ms-settings:privacy-microphone":"ms-settings:sound";
+        if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(message),ActionButton("Параметры",delegate{OpenExternal(settingsUri);}));
+        else Shots.Status("Запись экрана",message);
+    }
+
+    void UpdateSoundUi(){
+        if(systemSound==null)return;
+        systemSound.Tag=soundSystem?"active":null;
+        micSound.Tag=soundMic?"active":null;
+        systemSlash.Visibility=soundSystem?Visibility.Collapsed:Visibility.Visible;
+        micSlash.Visibility=soundMic?Visibility.Collapsed:Visibility.Visible;
+        const string sysTip="Звук компьютера — всё, что звучит на устройстве вывода по умолчанию, включая другие приложения";
+        const string micTip="Микрофон по умолчанию";
+        systemSound.ToolTip=sysTip+(soundSystem?" (вкл.)":" (выкл.)");
+        micSound.ToolTip=micTip+(soundMic?" (вкл.)":" (выкл.)");
+        System.Windows.Automation.AutomationProperties.SetName(systemSound,"Звук компьютера, "+(soundSystem?"включён":"выключен"));
+        System.Windows.Automation.AutomationProperties.SetName(micSound,"Микрофон, "+(soundMic?"включён":"выключен"));
+        soundState.Text=soundSystem&&soundMic?"Компьютер + микрофон":soundSystem?"Звук компьютера":soundMic?"Микрофон":"Без звука";
+    }
+}

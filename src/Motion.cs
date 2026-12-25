@@ -229,6 +229,8 @@ sealed partial class Motion {
         var y=(TranslateTransform)dock.RenderTransform;
         dock.BeginAnimation(UIElement.OpacityProperty,Glide(dock.Opacity,quiet?.32:1,animate.IsChecked==true?124:1));
         y.BeginAnimation(TranslateTransform.YProperty,Glide(y.Y,quiet?-6:0,animate.IsChecked==true?153:1));
+        if(videoBar!=null && videoBar.Visibility==Visibility.Visible)
+            videoBar.BeginAnimation(UIElement.OpacityProperty,Glide(videoBar.Opacity,quiet?.32:1,animate.IsChecked==true?124:1));
     }
     void Escape(bool fresh=false){
         if(PrefsOpen && !closingPanel && !restoring){ExitPrefs();return;}
@@ -240,6 +242,7 @@ sealed partial class Motion {
         bool held=move && HoldPage();
         double dim=veil.Opacity;
         pending=showing=priming=homeReady=false;nav=primeNav=0;
+        UpdateVideoBar();
         Get<Grid>("browserLayer").IsHitTestVisible=false;
         Get<Border>("offline").Visibility=Visibility.Collapsed;
         Btn("manual").Visibility=Visibility.Collapsed;
@@ -465,6 +468,7 @@ sealed partial class Motion {
         bool reuse=expected==Home && homeReady;
         priming=false;nav=0;
         pending=firstPage=true;
+        UpdateVideoBar();
         title.Text="Поиск";
         back.Visibility=Visibility.Collapsed;
         Get<FrameworkElement>("symbol").Visibility=Visibility.Visible;

@@ -145,6 +145,7 @@ sealed partial class Motion {
     }
 
     internal async Task CheckPreferences(){
+        InitGestures();
         animate.IsChecked=false;
         CheckGuide();
         offline=false;
@@ -192,7 +193,7 @@ sealed partial class Motion {
                 PreferencePalette(view,true,false);
             }
             if(i==1){
-                var pre=Descendants<CheckBox>(rows).First();pre.IsChecked=true;pre.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                var pre=Descendants<CheckBox>(rows).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Сначала открыть редактор");pre.IsChecked=true;pre.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 RequirePref(editorFirst,"editor first");
                 var slider=Descendants<Slider>(rows).Single();slider.Value=0;
                 RequirePref(Shots.PreviewMs==0 && !Descendants<RadioButton>(rows).First().IsEnabled,"disable thumbnail");
@@ -205,6 +206,8 @@ sealed partial class Motion {
                 RequirePref(await accepting && Shots.Folder==target,"folder dialog");
             }
             if(i==2){
+                RequirePref(!soundSystem && !soundMic,"sound defaults off");
+                soundSystem=true;soundMic=true;
                 Descendants<RadioButton>(rows).First().IsChecked=true;
                 var cursor=Descendants<CheckBox>(rows).Single();cursor.IsChecked=false;cursor.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 RequirePref(videoFps==30 && !recordCursor,"video settings");
@@ -243,10 +246,10 @@ sealed partial class Motion {
         }
         RequirePref(!PrefsOpen && !host.IsVisible && boot==null,"closed preferences");
         var saved=File.ReadAllLines(settingsFile);
-        foreach(var line in new[]{"light=115","key=","folder="+target,"videoFolder="+target,"videoFps=30","recordCursor=0","previewMs=5000","editorFirst=1","delay=650","theme=light","corner=3","lang=en","searchLeft=1"})
+        foreach(var line in new[]{"light=115","key=","folder="+target,"videoFolder="+target,"videoFps=30","recordCursor=0","soundSystem=1","soundMic=1","previewMs=5000","editorFirst=1","delay=650","theme=light","corner=3","lang=en","searchLeft=1"})
             RequirePref(saved.Contains(line),"missing "+line);
-        Shots.PreviewMs=3600;videoFps=60;recordCursor=true;editorFirst=false;editDelay=300;LoadSettings();
-        RequirePref(Shots.PreviewMs==5000 && videoFps==30 && !recordCursor && editorFirst && editDelay==650,"persisted values reloaded");
+        Shots.PreviewMs=3600;videoFps=60;recordCursor=true;soundSystem=false;soundMic=false;editorFirst=false;editDelay=300;LoadSettings();
+        RequirePref(Shots.PreviewMs==5000 && videoFps==30 && !recordCursor && soundSystem && soundMic && editorFirst && editDelay==650,"persisted values reloaded");
         OpenPrefs();
         RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==8 && guideVisits==2,"second intro visit");
         ClosePrefs();LoadSettings();OpenPrefs();

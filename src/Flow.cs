@@ -265,6 +265,7 @@ sealed partial class Motion {
         earliestPaint=animate.IsChecked==true?(side?185:225):0;
         loaded=revealed=checkingPaint=false;
         showing=true;
+        UpdateVideoBar();
         var layer=Get<Grid>("browserLayer");
         layer.BeginAnimation(UIElement.OpacityProperty,null);
         layer.Opacity=0;

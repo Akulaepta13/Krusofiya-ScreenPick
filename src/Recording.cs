@@ -16,6 +16,8 @@ internal sealed partial class RegionVideo {
     volatile Process encoder;
     internal readonly Stopwatch Elapsed=new Stopwatch();
     internal readonly Task<string> Finished;
+    internal readonly Drawing.Rectangle Captured;
+    internal string SoundWarning;
     internal volatile bool Stopping;
 
     internal static bool MediaAvailable(){
@@ -46,9 +48,17 @@ internal sealed partial class RegionVideo {
         throw new FileNotFoundException("FFmpeg не найден");
     }
 
-    internal static Drawing.Rectangle Area(Drawing.Rectangle screen,Rect selection){
-        var area=Drawing.Rectangle.FromLTRB(screen.Left+(int)Math.Floor(selection.Left),screen.Top+(int)Math.Floor(selection.Top),
-            screen.Left+(int)Math.Ceiling(selection.Right),screen.Top+(int)Math.Ceiling(selection.Bottom));
+    internal static Drawing.Rectangle Area(Drawing.Rectangle screen,Rect selection,Drawing.Rectangle[] displays=null){
+        // Selection is in desktop pixels relative to screen.Location. A pointer resting on the last
+        // column/row of a display reports that pixel's index, not the display edge.
+        const double Slack=.02;
+        int left=(int)Math.Floor(selection.Left+Slack),top=(int)Math.Floor(selection.Top+Slack);
+        int right=(int)Math.Ceiling(selection.Right-Slack),bottom=(int)Math.Ceiling(selection.Bottom-Slack);
+        foreach(var d in displays??new[]{new Drawing.Rectangle(Drawing.Point.Empty,screen.Size)}){
+            if(selection.Top<d.Bottom && selection.Bottom>d.Top && selection.Right>=d.Right-1-Slack && selection.Right<d.Right)right=Math.Max(right,d.Right);
+            if(selection.Left<d.Right && selection.Right>d.Left && selection.Bottom>=d.Bottom-1-Slack && selection.Bottom<d.Bottom)bottom=Math.Max(bottom,d.Bottom);
+        }
+        var area=Drawing.Rectangle.FromLTRB(screen.Left+left,screen.Top+top,screen.Left+right,screen.Top+bottom);
         if(area.Width<16 || area.Height<16 || !screen.Contains(area))throw new ArgumentException("Выдели область от 16 × 16 пикселей");
         return area;
     }
@@ -87,11 +97,13 @@ internal sealed partial class RegionVideo {
         };
         return Process.Start(start);
     }
-    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true,Task<bool> start=null){
+    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true,Task<bool> start=null,SoundCapture sound=null){
         if(fps!=30 && fps!=60)throw new ArgumentOutOfRangeException("fps");
+        if(exe!=null && sound!=null)throw new ArgumentException("sound");
+        Captured=area;
         var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
         if(exe==null){
-            Finished=RecordWindows(file,area,fps,cursor,start);
+            Finished=RecordWindows(file,area,fps,cursor,start,sound);
             return;
         }
         try {encoder=Launch(exe,area,direct,fps,cursor);Elapsed.Start();}
@@ -188,10 +200,23 @@ sealed partial class Motion {
             if(whole!=null)ReadTheme();
             var screen=whole==null?Forms.SystemInformation.VirtualScreen:whole.Bounds;
             if(whole==null)CheckRecordingScreen(desktopBounds,screen);
-            var area=whole==null?RegionVideo.Area(screen,region):screen;
+            var area=whole==null?RegionVideo.Area(screen,region,displays):screen;
             var monitor=whole??Forms.Screen.FromRectangle(area);
-            var exe=RegionVideo.FindEncoder();
-            if(exe==null && !RegionVideo.Available()){VideoHelp();return;}
+            bool system=soundSystem,mic=soundMic;
+            string exe=null;
+            if(system || mic){
+                if(!RegionVideo.MediaAvailable()){
+                    const string msg="Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».";
+                    if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(msg),ActionButton("Настройки",OpenPrefsVideo));
+                    else Shots.Status("Запись недоступна",msg);
+                    return;
+                }
+                string problem=SoundCapture.Check(system,mic);
+                if(problem!=null){ShowSoundProblem(problem,mic);return;}
+            }else{
+                exe=RegionVideo.FindEncoder();
+                if(exe==null && !RegionVideo.Available()){VideoHelp();return;}
+            }
             if(keys!=null)keys.VideoKey=true;
             string directory=videoFolder;
             int fps=videoFps;
@@ -207,10 +232,25 @@ sealed partial class Motion {
             action.Click+=delegate{StopRecording();};
             DockPanel.SetDock(action,Dock.Right);
             size.TextAlignment=TextAlignment.Center;
-            var row=new DockPanel{Children={dot,time,action,size}};
+            var row=new DockPanel{Children={dot,time}};
+            double barWidth=234;
+            if(system){
+                row.Children.Add(new System.Windows.Shapes.Path{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
+                    Stroke=host.Foreground,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                    Data=Geometry.Parse("M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"),ToolTip="Записывается звук компьютера"});
+                barWidth+=24;
+            }
+            if(mic){
+                row.Children.Add(new System.Windows.Shapes.Path{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
+                    Stroke=host.Foreground,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+                    Data=Geometry.Parse("M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8"),ToolTip="Записывается микрофон"});
+                barWidth+=24;
+            }
+            row.Children.Add(action);
+            row.Children.Add(size);
             bar=new Window{Title="ScreenPick · Запись экрана",WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
                 AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,ShowActivated=false,Topmost=true,
-                Left=host.Left,Top=host.Top,Width=234,Height=48,FontFamily=host.FontFamily,Foreground=host.Foreground,
+                Left=host.Left,Top=host.Top,Width=barWidth,Height=48,FontFamily=host.FontFamily,Foreground=host.Foreground,
                 Content=new Border{CornerRadius=new CornerRadius(24),BorderThickness=new Thickness(1),
                     BorderBrush=(Brush)host.FindResource("Separator"),Background=(Brush)host.FindResource("Glass"),Child=row}};
             bar.Resources.MergedDictionaries.Add(host.Resources);
@@ -232,12 +272,14 @@ sealed partial class Motion {
                 SetWindowDisplayAffinity(new WindowInteropHelper(bar).Handle,0x11);
             if(animate.IsChecked==true)bar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,145));
             var path=Path.Combine(directory,"ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4");
-            if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task);
+            if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task,(system||mic)?new SoundCapture(system,mic):null);
             for(int count=3;count>0;count--){
                 time.Text="Через "+count;
                 await Task.Delay(1000);
                 if(bar!=recordingBar)return;
             }
+            if(whole!=null && !Array.Exists(Forms.Screen.AllScreens,s=>s.DeviceName==whole.DeviceName && s.Bounds==whole.Bounds))
+                throw new IOException("Экран отключён или изменил положение. Запись отменена.");
             CheckRecordingScreen(screen,whole==null?Forms.SystemInformation.VirtualScreen:Forms.Screen.FromRectangle(area).Bounds);
             // Only a single display at the desktop origin maps unambiguously to DXGI output 0.
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
@@ -255,10 +297,14 @@ sealed partial class Motion {
             string saved=await video.Finished;
             if(saved==null)return;
             windowsVideoFailed=false;
-            if(host.IsVisible)Notice("Видео сохранено");
+            if(video.SoundWarning!=null){
+                if(host.IsVisible)Notice("Видео сохранено · "+video.SoundWarning);
+                else Shots.Status("Видео сохранено",video.SoundWarning+" "+saved);
+            }else if(host.IsVisible)Notice("Видео сохранено");
             else Shots.Status("Видео сохранено",saved);
         }catch(Exception ex){
-            if(prepared!=null && prepared.Finished.IsFaulted && !prepared.Elapsed.IsRunning){
+            if(ex is SoundException)Shots.Status("Запись не начата",ex.Message);
+            else if(prepared!=null && prepared.Finished.IsFaulted && !prepared.Elapsed.IsRunning){
                 windowsVideoFailed=true;
                 Shots.Status("Windows не смогла начать запись","Откройте «Настройки → Запись видео».");
             }else if(host.IsVisible)Notice(ex.Message);

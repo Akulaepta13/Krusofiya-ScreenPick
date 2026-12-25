@@ -16,6 +16,8 @@ sealed partial class Motion {
     bool started;
     [DllImport("user32.dll")] static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
     [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(System.Drawing.Point p);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x,int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags,int dx,int dy,uint data,UIntPtr extra);
     [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr hwnd,out uint affinity);
     static void Check(bool pass,string text){
         if(!pass)throw new Exception(text);
@@ -88,7 +90,33 @@ sealed partial class Motion {
             Check(mode=="video" && GetForegroundWindow()==overlay,"repeat shortcut");
             videoFolder=Path.Combine(videoFolder,Guid.NewGuid().ToString("N"));
             bool whole=Array.IndexOf(Environment.GetCommandLineArgs(),"--screen")>=0;
-            if(whole){
+            bool buttonMode=Array.IndexOf(Environment.GetCommandLineArgs(),"--button")>=0;
+            bool audioMode=Array.IndexOf(Environment.GetCommandLineArgs(),"--audio")>=0;
+            System.Media.SoundPlayer tone=null;
+            if(audioMode){
+                soundSystem=true;UpdateSoundUi();
+                var ms=new MemoryStream();
+                using(var bw=new BinaryWriter(ms,System.Text.Encoding.ASCII,true)){
+                    int n=44100*6;
+                    bw.Write(new[]{'R','I','F','F'});bw.Write(36+n*2);
+                    bw.Write(new[]{'W','A','V','E','f','m','t',' '});bw.Write(16);bw.Write((short)1);bw.Write((short)1);
+                    bw.Write(44100);bw.Write(88200);bw.Write((short)2);bw.Write((short)16);
+                    bw.Write(new[]{'d','a','t','a'});bw.Write(n*2);
+                    for(int i=0;i<n;i++)bw.Write((short)Math.Round(32767*0.2*Math.Sin(2*Math.PI*440*i/44100.0)));
+                }
+                ms.Position=0;
+                tone=new System.Media.SoundPlayer(ms);
+                tone.PlayLooping();
+            }
+            if(buttonMode){
+                Check(videoBar.Visibility==Visibility.Visible,"videoBar visible in video mode");
+                var center=screenVideo.PointToScreen(new Point(screenVideo.ActualWidth/2,screenVideo.ActualHeight/2));
+                SetCursorPos((int)center.X,(int)center.Y);
+                await Task.Delay(80);
+                mouse_event(2,0,0,0,UIntPtr.Zero);mouse_event(4,0,0,0,UIntPtr.Zero);
+                await Task.Delay(180);
+                Check(region.IsEmpty,"button click did not start drag");
+            }else if(whole){
                 Escape();await Task.Delay(490);
                 var b=Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
                 Check(GetForegroundWindow()==window && b==Forms.Screen.FromHandle(window).Bounds &&
@@ -106,6 +134,7 @@ sealed partial class Motion {
                 if(GetForegroundWindow()!=window)throw new Exception("Fixture lost during countdown");
             }
             Check(Recording && video!=null,"started");
+            if(buttonMode)Check(video.Captured==Forms.Screen.FromHandle(overlay).Bounds,"button recorded panel monitor");
             var running=video;
             if(whole){
                 uint affinity;
@@ -149,6 +178,17 @@ sealed partial class Motion {
             SendShortcut(82);
             for(int i=0;i<80 && Recording;i++)await Task.Delay(70);
             var file=Directory.GetFiles(videoFolder,"*.mp4").Single();
+            if(tone!=null){
+                tone.Stop();tone.Dispose();
+                string enc=RegionVideo.FindEncoder();
+                string prb=enc==null?null:Path.Combine(Path.GetDirectoryName(enc),"ffprobe.exe");
+                if(prb!=null && File.Exists(prb)){
+                    var p=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(prb,"-v error -show_entries stream=codec_name -of csv=p=0 \""+file+"\""){
+                        UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true});
+                    string s=p.StandardOutput.ReadToEnd();p.WaitForExit();
+                    Check(s.Contains("aac"),"VideoTest --audio has AAC stream: "+s);
+                }
+            }
             Check(error==null && !Recording && new FileInfo(file).Length>5000,"stop with Win Shift R");
             Check(!Recording && host.IsVisible && mode=="frame" && Btn("video").Content==cameraIcon,"stop leaves screenshot active and restores camera");
             SetSnipKeys(false);Check(!snipKeys,"disabled shortcuts");
