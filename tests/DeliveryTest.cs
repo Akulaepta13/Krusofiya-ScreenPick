@@ -174,6 +174,37 @@ internal static class DeliveryTest {
             GetForegroundWindow()==Handle(fixture),"new capture cancels entry and preserves focus");
         await Until(()=>!Shots.Busy,"cancelled animation did not cancel delivery");
     }
+    static async Task LongDrag(){
+        Shots.ClipboardOnly=true;
+        var thumb=await Capture(9,false);
+        var from=Center(thumb);
+        var to=Center(fixture);
+        var source=Handle(thumb);
+        var target=Handle(fixture);
+        Forms.Cursor.Position=from;
+        await Task.Delay(80);
+        Check(WindowFromPoint(from)==source && WindowFromPoint(to)==target &&
+            Forms.Control.MouseButtons==Forms.MouseButtons.None && GetForegroundWindow()==target,"long drag starts on preview");
+        bool busy=false,visible=false;
+        thumb.QueryContinueDrag+=delegate{busy=Shots.Busy;};
+        await Task.Run(delegate{
+            mouse_event(2,0,0,0,0);
+            try{
+                Thread.Sleep(80);
+                Forms.Cursor.Position=new Pixel(from.X-16,from.Y);
+                Thread.Sleep(120);
+                if(WindowFromPoint(to)!=target)return;
+                Forms.Cursor.Position=to;
+                Thread.Sleep(Shots.PreviewMs+450);
+                visible=IsWindowVisible(source);
+            }finally{
+                if(WindowFromPoint(Forms.Cursor.Position)!=target)Forms.Cursor.Position=from;
+                mouse_event(4,0,0,0,0);
+            }
+        });
+        Check(visible && busy,"preview and session survive drag past timeout");
+        await Until(()=>!Shots.Busy && Popup<Canvas>()==null,"drag releases session and restarts preview timeout");
+    }
     static async Task Retry(){
         Shots.ClipboardOnly=false;
         string name=@"Local\ScreenPick.Delivery."+Guid.NewGuid().ToString("N");
@@ -306,6 +337,7 @@ internal static class DeliveryTest {
             await Task.Delay(160);
             Check(seq==GetClipboardSequenceNumber() && Directory.GetFiles(dir).Length==0,"local open and close does not export");
             fixture.Activate();
+            await LongDrag();
             await Series();
             Check(Directory.GetFiles(dir).Length==0,"clipboard-only series leaves no files");
             await Retry();

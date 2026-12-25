@@ -159,7 +159,7 @@ sealed partial class Motion {
         }
     }
 
-    static void WaitForFrame(int frames){
+    static void WaitForFrame(int frames,LightHost opening=null){
         // Rendering precedes composition. Multiple callbacks can share the same timestamp.
         var painted=new DispatcherFrame();
         var fallback=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(85)};
@@ -169,6 +169,14 @@ sealed partial class Motion {
             var time=((RenderingEventArgs)e).RenderingTime;
             if(time==previous)return;
             previous=time;
+            if(opening!=null){
+                opening.EnsureOpening();
+                if(!opening.Ready)return;
+                // The first layout may have used this entire interval. Allow the light to be presented.
+                fallback.Stop();fallback.Start();
+                opening=null;
+                return;
+            }
             if(--frames==0)painted.Continue=false;
         };
         CompositionTarget.Rendering+=next;
@@ -256,7 +264,7 @@ sealed partial class Motion {
                 default:ui.ActivateKey(request);break;
             }
             if(pipe!=null){
-                WaitForFrame(2);
+                WaitForFrame(2,ui.edges.Started?ui.edges:null);
                 var first=FirstGesture.Read(pipe);
                 pipe.Dispose();
                 if(first.button<0 || !ui.host.IsVisible){

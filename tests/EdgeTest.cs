@@ -6,6 +6,24 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 internal sealed partial class LightHost {
+    internal bool PendingHandoff(int monitors){
+        if(monitors==2)SetScreens(new[]{new Rect(0,0,640,360),new Rect(640,0,640,360)});
+        Play(.86,360);
+        Measure(new Size(1280,360));
+        Arrange(new Rect(0,0,1280,360));
+        UpdateLayout();
+        // The worker cannot deliver its dispatcher callback until this method returns.
+        EnsureOpening();
+        bool visible=false;
+        Post(group=>{
+            visible=group.Children.Count==monitors;
+            foreach(EdgeLight edge in group.Children)
+                visible&=((DrawingVisual)VisualTreeHelper.GetChild(edge,0)).Opacity>0;
+        });
+        Stop();
+        return visible;
+    }
+
     internal bool StartsBeforeLayout(int monitors){
         if(monitors==2)SetScreens(new[]{new Rect(0,0,640,360),new Rect(640,0,640,360)});
         Play(.86,520);
@@ -73,8 +91,13 @@ static class EdgeTest {
     }
     [STAThread] static void Main(string[] args) {
         folder=AppDomain.CurrentDomain.BaseDirectory;
-        foreach(int count in new[]{1,2})Assert(new LightHost().StartsBeforeLayout(count),"lost opening light on "+count+" screen(s)");
-        Console.WriteLine("PASS play before first layout on one and two screens");
+        foreach(int count in new[]{1,2}){
+            Assert(new LightHost().StartsBeforeLayout(count),"lost opening light on "+count+" screen(s)");
+            var host=new LightHost();
+            Assert(host.PendingHandoff(count),"dark frame during handoff on "+count+" screen(s)");
+            Assert(host.StartsBeforeLayout(count),"lost repeat after handoff on "+count+" screen(s)");
+        }
+        Console.WriteLine("PASS play before first layout, delayed handoff and repeat on one and two screens");
         var edge=new EdgeLight();
         Layout(edge,Width,Height);
         edge.Play(.86);

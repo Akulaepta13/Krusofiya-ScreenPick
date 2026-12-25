@@ -9,18 +9,34 @@ using System.Windows.Threading;
 // Keep only the decorative light on its own dispatcher, never the capture or user input.
 internal sealed partial class LightHost : FrameworkElement {
     readonly HostVisual layer=new HostVisual();
-    ContainerVisual lights;
+    readonly VisualCollection layers;
+    ContainerVisual lights,local;
+    volatile bool arranged;
     Rect[] screens;
     Action<ContainerVisual> queued;
     bool started;
     static double Now {get{return Stopwatch.GetTimestamp()*1000d/Stopwatch.Frequency;}}
 
     internal LightHost(){
+        layers=new VisualCollection(this);
+        layers.Add(layer);
         IsHitTestVisible=false;
-        AddVisualChild(layer);
     }
-    protected override int VisualChildrenCount {get{return 1;}}
-    protected override Visual GetVisualChild(int index){return layer;}
+    protected override int VisualChildrenCount {get{return layers.Count;}}
+    protected override Visual GetVisualChild(int index){return layers[index];}
+
+    // If the worker hasn't connected by handoff, keep this pulse on the UI thread.
+    // Transfer the pending commands once. The worker takes over on the next capture.
+    internal void EnsureOpening(){
+        if(queued==null)return;
+        local=new ContainerVisual();
+        layers.Add(local);
+        var pending=queued;
+        queued=null;
+        pending(local);
+    }
+    internal bool Started {get{return started;}}
+    internal bool Ready {get{return local!=null || arranged;}}
 
     void Render(){
         var loop=Dispatcher.CurrentDispatcher;
@@ -37,7 +53,8 @@ internal sealed partial class LightHost : FrameworkElement {
         }
     }
     void Post(Action<ContainerVisual> action){
-        if(lights==null)queued+=action;
+        if(local!=null)action(local);
+        else if(lights==null)queued+=action;
         else lights.Dispatcher.BeginInvoke(action,lights);
     }
     void Each(Action<EdgeLight> action){
@@ -68,6 +85,8 @@ internal sealed partial class LightHost : FrameworkElement {
                 edge.Arrange(layout[i]);
                 edge.UpdateLayout();
             }
+            if(group.Dispatcher!=Dispatcher && layout.Length>0 && layout[0].Width>0 && layout[0].Height>0)
+                arranged=true;
         });
     }
     protected override void OnRenderSizeChanged(SizeChangedInfo change){
@@ -93,8 +112,16 @@ internal sealed partial class LightHost : FrameworkElement {
             if(left>0)edge.FadeOut(left);else edge.Stop();
         });
     }
-    internal void Stop(){if(started)Each(edge=>edge.Stop());}
+    internal void Stop(){
+        if(!started)return;
+        Each(edge=>edge.Stop());
+        if(local==null)return;
+        layers.Remove(local);
+        local=null;
+        Resize();
+    }
     internal void Shutdown(){
+        if(local!=null)Stop();
         if(started)Post(edge=>edge.Dispatcher.BeginInvokeShutdown(DispatcherPriority.Background));
     }
 }

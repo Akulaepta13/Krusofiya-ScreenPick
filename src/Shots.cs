@@ -199,7 +199,8 @@ internal static class Shots {
         }
     }
     static int delivering;
-    internal static bool Busy {get{return delivering!=0 || CanRetry;}}
+    static Window dragSource;
+    internal static bool Busy {get{return delivering!=0 || dragSource!=null || CanRetry;}}
     static async Task Deliver(Failure job){
         delivering++;
         try{await DeliverImage(job);}
@@ -367,7 +368,7 @@ internal static class Shots {
             leaving=false;
             slide.BeginAnimation(TranslateTransform.XProperty,Arrive(slide.X,0,155));
         };
-        body.MouseLeave+=delegate{if(window==preview && !body.IsMouseCaptured)timer.Start();};
+        body.MouseLeave+=delegate{if(window==preview && window!=dragSource && !body.IsMouseCaptured)timer.Start();};
         body.MouseRightButtonUp+=delegate{Clear();};
         body.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){
             anchor=e.GetPosition(window);
@@ -377,7 +378,7 @@ internal static class Shots {
         };
         body.LostMouseCapture+=delegate{
             if(motion)Press(press,1);
-            if(window==preview && !body.IsMouseOver)timer.Start();
+            if(window==preview && window!=dragSource && !body.IsMouseOver)timer.Start();
         };
         body.MouseLeftButtonUp+=delegate{
             if(!body.IsMouseCaptured)return;
@@ -389,9 +390,12 @@ internal static class Shots {
             editor.Show();
         };
         body.MouseMove+=async delegate(object sender,MouseEventArgs e){
-            if(!body.IsMouseCaptured || (e.GetPosition(window)-anchor).Length<6)return;
-            body.ReleaseMouseCapture();timer.Stop();
+            if(dragSource!=null || !body.IsMouseCaptured || (e.GetPosition(window)-anchor).Length<6)return;
+            // DoDragDrop pumps messages, including MouseLeave and the session idle timer.
+            dragSource=window;
             try {
+                timer.Stop();
+                body.ReleaseMouseCapture();
                 var file=shot.File;
                 if(shot.Writing!=null){
                     try {file=await shot.Writing;}
@@ -403,7 +407,10 @@ internal static class Shots {
                 data.SetImage(shot.Image);
                 DragDrop.DoDragDrop(body,data,DragDropEffects.Copy);
             } catch(Exception){body.ToolTip="Не удалось перетащить. Откройте снимок в редакторе.";}
-            finally {if(window==preview && !body.IsMouseOver)timer.Start();}
+            finally {
+                dragSource=null;
+                if(window==preview && !body.IsMouseOver)timer.Start();
+            }
         };
     }
 }
