@@ -467,6 +467,9 @@ sealed partial class Motion {
         row.Children.Add(change);row.Children.Add(caption);Row(rows,row);
     }
     void PictureOptions(Panel rows){
+        var capture=Group(rows,"Захват");
+        Switch(capture,"Снимать интерфейс ScreenPick",captureInterface,b=>captureInterface=b,
+            "Вызовите панель ещё раз, чтобы выделить её, окно поиска или настройки.");
         var files=Group(rows,"После выделения");
         Switch(files,"Сначала открыть редактор",editorFirst,b=>editorFirst=b,
             "Копирование и сохранение только по вашей команде. Для одного кадра зажмите Shift.");

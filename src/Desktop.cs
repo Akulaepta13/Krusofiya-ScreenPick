@@ -37,7 +37,7 @@ sealed partial class Motion {
         int on=1;
         DwmSetWindowAttribute(window,transitionsForcedDisabled,ref on,sizeof(int));
     }
-    bool snipKeys=true,offline,checkLetters;
+    bool snipKeys=true,offline,checkLetters,captureInterface;
     readonly Windows.UI.ViewManagement.UISettings systemColors=new Windows.UI.ViewManagement.UISettings();
     bool lightTheme,contrastTheme;
     void ReadTheme(){
@@ -101,7 +101,11 @@ sealed partial class Motion {
     }
     void ActivateKey(string chord){
         if(installingUpdate)return;
-        if(TryPrintDesktop(chord,animate.IsChecked==true))return;
+        if(TryPrintDesktop(chord,animate.IsChecked==true,captureInterface))return;
+        if(captureInterface && host.IsVisible && !host.ShowActivated && chord!="Win+Shift+R" && chord!="Win+Shift+T"){
+            repeatAfterHandoff=true;
+            return;
+        }
         activationKey=chord;fromShortcut=true;
         try{if(chord=="Win+Shift+R")VideoMode();else Capture();}
         finally{activationKey=null;fromShortcut=false;}
@@ -129,6 +133,7 @@ sealed partial class Motion {
             string[] lines=File.ReadAllLines(settingsFile);
             ReadShortcuts(lines,out shortcut,out snipKeys);
             ReadShotOptions(lines);
+            captureInterface=Array.IndexOf(lines,"captureInterface=1")>=0;
             foreach(string row in lines){
                 var pair=row.Split(new[]{'='},2);
                 if(pair.Length!=2)continue;
@@ -172,6 +177,7 @@ sealed partial class Motion {
                 "videoFps="+videoFps,"recordCursor="+Flag(recordCursor),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             if(checkLetters)lines.Add("checkLetters=1");
+            if(captureInterface)lines.Add("captureInterface=1");
             if(!automaticUpdates)lines.Add("updates=0");
             if(guideVisits>0)lines.Add("guideVisits="+guideVisits);
             if(Updates.ParseVersion(skippedVersion)!=null)lines.Add("skipUpdate="+skippedVersion);
@@ -216,10 +222,12 @@ sealed partial class Motion {
             old=SelectObject(DC,map);
             if(old==IntPtr.Zero || Data==IntPtr.Zero){Dispose();throw new InvalidOperationException("Недостаточно ресурсов для кадра");}
         }
-        internal void Copy(Drawing.Rectangle bounds){
+        internal void Copy(Drawing.Rectangle bounds,bool layered=false){
+            const int SourceCopy=0xCC0020,CaptureBlt=0x40000000;
             var screen=ScreenDC(IntPtr.Zero);
             try{
-                if(screen==IntPtr.Zero || !BitBlt(DC,0,0,bounds.Width,bounds.Height,screen,bounds.X,bounds.Y,0xCC0020) || !GdiFlush())
+                if(screen==IntPtr.Zero || !BitBlt(DC,0,0,bounds.Width,bounds.Height,screen,bounds.X,bounds.Y,
+                    SourceCopy|(layered?CaptureBlt:0)) || !GdiFlush())
                     throw new InvalidOperationException("Не удалось получить кадр с дисплея");
             }finally{if(screen!=IntPtr.Zero)ReturnDC(IntPtr.Zero,screen);}
         }
@@ -229,10 +237,10 @@ sealed partial class Motion {
             if(DC!=IntPtr.Zero)DeleteDC(DC);
         }
     }
-    static BitmapSource Grab(Drawing.Rectangle bounds,bool flash=false){
+    static BitmapSource Grab(Drawing.Rectangle bounds,bool flash=false,bool layered=false){
         int w=bounds.Width,h=bounds.Height;
         using(var raw=new Dib(w,h)){
-            raw.Copy(bounds);
+            raw.Copy(bounds,layered);
             if(flash)ScreenFlash.Start(bounds);
             var frame=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,raw.Data,checked(w*h*4),w*4);
             frame.Freeze();return frame;
@@ -240,28 +248,39 @@ sealed partial class Motion {
     }
     [DllImport("user32.dll",EntryPoint="GetAsyncKeyState")] static extern short ButtonState(int code);
     BitmapSource earlyFrame;
-    bool earlyButtonFree;
+    bool earlyButtonFree,repeatAfterHandoff;
     void Capture(){
         if(closed || installingUpdate)return;
         double began=Immediate.Now;
         if(ScreenFlash.Stop())FlushDesktop();
-        if(PrefsOpen){ClosePrefs();FlushDesktop();}
-        if(host.IsVisible){Dismiss();FlushDesktop();}
-        bool quick=fromShortcut && activationKey!="Win+Shift+R" && activationKey!="Win+Shift+T" &&
-            (earlyFrame!=null?earlyButtonFree:ButtonState(1)>=0);
+        bool snapshot=fromShortcut && activationKey!="Win+Shift+R" && activationKey!="Win+Shift+T";
+        bool quick=snapshot && (earlyFrame!=null?earlyButtonFree:ButtonState(1)>=0);
         var initial=earlyFrame;earlyFrame=null;
-        if(initial==null)previous=GetForegroundWindow();
         var bounds=Forms.SystemInformation.VirtualScreen;
         var cursor=initial==null?Forms.Cursor.Position:earlyCursor??Forms.Cursor.Position;
         earlyCursor=null;
-        SetApplication(previous);
-        if(Shots.Hide())FlushDesktop();
+        bool include=captureInterface && snapshot && initial==null && (host.IsVisible || PrefsOpen || Shots.PopupVisible);
+        bool reuse=include && host.IsVisible;
+        var oldPanel=reuse?PanelArea:Rect.Empty;
+        double nextTop=reuse && dock.Opacity>0?dock.Margin.Top+dock.ActualHeight+12:0;
         try{
+            if(Recording){recordingBar.Hide();FlushDesktop();}
+            // Flatten the visible UI before clearing it. Keep just one interactive overlay.
+            if(include)initial=Grab(bounds,layered:true);
+            if(PrefsOpen){ClosePrefs();if(!include)FlushDesktop();}
+            if(host.IsVisible){
+                Dismiss(reuseHost:reuse);
+                if(!reuse)FlushDesktop();
+            }
+            if(!reuse){
+                if(initial==null || include)previous=GetForegroundWindow();
+                SetApplication(previous);
+            }
+            if(Shots.Hide() && !include)FlushDesktop();
             ReadTheme();
 #if LOAD
             grabStart=At;
 #endif
-            if(Recording){recordingBar.Hide();FlushDesktop();}
             var frame=initial??Grab(bounds);
 #if LOAD
             grabEnd=At;
@@ -271,7 +290,9 @@ sealed partial class Motion {
             var matrix=HwndSource.FromHwnd(hwnd).CompositionTarget.TransformFromDevice;
             host.Width=bounds.Width*matrix.M11;host.Height=bounds.Height*matrix.M22;
             LayoutDisplays(bounds,Displays(bounds),cursor);wide=false;
-            StartFrame(frame);
+            if(nextTop>0 && oldPanel==PanelArea && nextTop+dock.ActualHeight+72<PanelArea.Bottom)
+                dock.Margin=PanelMargin(0,nextTop-PanelArea.Top);
+            StartFrame(frame,include);
             if(activationKey=="Win+Shift+T")SelectMode("type");
             if(host.ShowActivated)EnterBar(false,(int)Math.Min(68,Immediate.Now-began+27));
             else if(fastEntry){
@@ -345,7 +366,7 @@ sealed partial class Motion {
         await Task.Delay(duration);
         if(!closed && version==stamp && closingPanel)Dismiss();
     }
-    void Dismiss(bool restoreFocus=true,bool keepSettings=false){
+    void Dismiss(bool restoreFocus=true,bool keepSettings=false,bool reuseHost=false){
         closingPanel=false;fastEntry=false;needsBar=false;
         if(!desktop){host.Close();return;}
         if(showing || pending){
@@ -356,8 +377,9 @@ sealed partial class Motion {
             preferences.Owner=null;
             preferences.ShowInTaskbar=true;
         }else ClosePrefs();
-        restoreFocus=restoreFocus && (host.IsActive || GetForegroundWindow()==previous);
-        StopFlow();edges.Stop();host.Hide();
+        restoreFocus=!reuseHost && restoreFocus && (host.IsActive || GetForegroundWindow()==previous);
+        StopFlow();edges.Stop();
+        if(!reuseHost)host.Hide();
         if(restoreFocus && previous!=IntPtr.Zero)SetForegroundWindow(previous);
 #if LOAD
         if(GetForegroundWindow()==previous)restoredAt=At;

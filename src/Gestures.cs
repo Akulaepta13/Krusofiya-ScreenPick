@@ -109,8 +109,9 @@ sealed partial class Motion {
     bool ForcePhoto(ModifierKeys keys){
         return modifying || mode=="lens" || (altReady && (keys&ModifierKeys.Alt)!=0);
     }
-    void StartFrame(BitmapSource frame){
-        ++version;frozen=frame;
+    bool interfaceFrame;
+    void StartFrame(BitmapSource frame,bool withInterface=false){
+        ++version;frozen=frame;interfaceFrame=withInterface;
         LiveBackdrop(false);
         still.Source=frozen;freeze.Visibility=Visibility.Visible;
         freeze.BeginAnimation(UIElement.OpacityProperty,null);freeze.Opacity=1;
@@ -204,7 +205,8 @@ sealed partial class Motion {
         var size=pill.DesiredSize;
         Canvas.SetLeft(pill,Math.Max(area.Left+8,Math.Min(center.X-size.Width*.5,area.Right-size.Width-8)));
         double top=Math.Max(area.Top+6,Math.Min(center.Y-size.Height,area.Bottom-size.Height-8));
-        if(area==PanelArea && top<dock.Margin.Top+dock.ActualHeight+6 && Math.Abs(center.X-PanelCenter)<(dock.ActualWidth+size.Width)*.5)
+        if(area==PanelArea && top+size.Height+6>dock.Margin.Top && top<dock.Margin.Top+dock.ActualHeight+6 &&
+           Math.Abs(center.X-PanelCenter)<(dock.ActualWidth+size.Width)*.5)
             top=dock.Margin.Top+dock.ActualHeight+8;
         Canvas.SetTop(pill,top);
         tips.Children.Add(pill);
@@ -408,7 +410,7 @@ sealed partial class Motion {
         if(animate.IsChecked==true)marks.BeginAnimation(UIElement.OpacityProperty,Glide(.82,1,88));
         picked=OcrSelection.Readable(selected);
         sourceText=null;
-        if(checkLetters && mode!="translate" && selected!=words && previous!=IntPtr.Zero){
+        if(checkLetters && !interfaceFrame && mode!="translate" && selected!=words && previous!=IntPtr.Zero){
             var screen=desktopBounds;
             Func<Rect,Point> center=b=>new Point(screen.Left+b.X+b.Width/2,screen.Top+b.Y+b.Height/2);
             sourceText=ScreenText.Check(previous,center(selected[0].Bounds),center(selected[selected.Count-1].Bounds),picked);

@@ -242,8 +242,9 @@ internal static class Shots {
     static readonly List<Shot> series=new List<Shot>();
     static Window preview,notice;
     static DispatcherTimer life;
+    internal static bool PopupVisible {get{return preview!=null || notice!=null;}}
     public static bool Hide(){
-        bool visible=preview!=null || notice!=null;
+        bool visible=PopupVisible;
         if(preview!=null){preview.Close();preview=null;}
         if(life!=null && !life.IsEnabled)life.Start();
         if(notice!=null){notice.Close();notice=null;}

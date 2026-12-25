@@ -5,12 +5,12 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
 sealed partial class Motion {
-    static bool TryPrintDesktop(string chord,bool animateFlash){
+    static bool TryPrintDesktop(string chord,bool animateFlash,bool withInterface=false){
         if(chord!="PrintScreen")return false;
         try{
-            if(ScreenFlash.Stop() | Shots.Hide())FlushDesktop();
+            if(ScreenFlash.Stop() | (!withInterface && Shots.Hide()))FlushDesktop();
             var bounds=Forms.SystemInformation.VirtualScreen;
-            var image=Grab(bounds,animateFlash);
+            var image=Grab(bounds,animateFlash,withInterface);
             if(Shots.SortByApp)Shots.SourceApp=ApplicationName(GetForegroundWindow());
             Shots.Publish(image,false);
         }catch(Exception ex){Shots.Status("Не удалось снять экран",ex.Message);}

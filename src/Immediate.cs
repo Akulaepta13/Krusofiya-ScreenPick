@@ -43,6 +43,7 @@ sealed partial class Motion {
         IntPtr previous;
         int button,x0,y0,x,y;
         bool edit,alt,ctrl,released,enter,ignoreShift,ignoreCtrl,ignoreAlt;
+        internal bool RepeatShot;
         volatile bool cancelled;
         readonly StringBuilder query=new StringBuilder();
         internal Immediate(string[] settings){
@@ -238,7 +239,7 @@ sealed partial class Motion {
                         pipe.Write(x0);pipe.Write(y0);pipe.Write(x);pipe.Write(y);
                         pipe.Write(edit);pipe.Write(alt);pipe.Write(ctrl);pipe.Write(released);
                         pipe.Write(query.ToString());pipe.Write(enter);
-                        pipe.Write(chosen);pipe.Write(Handle.ToInt64());
+                        pipe.Write(chosen);pipe.Write(Handle.ToInt64());pipe.Write(RepeatShot);
                         pipe.Flush();
                     });
                     child.StandardOutput.ReadLine();
@@ -267,7 +268,7 @@ sealed partial class Motion {
 
     sealed class FirstGesture {
         internal int button,x0,y0,x,y,chosen;
-        internal bool edit,alt,ctrl,released,enter;
+        internal bool edit,alt,ctrl,released,enter,repeatShot;
         string query;
         IntPtr cover;
         internal void Apply(Motion ui){
@@ -299,7 +300,8 @@ sealed partial class Motion {
             Console.WriteLine("gesture");
             return new FirstGesture{button=pipe.ReadInt32(),x0=pipe.ReadInt32(),y0=pipe.ReadInt32(),x=pipe.ReadInt32(),y=pipe.ReadInt32(),
                 edit=pipe.ReadBoolean(),alt=pipe.ReadBoolean(),ctrl=pipe.ReadBoolean(),released=pipe.ReadBoolean(),
-                query=pipe.ReadString(),enter=pipe.ReadBoolean(),chosen=pipe.ReadInt32(),cover=new IntPtr(pipe.ReadInt64())};
+                query=pipe.ReadString(),enter=pipe.ReadBoolean(),chosen=pipe.ReadInt32(),cover=new IntPtr(pipe.ReadInt64()),
+                repeatShot=pipe.ReadBoolean()};
         }
     }
     static BitmapSource ReadPixels(BinaryReader pipe,out IntPtr source,out Drawing.Rectangle bounds,out double started,out Drawing.Point cursor){

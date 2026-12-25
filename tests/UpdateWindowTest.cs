@@ -148,7 +148,19 @@ sealed partial class Motion {
             RevealDesktop();LoadSettings();
             view=CreatePreferences();
             ExpectWindow(((ListBox)view.FindName("sections")).Items.Count==7 && !host.IsVisible,"intro retired");
+            menu=(ListBox)view.FindName("sections");
+            menu.SelectedIndex=1;
+            var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),"Снимать интерфейс ScreenPick");
+            ExpectWindow(!captureInterface && capture.IsChecked==false,"interface capture defaults off");
+            foreach(bool enabled in new[]{true,false}){
+                capture.IsChecked=enabled;
+                capture.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                captureInterface=!enabled;
+                LoadSettings();
+                ExpectWindow(captureInterface==enabled,"interface capture preference "+enabled);
+            }
             ClosePrefs();
+            Console.WriteLine("PASS interface capture defaults off and persists both states");
             Console.WriteLine("PASS compact and standard settings, update actions, badges, reminders, spinner, themed sidebar, project links, update return and intro lifetime");
         }finally{
             File.Delete(settingsFile);File.Delete(updateCache);Directory.Delete(Path.GetDirectoryName(settingsFile));

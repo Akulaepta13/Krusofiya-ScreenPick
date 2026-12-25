@@ -132,7 +132,10 @@ sealed partial class Motion {
         using(var bindings=new Hotkeys(null,()=>next(key=="PrintScreen"?key:"extra")))
         {
             next=value=>{
-                if(!loop.Continue)return;
+                if(!loop.Continue){
+                    if(value=="Win+Shift+S")first.RepeatShot=true;
+                    return;
+                }
                 if(TryPrintDesktop(value,first.Animations))return;
                 invoked=Immediate.Now;request=value;loop.Continue=false;
             };
@@ -275,6 +278,8 @@ sealed partial class Motion {
                 // Keep the native image behind the newly raised window until DWM presents it.
                 if(ui.host.IsVisible && !ui.closingPanel && !ui.closed)WaitForFrame(2);
                 Console.WriteLine("shown");pipe=null;
+                if(ui.captureInterface && (first.repeatShot || ui.repeatAfterHandoff) && ui.host.IsVisible && !ui.closingPanel)
+                    ui.ActivateKey("Win+Shift+S");
             }
             if(request!="warm")idle.Start();
             app.Run();

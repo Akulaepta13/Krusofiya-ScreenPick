@@ -1,19 +1,19 @@
 ﻿[Setup]
 AppId=Krusofiya.ScreenPick
 AppName=Krusofiya ScreenPick
-AppVersion=1.1.2
+AppVersion=1.1.3
 AppPublisher=Krusofiya
 AppPublisherURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick
 AppSupportURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/issues
 AppUpdatesURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases
 AppMutex=Local\Krusofiya.ScreenPick.Running
-VersionInfoVersion=1.1.2.0
+VersionInfoVersion=1.1.3.0
 DefaultDirName={localappdata}\Programs\Krusofiya\ScreenPick
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
 OutputDir=out
-OutputBaseFilename=Krusofiya-ScreenPick-1.1.2-x64-Setup
+OutputBaseFilename=Krusofiya-ScreenPick-1.1.3-x64-Setup
 SetupIconFile=src\Dove.ico
 UninstallDisplayIcon={app}\ScreenPick.exe
 WizardStyle=modern dynamic

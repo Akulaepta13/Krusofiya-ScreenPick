@@ -53,7 +53,7 @@ for(const en of [false,true]){
    const title=tr('Ссылка на раздел','Link to section')+' «'+text+'»';
    return `<${tag} id="${id}"><span>${text}<a class="anchor" href="#${id}" title="${title}" aria-label="${title}">#</a></span></${tag}>`;
  });
- for(const id of ['in-action','getting-started','setup','offline','requirements','updates']){
+ for(const id of ['in-action','getting-started','setup','offline','self-capture','requirements','updates']){
    assert(html.split('id="'+id+'"').length===2 && html.includes('class="anchor" href="#'+id+'"'));
  }
  assert(html.includes(fields.setup)&&html.includes(fields.zip)&&!html.includes('{{'));

@@ -75,6 +75,49 @@ sealed partial class Motion {
         Capture();await Task.Delay(200);
         Assert(!Multiple && PanelArea.Width==host.Width,"single screen restored after topology change");
     }
+    int BrightPixels(Rect box){
+        var crop=Crop(frozen,box);
+        var pixels=new int[crop.PixelWidth*crop.PixelHeight];
+        crop.CopyPixels(pixels,crop.PixelWidth*4,0);
+        return pixels.Count(c=>((c>>16)&255)>200 && ((c>>8)&255)>200 && (c&255)>200);
+    }
+    async Task CheckInterfaceCapture(IntPtr source){
+        guideVisits=2;
+        preload.IsChecked=false;
+        var bar=new Rect(Pixel(dock.TranslatePoint(new Point(),host)),Pixel(dock.TranslatePoint(new Point(dock.ActualWidth,dock.ActualHeight),host)));
+        ActivateKey("Win+Shift+S");
+        await Task.Delay(540);
+        Assert(!interfaceFrame && BrightPixels(bar)==0,"default shortcut excludes old toolbar");
+        captureInterface=true;
+        input.Text="ScreenPick";
+        await Task.Delay(320);
+        int count=Application.Current.Windows.Count;
+        ActivateKey("Win+Shift+S");
+        await Task.Delay(520);
+        Assert(interfaceFrame && BrightPixels(bar)>60 && input.Text=="" && previous==source,
+            "previous toolbar in pixels, fresh query and original source");
+        Assert(Pixel(dock.TranslatePoint(new Point(),host)).Y>bar.Bottom,"old toolbar exposed for selection");
+        BeginDrag(MouseButton.Left,View(bar.TopLeft),false);
+        Assert(dragging && !photo && Mouse.Captured==host,"region can start on captured toolbar");
+        ClearSelection();
+        var second=Pixel(Center(dock,host));
+        ActivateKey("Ctrl+Alt+K");
+        await Task.Delay(500);
+        Assert(BrightPixels(new Rect(second.X-bar.Width/2,second.Y-20,bar.Width,40))>20 &&
+            Application.Current.Windows.Count==count && previous==source,"custom shortcut captures second toolbar in same host");
+        OpenPrefs();
+        await Task.Delay(460);
+        var header=Pixel(host.PointFromScreen(((FrameworkElement)preferences.FindName("heading")).PointToScreen(new Point())));
+        ActivateKey("Win+Shift+S");
+        await Task.Delay(460);
+        Assert(!PrefsOpen && BrightPixels(new Rect(header.X,header.Y,230,68))>30 && previous==source,
+            "layered settings window captured before close");
+        Escape();await Task.Delay(480);
+        Assert(!host.IsVisible && frozen==null && GetForegroundWindow()==source,"one Escape releases entire capture and restores focus");
+        ActivateKey("Win+Shift+S");
+        await Task.Delay(460);
+        Assert(!interfaceFrame && BrightPixels(bar)==0 && Pixel(Center(dock,host)).Y<bar.Bottom,"normal capture restored");
+    }
     async void Inspect(){
         if(testStarted)return;
         testStarted=true;
@@ -106,6 +149,11 @@ sealed partial class Motion {
             Assert(frozen.PixelWidth==System.Windows.Forms.SystemInformation.VirtualScreen.Width,"physical width");
             Assert(tips.Children.Count==0,"no tutorial strip");
             Assert(GetForegroundWindow()==new WindowInteropHelper(host).Handle,"overlay foreground");
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--self-capture")>=0){
+                await CheckInterfaceCapture(hwnd);
+                File.AppendAllText(LogPath,"ALL PASS");
+                return;
+            }
             QuietBar(true);
             Assert(dock.CacheMode==frameCache,"drag caches the quiet toolbar");
             QuietBar(false);
