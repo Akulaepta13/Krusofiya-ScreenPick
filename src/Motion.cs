@@ -11,7 +11,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 
 sealed partial class Motion {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
@@ -31,8 +30,8 @@ sealed partial class Motion {
     ulong primeNav;
     string expected;
     double compact,expanded,panelWidth;
-    WebView2 web;
-    Task<CoreWebView2> boot;
+    BrowserHost web;
+    Task<BrowserSession> boot;
     bool closed,pending,showing,wide;
     int serial;
     ulong nav;
@@ -128,7 +127,7 @@ sealed partial class Motion {
         };
         host.PreviewKeyDown+=delegate(object s,KeyEventArgs e) {
             if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat) Escape();}
-            if(showing && e.Key==Key.F5){if(revealed && web!=null && web.CoreWebView2!=null)web.Reload();e.Handled=true;}
+            if(showing && e.Key==Key.F5){if(revealed && web!=null && web.Session!=null)web.Session.Reload();e.Handled=true;}
         };
         host.Closed+=delegate {closed=true;serial++;StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
         host.ContentRendered+=delegate {if(!desktop){EnterBar();input.Focus();}};
@@ -160,7 +159,7 @@ sealed partial class Motion {
         Btn("dismiss").Click+=delegate {Escape();};
         Btn("settings").Click+=delegate {OpenPrefs();};
         Btn("expand").Click+=delegate {wide=!wide;sheet.Width=wide?Math.Min(PanelArea.Width-48,1080):panelWidth;};
-        back.Click+=delegate {if(revealed && web!=null && web.CoreWebView2!=null && web.CoreWebView2.CanGoBack)web.GoBack();};
+        back.Click+=delegate {if(revealed && web!=null && web.Session!=null && web.Session.CanGoBack)web.Session.GoBack();};
 #if LOAD
         input.IsReadOnly=true;
         host.PreviewKeyDown+=delegate(object s,KeyEventArgs e){if(e.Key!=Key.Escape)e.Handled=true;};
@@ -251,13 +250,14 @@ sealed partial class Motion {
         if(held)RetreatPage(side,serial);
         else if(move)Retract(side);
         else Fade(sheet,sheet.Opacity,0,animate.IsChecked==true && !fresh && !restoring?94:1);
-        if(web!=null && web.CoreWebView2!=null){
+        if(web!=null && web.Session!=null){
             web.Focusable=false;
-            web.CoreWebView2.IsMuted=true;
-            if(stop)web.Stop();
+            web.Session.Cancel();
+            web.Session.IsMuted=true;
+            if(stop)web.Session.Stop();
             if(held)web.IsEnabled=false;
             else web.Visibility=Visibility.Hidden;
-            if(web.CoreWebView2.Source!="about:blank") ClearPage(serial);
+            ClearPage(serial);
         }
         if(closingPanel)return;
         if(desktop)AfterSearch(fresh);
@@ -272,7 +272,7 @@ sealed partial class Motion {
         s=s.Trim();return s.Length==0?Home:Home+"search?q="+Uri.EscapeDataString(s);
     }
     int generation;
-    Task<CoreWebView2> Engine(){return boot??(boot=Initialize(generation));}
+    Task<BrowserSession> Engine(){return boot??(boot=Initialize(generation));}
     async void Prepare(){
         int id=serial;
         var attempt=Engine();
@@ -325,19 +325,14 @@ sealed partial class Motion {
     }
     void ShowWeb(){
         if(!showing || !revealed || web==null || Get<Border>("offline").IsVisible)return;
-        if(!sheet.IsHitTestVisible){
-#if STEP
-            return;
-#else
-            if(mainShape==null)return;
-#endif
-        }
+        // The native child can paint ahead of a moving WPF clip. FinishOpen calls us again.
+        if(!sheet.IsHitTestVisible)return;
         web.Visibility=Visibility.Visible;
         if(!curtain.IsRunning && exposure<1){
             if(animate.IsChecked==true)StartCurtain();
             else{exposure=1;RoundWeb();}
         }
-        if(sheet.IsHitTestVisible){web.Focusable=true;web.Focus();}
+        web.Focusable=true;web.FocusPage();
     }
     void StartCurtain(){
         curtain.Restart();
@@ -350,10 +345,9 @@ sealed partial class Motion {
     }
     void RevealPage(object sender,EventArgs e){
         if(closed || web==null || !web.IsVisible || !revealed){StopCurtain();return;}
-        if(!sheet.IsHitTestVisible && sheet.Opacity<.97){curtain.Restart();return;}
         exposure=Blend(curtain.Elapsed.TotalMilliseconds,0,134);
         RoundWeb();
-        if(exposure>=1 && sheet.IsHitTestVisible)StopCurtain();
+        if(exposure>=1)StopCurtain();
     }
     void Reset(){
         StopCurtain();browserClip=null;
@@ -362,7 +356,19 @@ sealed partial class Motion {
         boot=null;preload.IsEnabled=true;
         priming=homeReady=false;primeNav=0;
     }
-    async Task<CoreWebView2> Initialize(int stamp){
+    static bool profileStarted;
+    static void StartSearchProfile(){
+        if(profileStarted)return;
+        profileStarted=true;
+        // Let the CLR compile previously used WebView2 methods while the browser starts.
+        var folder=Path.GetDirectoryName(settingsFile);
+        if(!Directory.Exists(folder))return;
+        try{
+            System.Runtime.ProfileOptimization.SetProfileRoot(folder);
+            System.Runtime.ProfileOptimization.StartProfile("Search.jit");
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(NotSupportedException){}
+    }
+    async Task<BrowserSession> Initialize(int stamp){
 #if LOAD
         starts++;initAt=At;
 #endif
@@ -372,7 +378,10 @@ sealed partial class Motion {
         if(closed || stamp!=generation || privateMode)throw new OperationCanceledException();
         return await CreateBrowser(stamp);
     }
-    async Task<CoreWebView2> CreateBrowser(int stamp){
+    async Task<BrowserSession> CreateBrowser(int stamp){
+#if BROWSER_TEST
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"TestBrowser");
+#else
         string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Krusofiya","CircleSnip",
 #if PREVIEW || LOAD
         "LocalCheck"
@@ -380,112 +389,68 @@ sealed partial class Motion {
         "Google"
 #endif
         );
-        var opts=new CoreWebView2EnvironmentOptions{ ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay };
-        var env=await CoreWebView2Environment.CreateAsync(null,path,opts);
-        if(closed || stamp!=generation || privateMode)throw new OperationCanceledException();
-        var view=new WebView2{Visibility=Visibility.Hidden,DefaultBackgroundColor=System.Drawing.Color.FromArgb(34,35,41),Focusable=false};
+#endif
+        var view=new BrowserHost{Visibility=Visibility.Hidden,Focusable=false};
         view.SizeChanged+=delegate{RoundWeb();};
         web=view;Get<Grid>("browserLayer").Children.Add(view);
-        await view.EnsureCoreWebView2Async(env);
+        await view.Start(this,path);
         if(closed || web!=view || stamp!=generation || privateMode)throw new OperationCanceledException();
-        var core=view.CoreWebView2;
         StageWeb();
-        var agent=core.Settings.UserAgent;
-        if(agent.Contains(" Safari/") && !agent.Contains(" Mobile "))
-            core.Settings.UserAgent=System.Text.RegularExpressions.Regex.Replace(agent,@"\(Windows [^)]+\)","(Linux; Android 10; K)")
-                .Replace(" Safari/"," Mobile Safari/").Replace(" Edg/"," EdgA/");
-        core.Settings.AreHostObjectsAllowed=false;
-        core.Settings.IsWebMessageEnabled=false;
-        core.Settings.AreDefaultContextMenusEnabled=false;
-        core.Settings.IsPasswordAutosaveEnabled=false;
-        core.Settings.IsGeneralAutofillEnabled=false;
-        core.Settings.IsStatusBarEnabled=false;
-        core.LaunchingExternalUriScheme+=(s,e)=>e.Cancel=true;
-        core.PermissionRequested+=(s,e)=>e.State=CoreWebView2PermissionState.Deny;
-        core.NewWindowRequested+=(s,e)=>{
-            e.Handled=true;
-            if(!showing || !e.IsUserInitiated || !Http(e.Uri))return;
-            string url=e.Uri;int id=serial;
-            host.Dispatcher.BeginInvoke((Action)delegate { if(id==serial && showing && web==view)core.Navigate(url); });
-        };
-        core.NavigationStarting+=(s,e)=>{
-            if(closed || web!=view){e.Cancel=true;return;}
-            if(e.Uri=="about:blank"){e.Cancel=showing;return;}
-            if(privateMode){e.Cancel=true;return;}
-            if(!Http(e.Uri)){e.Cancel=true;return;}
-            if(!showing){
-                if(translationAddress!=null){
-                    e.Cancel=!new Uri(e.Uri).Equals(new Uri(translationAddress));
-                    return;
-                }
-                if(priming && e.Uri==Home && primeNav==0)primeNav=e.NavigationId;
-                e.Cancel=!(priming && primeNav==e.NavigationId && e.Uri==Home);
-#if RECORD && !STEP
-                if(!e.Cancel)primeStarted=timeline.ElapsedMilliseconds;
-#endif
-#if LOAD
-                if(e.Uri!=Home)failure="unexpected early navigation";
-                if(!e.Cancel)homeAt=At;
-#endif
-                return;
-            }
-            if(pending){
-                if(nav==0 && new Uri(e.Uri).Equals(new Uri(expected)))nav=e.NavigationId;
-                e.Cancel=e.NavigationId!=nav || (expected==GoogleLens.Upload && !GoogleLens.Allowed(e.Uri));
-#if RECORD && !STEP
-                if(!e.Cancel && queryStarted<0)queryStarted=timeline.ElapsedMilliseconds;
-#endif
-#if LOAD
-                if(!e.Cancel && searchAt==0)searchAt=At;
-#endif
-            }else if(e.NavigationId!=nav && !(expected==GoogleLens.Upload && !e.IsUserInitiated && GoogleLens.IsResult(e.Uri)))firstPage=false;
-        };
-        core.SourceChanged+=delegate {
-            if(web!=view || !showing || !Http(core.Source))return;
-            var u=new Uri(core.Source);
-            title.Text=expected==GoogleLens.Upload && GoogleLens.IsResult(core.Source)?"Google Объектив":(u.Scheme=="https" && u.IdnHost=="www.google.com")?"Поиск":u.GetLeftPart(UriPartial.Authority);
-        };
-        core.HistoryChanged+=delegate{
-            if(web!=view || !showing)return;
-            bool hasBack=!firstPage && core.CanGoBack;
-            back.Visibility=hasBack?Visibility.Visible:Visibility.Collapsed;
-            Get<FrameworkElement>("symbol").Visibility=hasBack?Visibility.Collapsed:Visibility.Visible;
-        };
-        core.ContentLoading+=(s,e)=> {
-            if(web==view && nav!=0 && e.NavigationId==nav && pending) PreviewContent(serial,e.NavigationId);
-        };
-        core.DOMContentLoaded+=(s,e)=>{if(web==view)Open(e.NavigationId);};
-        core.NavigationCompleted+=(s,e)=>{
-            if(closed || web!=view)return;
-            if(e.NavigationId==primeNav && priming){
-                homeReady=e.IsSuccess && core.Source==Home;
-#if LOAD
-                if(homeReady)homeDone=At;
-#endif
-                return;
-            }
-            if(e.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled){
-                if(e.NavigationId==nav && showing && desktop && expected==GoogleLens.Upload &&
-                   (!e.IsSuccess || e.HttpStatusCode==404 || e.HttpStatusCode>=500))
-                    OfferManual();
-                Open(e.NavigationId);
-                if(!e.IsSuccess && e.NavigationId==nav && showing){
-                    RevealWeb(serial);
-                    web.Visibility=Visibility.Hidden;
-                    Get<Border>("offline").Visibility=Visibility.Visible;
-                    Btn("retry").Focus();
-                }
-            }
-        };
-        core.ProcessFailed+=(s,e)=>{
-            if(e.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited && !closed)
-                host.Dispatcher.BeginInvoke((Action)delegate{if(!closed && web==view){Reset();if(pending||showing)Escape();}});
-        };
 #if LOAD
         readyAt=At;
-        env.BrowserProcessExited+=delegate { gone.TrySetResult(true); };
 #endif
-        return core;
+        return view.Session;
+    }
+    void NavigationStarted(ulong id,bool preloadHome){
+        if(preloadHome){
+            primeNav=id;
+#if RECORD && !STEP
+            primeStarted=timeline.ElapsedMilliseconds;
+#endif
+#if LOAD
+            homeAt=At;
+#endif
+        }else{
+            nav=id;
+#if RECORD && !STEP
+            if(queryStarted<0)queryStarted=timeline.ElapsedMilliseconds;
+#endif
+#if LOAD
+            if(searchAt==0)searchAt=At;
+#endif
+        }
+    }
+    void UpdateLocation(string url){
+        if(!showing || !Http(url))return;
+        var u=new Uri(url);
+        title.Text=expected==GoogleLens.Upload && GoogleLens.IsResult(url)?"Google Объектив":(u.Scheme=="https" && u.IdnHost=="www.google.com")?"Поиск":u.GetLeftPart(UriPartial.Authority);
+    }
+    void UpdateHistory(bool can){
+        if(!showing)return;
+        bool hasBack=!firstPage && can;
+        back.Visibility=hasBack?Visibility.Visible:Visibility.Collapsed;
+        Get<FrameworkElement>("symbol").Visibility=hasBack?Visibility.Collapsed:Visibility.Visible;
+    }
+    void Completed(ulong id,bool success,int status,CoreWebView2WebErrorStatus error,string url){
+        if(id==primeNav && priming){
+            homeReady=success && url==Home;
+#if LOAD
+            if(homeReady)homeDone=At;
+#endif
+            return;
+        }
+        if(error!=CoreWebView2WebErrorStatus.OperationCanceled){
+            if(id==nav && showing && desktop && expected==GoogleLens.Upload &&
+               (!success || status==404 || status>=500))
+                OfferManual();
+            Open(id);
+            if(!success && id==nav && showing){
+                RevealWeb(serial);
+                web.Visibility=Visibility.Hidden;
+                Get<Border>("offline").Visibility=Visibility.Visible;
+                Btn("retry").Focus();
+            }
+        }
     }
     async void Submit(){
         await Search(Destination(input.Text),null);
@@ -515,9 +480,8 @@ sealed partial class Motion {
             navigateAt=At;
 #endif
             if(reuse && core.Source==Home){
-                nav=primeNav;Open(nav);RevealWeb(id);
-            } else if(png!=null)GoogleLens.Post(core,png);
-            else core.Navigate(expected);
+                core.UseHome(primeNav);nav=primeNav;Open(nav);RevealWeb(id);
+            } else core.Navigate(expected,png);
         }catch(Exception e){
             if(closed || serial!=id)return;
             Reset();Escape();

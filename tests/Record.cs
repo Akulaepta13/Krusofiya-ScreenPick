@@ -120,14 +120,14 @@ sealed partial class Motion {
                         if(error!=null)throw new Exception(error);
                         if(capture.IsFaulted)break;
                         Uri uri;
-                        if(showing && revealed && sheet.IsHitTestVisible && web!=null && web.CoreWebView2!=null &&
-                           Uri.TryCreate(web.CoreWebView2.Source,UriKind.Absolute,out uri) &&
+                        if(showing && revealed && sheet.IsHitTestVisible && web!=null && web.Session!=null &&
+                           Uri.TryCreate(web.Session.Source,UriKind.Absolute,out uri) &&
                            uri.Host=="www.google.com" && uri.AbsolutePath=="/search" &&
-                           web.CoreWebView2.DocumentTitle.Contains("Google"))break;
+                           web.Session.DocumentTitle.Contains("Google"))break;
                     }
                     if(clock.ElapsedMilliseconds-enter>=9000)throw new Exception("No search results");
                     if(primeStarted<first || primeStarted>=enter || queryStarted<enter)throw new Exception("Request order");
-                    string timing=await web.CoreWebView2.ExecuteScriptAsync("(()=>{let n=performance.getEntriesByType('navigation')[0];let p=performance.getEntriesByName('first-contentful-paint')[0];return {transferBytes:n.transferSize,responseStart:n.responseStart,firstContentfulPaint:p?p.startTime:null,google:location.hostname==='www.google.com',search:location.pathname==='/search'}})()");
+                    string timing=await web.Session.ExecuteScriptAsync("(()=>{let n=performance.getEntriesByType('navigation')[0];let p=performance.getEntriesByName('first-contentful-paint')[0];return {transferBytes:n.transferSize,responseStart:n.responseStart,firstContentfulPaint:p?p.startTime:null,google:location.hostname==='www.google.com',search:location.pathname==='/search'}})()");
                     File.WriteAllText(Path.Combine(Film,"timing.json"),timing);
                     await Task.Delay(1400,stop.Token);
                     back=clock.ElapsedMilliseconds;

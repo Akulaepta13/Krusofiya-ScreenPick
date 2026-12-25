@@ -160,7 +160,7 @@ sealed partial class Motion : IDisposable {
             samples,biggest,gaps.Count+1,gaps[(int)(.95*gaps.Count)],gaps[gaps.Count-1]));
     }
     async Task ScrollResults(bool visible){
-        var core=web.CoreWebView2;
+        var core=web.Session;
         var hwnd=new System.Windows.Interop.WindowInteropHelper(host).Handle;
         var old=Cursor.Position;
         var p=web.PointToScreen(new System.Windows.Point(web.ActualWidth*.6,web.ActualHeight*.62));
@@ -184,7 +184,7 @@ sealed partial class Motion : IDisposable {
           const stats=a=>{a.sort((x,y)=>x-y);return [a.length,+a[Math.floor(.95*a.length)].toFixed(1),+a[a.length-1].toFixed(1)]};
           return [Math.round(m.start),Math.round(m.top),Math.round(scrollY),...stats(m.g),...stats(m.s),m.tasks,m.worst,m.script,m.layout].join(',')})()";
         try{
-            host.Activate();web.Focus();await Task.Delay(200);
+            host.Activate();web.FocusPage();await Task.Delay(200);
             for(int i=0;i<3;i++){
                 TestState();
                 SnipTiming.Check(await core.ExecuteScriptAsync(start)=="true","results unavailable");
@@ -231,7 +231,7 @@ sealed partial class Motion : IDisposable {
         await Task.Delay(Math.Max(60,(int)(enter+2100-At))); TestState();
         while((revealAt==0 || layerAt==0) && At-enter<6500){await Task.Delay(50);TestState();}
         SnipTiming.Check(revealAt>0 && layerAt>0,"page missing");
-        var core=web.CoreWebView2;
+        var core=web.Session;
         var uri=new Uri(core.Source);
         bool google=uri.Host=="www.google.com" && (term.Length==0?uri.AbsolutePath=="/":uri.AbsolutePath=="/search");
         SnipTiming.Check(google && core.DocumentTitle.IndexOf("Google",StringComparison.InvariantCultureIgnoreCase)>=0,"landing page differs: "+uri.Host);
@@ -250,7 +250,7 @@ sealed partial class Motion : IDisposable {
         Escape();
         input.Clear();input.SelectedText="ещё";input.Clear();
         await Task.Delay(300);TestState();
-        SnipTiming.Check(core==web.CoreWebView2 && web.CoreWebView2.BrowserProcessId==pid && starts==1 && !showing && !pending,"controller restarted");
+        SnipTiming.Check(core==web.Session && web.Session.BrowserProcessId==pid && starts==1 && !showing && !pending,"controller restarted");
         double end=At;
         string row=string.Format("{0},{1},{2:F3},{3:F3},{4:F3},{5:F3},{6:F3},{7:F3},{8:F3},{9:F3},{10:F3},{11}",(preload.IsChecked==true)?"first":"enter",term==""?"home":"search",key,initAt,readyAt,enter,navigateAt,revealAt,paint,opened,end,starts);
         host.Close();

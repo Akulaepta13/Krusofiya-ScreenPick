@@ -368,6 +368,6 @@ sealed partial class Motion {
         input.Clear();side=false;
         field.BeginAnimation(FrameworkElement.WidthProperty,null);field.Width=compact;target=compact;
         if(!pending && boot!=null && !boot.IsCompleted)++serial;
-        if(priming){priming=false;homeReady=false;if(web!=null && web.CoreWebView2!=null)web.Stop();}
+        if(priming){priming=false;homeReady=false;if(web!=null && web.Session!=null)web.Session.Stop();}
     }
 }

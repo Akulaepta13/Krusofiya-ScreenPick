@@ -43,7 +43,6 @@ sealed partial class Motion {
             host.Topmost=true;host.Activate();
             var core=await Engine();
             var ready=new TaskCompletionSource<bool>();
-            core.NavigationCompleted+=(s,e)=>ready.TrySetResult(e.IsSuccess);
             const string url="https://circlesnip.invalid/scroll";
             byte[] html=System.Text.Encoding.UTF8.GetBytes(@"<!doctype html><meta name='viewport' content='width=device-width'><style>
                 body{margin:0;background:#192233;color:#e0ebff;font:17px Segoe UI}section{margin:12px;padding:20px;background:#25354b;border-radius:18px}
@@ -54,10 +53,14 @@ sealed partial class Motion {
                 function go(t){if(last!==undefined)gaps.push(t-last);last=t;let v=50+(++count*13)%155;
                 document.querySelector('div').style.background='rgb('+v+','+(255-v)+',91)';
                 scrollTo(0,4500+4250*Math.sin(t/910)); requestAnimationFrame(go)}requestAnimationFrame(go)</script>");
-            core.AddWebResourceRequestedFilter(url,Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.Document);
-            core.WebResourceRequested+=(s,e)=>{
-                if(e.Request.Uri==url)e.Response=core.Environment.CreateWebResourceResponse(new MemoryStream(html),200,"OK","Content-Type: text/html; charset=utf-8");
-            };
+            await core.Inspect(c=>{
+                c.NavigationCompleted+=(s,e)=>ready.TrySetResult(e.IsSuccess);
+                c.AddWebResourceRequestedFilter(url,Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.Document);
+                c.WebResourceRequested+=(s,e)=>{
+                    if(e.Request.Uri==url)e.Response=c.Environment.CreateWebResourceResponse(new MemoryStream(html),200,"OK","Content-Type: text/html; charset=utf-8");
+                };
+                return true;
+            });
             await Search(url,null);
             if(await Task.WhenAny(ready.Task,Task.Delay(4000))!=ready.Task || !ready.Task.Result)throw new Exception("Local navigation");
             if(!ready.Task.Result)throw new Exception("Navigation failed");

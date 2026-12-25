@@ -90,7 +90,8 @@ sealed partial class Motion {
             Dim(raw,shade,w,h);
             buffer=new Dib(w,h);
             damage=CreateRectRgn(0,0,0,0);
-            SetWindowPos(Handle,IntPtr.Zero,bounds.X,bounds.Y,2,2,0x14);
+            // Measure at the same DPI as the final window on a mixed-DPI desktop.
+            SetWindowPos(Handle,IntPtr.Zero,bounds.X,bounds.Y,screens.Length>1?w:2,screens.Length>1?h:2,0x14);
             LocatePanel(request);
             panelTime=Now;
             SetWindowPos(Handle,new IntPtr(-1),bounds.X,bounds.Y,w,h,0x40);

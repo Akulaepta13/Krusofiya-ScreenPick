@@ -52,7 +52,7 @@ sealed partial class Motion {
             for(int i=0;i<160 && !revealed && error==null;i++)await Task.Delay(50);
             if(!revealed || error!=null)throw new Exception(error??"No page");
             await Task.Delay(750);
-            if(new Uri(web.CoreWebView2.Source).AbsolutePath!="/search")throw new Exception("No Google results");
+            if(new Uri(web.Session.Source).AbsolutePath!="/search")throw new Exception("No Google results");
             var hwnd=new WindowInteropHelper(host).Handle;Pos size;GetWindowRect(hwnd,out size);
             int w=size.r-size.l,h=size.b-size.t;
             var glyph=(FrameworkElement)token.Children[0];

@@ -46,7 +46,7 @@ sealed partial class Motion{
             Snap("opening",840,0,940);
         }
         await Task.Delay(1400);
-        var core=web.CoreWebView2;
+        var core=web.Session;
         if(new Uri(core.Source).Host!="www.google.com" || core.DocumentTitle!="Google")throw new Exception("Google homepage unavailable");
     }
     async void Inspect(){
@@ -74,9 +74,9 @@ sealed partial class Motion{
             Snap("home",840,0,1080);
             Escape();await Task.Delay(440);
             input.Text="ещё";input.Clear();
-            if(boot!=attempt || core!=web.CoreWebView2)throw new Exception("restart after Esc");
+            if(boot!=attempt || core!=web.Session)throw new Exception("restart after Esc");
             await OpenHome();
-            if(boot!=attempt || core!=web.CoreWebView2)throw new Exception("restart after second search");
+            if(boot!=attempt || core!=web.Session)throw new Exception("restart after second search");
             Escape();await Task.Delay(450);
             File.AppendAllText(LogPath," PASS");
         }catch(Exception e){File.AppendAllText(LogPath,e.ToString());Environment.ExitCode=1;}

@@ -98,7 +98,7 @@ sealed partial class Motion {
             var hint=Get<StackPanel>("loadHint");
             Fade(hint,hint.Opacity,1,100);
             nav=0;pending=true;expected=GoogleLens.Manual;
-            web.CoreWebView2.Navigate(expected);
+            web.Session.Navigate(expected);
         };
     }
     void ReleaseModifier(Key key){
@@ -128,6 +128,11 @@ sealed partial class Motion {
         recognition=ReadFrame(frame,version);
         ReadWords(version,recognition);
     }
+    static BitmapSource OcrFrame(BitmapSource frame,System.Drawing.Rectangle rect){
+        var part=new CroppedBitmap(frame,new Int32Rect(rect.X,rect.Y,rect.Width,rect.Height));
+        part.Freeze();
+        return part;
+    }
     async Task<List<OcrWord>> ReadFrame(BitmapSource frame,int stamp){
         await Task.Delay(95);
         while(stamp==version && dragging && !photo && mode=="frame")await Task.Delay(40);
@@ -136,8 +141,7 @@ sealed partial class Motion {
         var combined=new List<OcrWord>();
         foreach(var rect in displays.OrderByDescending(r=>ScreenRect(r)==panelPixels)){
             if(stamp!=version || showing)throw new OperationCanceledException();
-            var image=await Task.Run(()=>Crop(frame,ScreenRect(rect)));
-            var page=await LocalOcr.Read(image);
+            var page=await Task.Run(()=>LocalOcr.Read(OcrFrame(frame,rect)));
             int line=combined.Count==0?0:combined[combined.Count-1].Line+1;
             foreach(var word in page){
                 word.Bounds.Offset(rect.X,rect.Y);
@@ -303,7 +307,8 @@ sealed partial class Motion {
             if(grip!=0)host.Cursor=grip==Move?Cursors.SizeAll:grip==Left||grip==Right?Cursors.SizeWE:grip==Up||grip==Down?Cursors.SizeNS:grip==5||grip==10?Cursors.SizeNWSE:Cursors.SizeNESW;
             else if(dock.IsMouseOver || tips.IsMouseOver || PrefsOpen)host.Cursor=null;
             else {
-                int index=mode=="lens" || ForcePhoto(Keyboard.Modifiers)?-1:OcrSelection.Hit(words,Pixel(p));
+                var pos=Pixel(p);
+                int index=mode=="lens" || ForcePhoto(Keyboard.Modifiers)?-1:OcrSelection.Hit(words,pos,WordScreen(pos));
                 host.Cursor=index>=0?Cursors.IBeam:Cursors.Cross;
                 if(index>=0 && picked==null && mode=="frame" && region.IsEmpty){
                     var r=View(words[index].Bounds);r.Inflate(2,2);
@@ -326,11 +331,12 @@ sealed partial class Motion {
         if(!photo && EditHeld())editFirst=true;
         pointer=p;MarkDrag();
     }
-    bool IsText(){return photo && !forced && OcrSelection.Hit(words,anchor)>=0;}
+    bool IsText(){return photo && !forced && OcrSelection.Hit(words,anchor,WordScreen(anchor))>=0;}
+    List<OcrWord> SelectedWords(){return OcrSelection.Select(words,anchor,Pixel(pointer),byWord,WordScreen(anchor));}
     void MarkDrag(){
         if(IsText()){
             if(!region.IsEmpty){region=Rect.Empty;selection.Clear();}
-            MarkWords(OcrSelection.Select(words,anchor,Pixel(pointer),byWord),104);
+            MarkWords(SelectedWords(),104);
             return;
         }
         region=DragBounds(Pixel(pointer));DrawFrame();
@@ -356,7 +362,7 @@ sealed partial class Motion {
             try{var result=await recognition;if(id!=requestId || frozen==null || showing)return;words=result;}
             catch(Exception){if(id!=requestId)return;Notice("OCR недоступен. Для поиска по фото нажми Alt и протяни ПКМ.");return;}
         }
-        if(IsText()){SelectText(OcrSelection.Select(words,anchor,Pixel(pointer),byWord));return;}
+        if(IsText()){SelectText(SelectedWords());return;}
         if(photo && !forced && (mode=="type"||mode=="translate")){
             var b=new Rect(anchor,Pixel(pointer));
             var set=words.Where(w=>b.IntersectsWith(w.Bounds)).ToList();
@@ -409,7 +415,7 @@ sealed partial class Motion {
         }
         var r=View(selected[0].Bounds);
         if(mode=="translate"){Translate();return;}
-        TextActions(new Point(r.X+r.Width*.5,r.Top<140?r.Bottom+72:r.Top-8));
+        TextActions(SelectionTip(r,true));
     }
     void CopyText(){
         string text=picked;
@@ -468,7 +474,7 @@ sealed partial class Motion {
         confirmBox=confirm;
         tips.Children.Clear();DrawFrame();
         var box=View(region);
-        Strip(new Point(box.Left+box.Width*.5,box.Bottom+62<host.Height?box.Bottom+55:box.Top-9),
+        Strip(SelectionTip(box,false),
             ActionButton("Искать",async delegate{await SendRegion(false);}),ActionButton("Очистить",ClearSelection));
     }
     void OfferManual(){
@@ -487,7 +493,6 @@ sealed partial class Motion {
         sheet.Margin=side?PanelMargin(searchLeft?18:0,0,searchLeft?0:18):PanelMargin();
         sheet.VerticalAlignment=VerticalAlignment.Center;
         sheet.Height=Math.Min(1100,PanelArea.Height-36);
-        if(!side)host.UpdateLayout();
         Edges(.36);
     }
     void AfterSearch(bool fresh){

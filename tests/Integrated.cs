@@ -156,9 +156,9 @@ sealed partial class Motion {
             privateMode=false;ClearSelection();
             input.Text="Ладога";var first=boot;Submit();
             for(int i=0;i<160 && (!revealed || !sheet.IsHitTestVisible) && error==null;i++)await Task.Delay(50);
-            Check(error==null && revealed && web!=null && new Uri(web.CoreWebView2.Source).AbsolutePath=="/search","early Enter wins prewarm");
+            Check(error==null && revealed && web!=null && new Uri(web.Session.Source).AbsolutePath=="/search","early Enter wins prewarm");
             await Task.Delay(560);Snap("search");
-            var model=web.CoreWebView2;
+            var model=web.Session;
             var refine=await model.ExecuteScriptAsync(@"(()=>{
                 if(location.origin!=='https://www.google.com')return false;
                 const q=document.querySelector('textarea[name=q],input[name=q]');
@@ -174,8 +174,8 @@ sealed partial class Motion {
             input.Clear();StartFrame(source);
             picked="Hello";lang="ru";Translate();
             for(int i=0;i<130 && (!revealed || !sheet.IsHitTestVisible) && error==null;i++)await Task.Delay(50);
-            Check(error==null && revealed && new Uri(web.CoreWebView2.Source).Host=="translate.google.com" &&
-                web.CoreWebView2.Source.Contains("text=Hello") && web.CoreWebView2.Source.Contains("tl=ru"),"translate selected phrase");
+            Check(error==null && revealed && new Uri(web.Session.Source).Host=="translate.google.com" &&
+                web.Session.Source.Contains("text=Hello") && web.Session.Source.Contains("tl=ru"),"translate selected phrase");
             restoring=true;Escape();restoring=false;
             await Task.Delay(300);input.Clear();StartFrame(source);
             var bilingual=new DrawingVisual();
@@ -233,8 +233,8 @@ sealed partial class Motion {
             await Task.Delay(360);
             Check(translationAddress==null && translatedLines==null && frozen==source,"late translation discarded on capture");
             await ReleaseLens(source);
-            for(int i=0;i<180 && (!revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.CoreWebView2.Source)) && error==null;i++)await Task.Delay(50);
-            Check(error==null && revealed && GoogleLens.IsResult(web.CoreWebView2.Source) && side,"Lens embedded, same controller");
+            for(int i=0;i<180 && (!revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.Session.Source)) && error==null;i++)await Task.Delay(50);
+            Check(error==null && revealed && GoogleLens.IsResult(web.Session.Source) && side,"Lens embedded, same controller");
             await Task.Delay(520);Snap("lens");
             restoring=true;Escape();restoring=false;EditRegion();await Task.Delay(360);
             Check(modifying && frozen==source && Math.Abs(region.Width-310)<=1 && boot==first,"revise original image");
@@ -253,16 +253,16 @@ sealed partial class Motion {
                 Check(WindowFromPoint(target)==handle && GetForegroundWindow()==handle && frozen==source && !privateMode &&
                     Keyboard.Modifiers==ModifierKeys.None && System.Windows.Forms.Control.MouseButtons==System.Windows.Forms.MouseButtons.None,"one-click target");
                 mouse_event(8,0,0,0,UIntPtr.Zero);mouse_event(16,0,0,0,UIntPtr.Zero);
-                for(int i=0;i<170 && (!showing || !revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.CoreWebView2.Source));i++)await Task.Delay(55);
-                Check(showing && revealed && region.Width>180 && region.Width<240 && GoogleLens.IsResult(web.CoreWebView2.Source),"one right click sends just the object");
+                for(int i=0;i<170 && (!showing || !revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.Session.Source));i++)await Task.Delay(55);
+                Check(showing && revealed && region.Width>180 && region.Width<240 && GoogleLens.IsResult(web.Session.Source),"one right click sends just the object");
                 restoring=true;Escape();restoring=false;
             }finally{if(System.Windows.Forms.Cursor.Position==target)System.Windows.Forms.Cursor.Position=oldPosition;}
             Check(frozen==source,"synthetic frame is current");
             Btn("whole").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            for(int i=0;i<170 && (!showing || !revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.CoreWebView2.Source));i++)await Task.Delay(55);
-            Check(showing && revealed && region.Width==1920 && region.Height==1080 && GoogleLens.IsResult(web.CoreWebView2.Source),"separate whole frame action");
+            for(int i=0;i<170 && (!showing || !revealed || !sheet.IsHitTestVisible || !GoogleLens.IsResult(web.Session.Source));i++)await Task.Delay(55);
+            Check(showing && revealed && region.Width==1920 && region.Height==1080 && GoogleLens.IsResult(web.Session.Source),"separate whole frame action");
             restoring=true;Escape();restoring=false;ClearSelection();
-            var core=web.CoreWebView2;
+            var core=web.Session;
             await core.CallDevToolsProtocolMethodAsync("Network.enable","{}");
             {
                 await core.CallDevToolsProtocolMethodAsync("Network.emulateNetworkConditions",

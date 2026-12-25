@@ -5,6 +5,32 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
+internal sealed partial class LightHost {
+    internal bool StartsBeforeLayout(int monitors){
+        if(monitors==2)SetScreens(new[]{new Rect(0,0,640,360),new Rect(640,0,640,360)});
+        Play(.86,520);
+        Measure(new Size(1280,360));
+        Arrange(new Rect(0,0,1280,360));
+        UpdateLayout();
+        var wait=new System.Windows.Threading.DispatcherFrame();
+        var timeout=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
+        timeout.Tick+=delegate{wait.Continue=false;};
+        bool visible=false;
+        Post(group=>{
+            bool lit=group.Children.Count==monitors;
+            foreach(EdgeLight edge in group.Children){
+                edge.Frame(680);
+                lit&=((DrawingVisual)VisualTreeHelper.GetChild(edge,4)).Opacity>0;
+            }
+            Dispatcher.BeginInvoke(new Action(delegate{visible=lit;wait.Continue=false;}));
+        });
+        timeout.Start();
+        try{System.Windows.Threading.Dispatcher.PushFrame(wait);}
+        finally{timeout.Stop();Shutdown();}
+        return visible;
+    }
+}
+
 static class EdgeTest {
     const int Width=1280, Height=720;
     static readonly Brush Dark=new SolidColorBrush(Color.FromRgb(21,26,39));
@@ -47,6 +73,8 @@ static class EdgeTest {
     }
     [STAThread] static void Main(string[] args) {
         folder=AppDomain.CurrentDomain.BaseDirectory;
+        foreach(int count in new[]{1,2})Assert(new LightHost().StartsBeforeLayout(count),"lost opening light on "+count+" screen(s)");
+        Console.WriteLine("PASS play before first layout on one and two screens");
         var edge=new EdgeLight();
         Layout(edge,Width,Height);
         edge.Play(.86);

@@ -7,7 +7,7 @@ using System.Windows.Threading;
 
 // The search controller can occupy the input dispatcher for several frames.
 // Keep only the decorative light on its own dispatcher, never the capture or user input.
-internal sealed class LightHost : FrameworkElement {
+internal sealed partial class LightHost : FrameworkElement {
     readonly HostVisual layer=new HostVisual();
     ContainerVisual lights;
     Rect[] screens;
@@ -50,7 +50,7 @@ internal sealed class LightHost : FrameworkElement {
     }
     void Resize(){
         var size=RenderSize;
-        if(size.Width<=0 || size.Height<=0)return;
+        // Play can precede the first arrange. Its targets must exist even at zero size.
         var source=PresentationSource.FromVisual(this);
         double scale=source==null?1:source.CompositionTarget.TransformToDevice.M11;
         var layout=screens??new[]{new Rect(size)};

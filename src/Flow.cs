@@ -7,8 +7,8 @@ using System.Windows.Media.Animation;
 sealed partial class Motion {
     async void ClearPage(int id) {
         await Task.Delay(ReturnMs+70);
-        if(id==serial && !closed && !showing && !pending && web!=null && web.CoreWebView2!=null)
-            web.CoreWebView2.Navigate("about:blank");
+        if(id==serial && !closed && !showing && !pending && web!=null && web.Session!=null)
+            web.Session.Navigate("about:blank");
     }
     void ResetMotion(){
         dock.Clip=null;
@@ -88,7 +88,7 @@ sealed partial class Motion {
             await Task.Delay(i==0?Math.Max(32,(int)(earliestPaint-openTime.ElapsedMilliseconds)):i<4?46:94);
             if(id!=serial || closed || navigation!=nav || web!=view || revealed)return;
             string ready;
-            try {ready=await view.CoreWebView2.ExecuteScriptAsync(script);}
+            try {ready=await view.Session.ExecuteScriptAsync(script);}
             catch(Exception){break;}
             if(id!=serial || closed || navigation!=nav || web!=view || revealed)return;
             if(ready=="true"){RevealWeb(id);return;}
@@ -204,7 +204,7 @@ sealed partial class Motion {
         return new Rect(left,top,w,h);
     }
     void StartFlow(int id){
-        // One clock moves the contour and both clips, even while WebView occupies the UI thread.
+        // One clock moves the contour and both clips.
         var shape=new RectAnimationUsingKeyFrames();
         for(int t=0;t<=Duration;t+=8)
             shape.KeyFrames.Add(new LinearRectKeyFrame(BoundsAt(t),TimeSpan.FromMilliseconds(t)));
@@ -306,6 +306,8 @@ sealed partial class Motion {
         double width=field.ActualWidth;
         field.BeginAnimation(FrameworkElement.WidthProperty,null);
         field.Width=width;
+        // Apply the reset exit transform before measuring the next search.
+        host.UpdateLayout();
         origin=new Rect(dock.TranslatePoint(new Point(),root),dock.RenderSize);
         source=Center(Get<FrameworkElement>("loupe"),root);
         targetIcon=Center(symbol,root);

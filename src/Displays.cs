@@ -48,9 +48,19 @@ sealed partial class Motion {
     Rect TipScreen(Point center){
         if(Multiple)foreach(var screen in displays){
             var rect=ScreenRect(screen,host.Width/desktopBounds.Width,host.Height/desktopBounds.Height);
-            if(rect.Contains(center))return rect;
+            if(rect.Contains(center) && center.X<rect.Right && center.Y<rect.Bottom)return rect;
         }
         return PanelArea;
+    }
+    Rect? WordScreen(Point pixel){return Multiple?(Rect?)DisplayAt(pixel):null;}
+    static Point SelectionTip(Rect box,Rect area,bool text){
+        double y=text?(box.Top-area.Top<140?box.Bottom+72:box.Top-8)
+                     :(box.Bottom+62<area.Bottom?box.Bottom+55:box.Top-9);
+        return new Point(Math.Max(area.Left+1,Math.Min(box.Left+box.Width*.5,area.Right-1)),
+                         Math.Max(area.Top+1,Math.Min(y,area.Bottom-1)));
+    }
+    Point SelectionTip(Rect box,bool text){
+        return SelectionTip(box,TipScreen(new Point(box.Left+box.Width*.5,box.Top+box.Height*.5)),text);
     }
     System.Collections.Generic.List<OcrWord> PanelWords(){
         return Multiple?words.Where(w=>panelPixels.Contains(w.Bounds)).ToList():words;

@@ -52,14 +52,14 @@ sealed partial class Motion {
                         throw new Exception(error??"incomplete reveal");
                     double full=NowMs()-enter;
                     await Task.Delay(700);
-                    var core=web.CoreWebView2;
+                    var core=web.Session;
                     if(new Uri(core.Source).AbsolutePath!="/search" || new Uri(core.Source).Host!="www.google.com" ||
                         !core.DocumentTitle.Contains("Google"))throw new Exception("unexpected document");
                     double t=NowMs(),offset;
                     var value=await core.ExecuteScriptAsync("(()=>{const p=performance.getEntriesByName('first-contentful-paint')[0];return p?p.startTime-performance.now():null})()");
                     if(!double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out offset))throw new Exception("paint missing");
                     Log(string.Format("delay {0} warm {1} paint {2:F0} reveal {3:F0} firstClip {4:F0} fullClip {5:F0}",delay,i,(NowMs()+t)/2+offset-enter,reveal,visible,full));
-                    int[] ids=core.Environment.GetProcessInfos().Select(x=>x.ProcessId).ToArray();
+                    int[] ids=await core.Inspect(c=>c.Environment.GetProcessInfos().Select(x=>x.ProcessId).ToArray());
                     Memory("shown",ids);
                     var close=NowMs();
                     Escape();input.Clear();

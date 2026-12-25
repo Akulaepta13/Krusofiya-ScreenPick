@@ -132,26 +132,27 @@ internal static class LocalOcr {
 }
 
 internal static class OcrSelection {
-    public static int Hit(IList<OcrWord> words,Point p) {
+    public static int Hit(IList<OcrWord> words,Point p,Rect? screen=null) {
         if(words==null)return -1;
         int hit=-1;
         double best=double.PositiveInfinity;
         for(int i=0;i<words.Count;i++){
             var b=words[i].Bounds;
-            if(b.Contains(p))return i;
+            if(p.X<b.Left || p.X>b.Right || screen.HasValue && !screen.Value.Contains(b))continue;
             // Short lowercase glyphs often leave a gap above or below the text baseline.
-            if(p.X<b.Left || p.X>b.Right)continue;
             double d=Math.Max(b.Top-p.Y,p.Y-b.Bottom);
+            if(d<=0)return i;
             if(d<best && d<=Math.Min(3,b.Height*.26)){hit=i;best=d;}
         }
         return hit;
     }
 
-    static int Closest(IList<OcrWord> words,Point p) {
+    static int Closest(IList<OcrWord> words,Point p,Rect? screen) {
         int nearest=0;
         double distance=double.PositiveInfinity;
         for(int i=0;i<words.Count;i++) {
             var b=words[i].Bounds;
+            if(screen.HasValue && !screen.Value.Contains(b))continue;
             double dx=Math.Max(0,Math.Max(b.Left-p.X,p.X-b.Right));
             double dy=Math.Max(0,Math.Max(b.Top-p.Y,p.Y-b.Bottom));
             // Keep the end on the current line when dragging past a short final word.
@@ -161,11 +162,13 @@ internal static class OcrSelection {
         return nearest;
     }
 
-    public static List<OcrWord> Select(IList<OcrWord> words,Point anchor,Point pointer,bool byWords) {
+    public static List<OcrWord> Select(IList<OcrWord> words,Point anchor,Point pointer,bool byWords,Rect? screen=null) {
         var selected=new List<OcrWord>();
-        int start=Hit(words,anchor);
+        int start=Hit(words,anchor,screen);
         if(start<0) return selected;
-        int end=Closest(words,pointer);
+        // Don't snap across the seam until the pointer actually crosses it.
+        if(screen.HasValue && (!screen.Value.Contains(pointer) || pointer.X>=screen.Value.Right || pointer.Y>=screen.Value.Bottom))screen=null;
+        int end=Closest(words,pointer,screen);
         if(start==end && (anchor-pointer).Length<3) {
             var word=words[start];
             if(word.Text.Any(char.IsDigit)) {

@@ -175,6 +175,9 @@ sealed partial class Motion {
         var monitor=Forms.Screen.FromPoint(Forms.Cursor.Position);
         BeginRecording(monitor);
     }
+    static void CheckRecordingScreen(Drawing.Rectangle captured,Drawing.Rectangle current){
+        if(current!=captured)throw new IOException("Расположение экранов изменилось. Выдели область ещё раз.");
+    }
     async void BeginRecording(Forms.Screen whole=null){
         if(Recording || whole==null && (frozen==null || region.IsEmpty))return;
         Window bar=null;
@@ -184,7 +187,7 @@ sealed partial class Motion {
         try {
             if(whole!=null)ReadTheme();
             var screen=whole==null?Forms.SystemInformation.VirtualScreen:whole.Bounds;
-            if(whole==null && (screen.Width!=frozen.PixelWidth || screen.Height!=frozen.PixelHeight))throw new IOException("Размер экрана изменился. Выдели область ещё раз.");
+            if(whole==null)CheckRecordingScreen(desktopBounds,screen);
             var area=whole==null?RegionVideo.Area(screen,region):screen;
             var monitor=whole??Forms.Screen.FromRectangle(area);
             var exe=RegionVideo.FindEncoder();
@@ -235,7 +238,7 @@ sealed partial class Motion {
                 await Task.Delay(1000);
                 if(bar!=recordingBar)return;
             }
-            if((whole==null?Forms.SystemInformation.VirtualScreen:Forms.Screen.FromRectangle(area).Bounds)!=screen)throw new IOException("Размер экрана изменился. Выдели область ещё раз.");
+            CheckRecordingScreen(screen,whole==null?Forms.SystemInformation.VirtualScreen:Forms.Screen.FromRectangle(area).Bounds);
             // Only a single display at the desktop origin maps unambiguously to DXGI output 0.
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
                 (area.Width%2==0 && area.Height%2==0);
@@ -272,6 +275,7 @@ sealed partial class Motion {
     }
     static void PlaceRecordingBar(Window bar,Drawing.Rectangle work,Drawing.Rectangle area){
         var handle=new WindowInteropHelper(bar).EnsureHandle();
+        if(Forms.Screen.AllScreens.Length>1)SetWindowPos(handle,IntPtr.Zero,work.Left,work.Top,0,0,0x15);
         var scale=HwndSource.FromHwnd(handle).CompositionTarget.TransformToDevice;
         int w=(int)Math.Ceiling(bar.Width*scale.M11),h=(int)Math.Ceiling(bar.Height*scale.M22);
         var box=RegionVideo.Bar(work,area,w,h);

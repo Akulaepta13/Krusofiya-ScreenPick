@@ -21,9 +21,9 @@ sealed partial class Motion {
     void CancelTranslation(){
         if(translationAddress==null)return;
         translationAddress=null;++serial;
-        if(web!=null && web.CoreWebView2!=null && !showing){
+        if(web!=null && web.Session!=null && !showing){
             web.Visibility=Visibility.Hidden;
-            web.Stop();ClearPage(serial);
+            web.Session.Stop();ClearPage(serial);
         }
     }
     static readonly Dictionary<string,string> repositoryLabels=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
