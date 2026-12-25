@@ -242,7 +242,7 @@ sealed partial class Motion {
         }
         if(dock.IsMouseOver)return;
         e.Handled=true;
-        if(PrefsOpen){ClosePrefs();input.Focus();return;}
+        if(PrefsOpen){ExitPrefs();return;}
         BeginDrag(e.ChangedButton,e.GetPosition(host),e.ClickCount>=2);
     }
     bool EditHeld(){

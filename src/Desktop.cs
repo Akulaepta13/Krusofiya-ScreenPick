@@ -323,20 +323,21 @@ sealed partial class Motion {
     }
     double firstLight;
     bool closingPanel,fastEntry,needsBar;
-    const int ExitMs=380;
+    const int ExitMs=330,ExitRise=13,ExitFadeLead=20;
     async void CloseOverlay(){
         if(closingPanel)return;
-        if(!desktop || animate.IsChecked!=true || dragging || !host.IsVisible){Dismiss();return;}
+        if(!desktop || animate.IsChecked!=true || !SystemParameters.ClientAreaAnimation || dragging || !host.IsVisible){Dismiss();return;}
         int stamp=version;
         closingPanel=true;
         if(!showing && !pending && freeze.Opacity>=1)LiveBackdrop(false);
         int duration=showing?ReturnMs+48:ExitMs;
+        if(PrefsOpen)ExitPrefs(duration);
         if(showing || pending)Escape();
         dock.IsHitTestVisible=false;
         edges.FadeOut(ExitMs);
         var slide=(TranslateTransform)dock.RenderTransform;
-        slide.BeginAnimation(TranslateTransform.YProperty,Ease(slide.Y,-13,duration));
-        Fade(dock,dock.Opacity,0,duration-20);
+        slide.BeginAnimation(TranslateTransform.YProperty,Ease(slide.Y,-ExitRise,duration));
+        Fade(dock,dock.Opacity,0,duration-ExitFadeLead);
         Fade(veil,veil.Opacity,0,duration);
         await Task.Delay(duration);
         if(!closed && version==stamp && closingPanel)Dismiss();

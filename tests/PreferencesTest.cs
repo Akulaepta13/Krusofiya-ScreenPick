@@ -171,8 +171,10 @@ sealed partial class Motion {
         RequirePref(view.Icon!=null && ((Image)view.FindName("brand")).Source!=null,"branded preferences");
         RequirePref(view.FindName("quit")==null && view.FindName("guide")==null,"no accidental exit or permanent tutorial");
         RequirePref(menu.Items.Count==8 && guideVisits==1,"intro on first visit");
-        for(int i=0;i<menu.Items.Count;i++){
-            menu.SelectedIndex=i;view.UpdateLayout();
+        RequirePref(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro first");
+        for(int position=0;position<menu.Items.Count;position++){
+            menu.SelectedIndex=position;view.UpdateLayout();
+            int i=(int)((ListBoxItem)menu.SelectedItem).Tag;
             RequirePref(rows.ActualWidth>400 && rows.ActualHeight>100,"empty page "+i);
             var item=(ListBoxItem)menu.SelectedItem;
             RequirePref(item.Focus() && item.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) &&
@@ -235,6 +237,10 @@ sealed partial class Motion {
         }
         var esc=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(view),0,Key.Escape){RoutedEvent=Keyboard.KeyDownEvent};
         view.RaiseEvent(esc);
+        if(SystemParameters.ClientAreaAnimation && animate.IsChecked==true){
+            RequirePref(PrefsOpen && !view.IsHitTestVisible,"settings exit in progress");
+            await Task.Delay(ExitMs+100);
+        }
         RequirePref(!PrefsOpen && !host.IsVisible && boot==null,"closed preferences");
         var saved=File.ReadAllLines(settingsFile);
         foreach(var line in new[]{"light=115","key=","folder="+target,"videoFolder="+target,"videoFps=30","recordCursor=0","previewMs=5000","editorFirst=1","delay=650","theme=light","corner=3","lang=en","searchLeft=1"})
@@ -245,6 +251,15 @@ sealed partial class Motion {
         RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==8 && guideVisits==2,"second intro visit");
         ClosePrefs();LoadSettings();OpenPrefs();
         RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==7,"intro retired");
-        ClosePrefs();Quit();
+        ClosePrefs();
+        host.Show();EnterBar();OpenPrefs();
+        var outgoing=preferences;
+        Btn("exit").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if(animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
+            RequirePref(closingPanel && PrefsOpen && !outgoing.IsHitTestVisible,"paired exit started");
+            await Task.Delay(ExitMs+120);
+        }
+        RequirePref(!host.IsVisible && preferences==null,"paired exit complete");
+        Quit();
     }
 }

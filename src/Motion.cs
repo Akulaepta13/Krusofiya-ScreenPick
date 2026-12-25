@@ -231,7 +231,7 @@ sealed partial class Motion {
         y.BeginAnimation(TranslateTransform.YProperty,Glide(y.Y,quiet?-6:0,animate.IsChecked==true?153:1));
     }
     void Escape(bool fresh=false){
-        if(PrefsOpen){ClosePrefs();input.Focus();return;}
+        if(PrefsOpen && !closingPanel && !restoring){ExitPrefs();return;}
         if(!showing && !pending){CloseOverlay();return;}
         ++serial;
         StopCurtain();

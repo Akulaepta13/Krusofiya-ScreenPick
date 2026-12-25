@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -17,9 +18,24 @@ sealed partial class Motion {
     Window preferences;
     bool editorFirst;
     int guideVisits;
-    const int UpdatesSection=6;
+    const int UpdatesSection=6,IntroSection=7;
+    const string KeyboardIcon="M4,5H20Q22,5 22,7V17Q22,19 20,19H4Q2,19 2,17V7Q2,5 4,5M6,10H6.1M10,10H10.1M14,10H14.1M18,10H18.1M8,15H16";
     bool PrefsOpen { get { return preferences!=null && preferences.IsVisible; } }
     void ClosePrefs(){if(preferences!=null)preferences.Close();}
+    async void ExitPrefs(int duration=ExitMs){
+        var view=preferences;
+        if(view==null || !view.IsHitTestVisible)return;
+        if(!view.IsVisible || animate.IsChecked!=true || !SystemParameters.ClientAreaAnimation){
+            ClosePrefs();return;
+        }
+        view.IsHitTestVisible=false;
+        DisableWindowTransition(new System.Windows.Interop.WindowInteropHelper(view).Handle);
+        if(view.WindowState==WindowState.Normal && !double.IsNaN(view.Top))
+            view.BeginAnimation(Window.TopProperty,Ease(view.Top,view.Top-ExitRise,duration));
+        Fade(view,view.Opacity,0,duration-ExitFadeLead);
+        await Task.Delay(duration);
+        if(preferences==view)ClosePrefs();
+    }
 
     static void PreferencePalette(Window window,bool light,bool contrast) {
         var names=new[]{"Paper","Side","Ink","Muted","Accent","OnAccent","Selection","SelectedInk","Hover","Rule","Focus","Group"};
@@ -30,11 +46,13 @@ sealed partial class Motion {
             SystemColors.WindowTextBrush,SystemColors.HighlightBrush,SystemColors.HighlightTextBrush,
             SystemColors.HighlightBrush,SystemColors.HighlightTextBrush,SystemColors.WindowBrush,
             SystemColors.WindowTextBrush,SystemColors.HotTrackBrush,SystemColors.WindowBrush};
+        if(window.Resources.Contains("NightSky"))window.Resources["Sky"]=window.Resources[light?"DaySky":"NightSky"];
         var converter=new BrushConverter();
         for(int i=0;i<names.Length;i++)window.Resources[names[i]]=contrast?system[i]:converter.ConvertFromString(palette[i]);
     }
     void OpenPrefs(){
-        if(installingUpdate)return;
+        if(installingUpdate || closingPanel)return;
+        if(PrefsOpen && !preferences.IsHitTestVisible)ClosePrefs();
         if(PrefsOpen){preferences.Activate();return;}
         CreatePreferences().Show();
     }
@@ -52,7 +70,8 @@ sealed partial class Motion {
                 ((Image)view.FindName("brand")).Source=logo;
             }
         view.KeyDown+=(s,e)=>{
-            if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)view.Close();return;}
+            if(!view.IsHitTestVisible){e.Handled=true;return;}
+            if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)ExitPrefs();return;}
             if(e.Key!=Key.Q || Keyboard.Modifiers!=ModifierKeys.Control)return;
             e.Handled=true;
             if(e.IsRepeat || installingUpdate)return;
@@ -77,6 +96,8 @@ sealed partial class Motion {
         var rows=(StackPanel)view.FindName("rows");
         var preview=(Grid)view.FindName("preview");
         var replay=(Button)view.FindName("replay");
+        var settingsIcon=(Canvas)((Viewbox)Btn("settings").Content).Child;
+        ((System.Windows.Shapes.Path)view.FindName("settingsGlyph")).Data=((System.Windows.Shapes.Path)settingsIcon.Children[0]).Data;
         var sample=new EdgeLight{Width=1192,Height=384};
         ((Viewbox)view.FindName("previewLight")).Child=sample;
         preview.SizeChanged+=delegate{preview.Clip=new RectangleGeometry(new Rect(preview.RenderSize),16,16);};
@@ -85,14 +106,15 @@ sealed partial class Motion {
             else sample.Stop();
         };
         replay.Click+=delegate{play();};
-        ((Button)view.FindName("close")).Click+=delegate{view.Close();};
+        ((Button)view.FindName("close")).Click+=delegate{ExitPrefs();};
         view.Closed+=delegate{
             sample.Stop();preferences=null;refreshUpdates=null;
-            if(host.IsVisible && !closed)input.Focus();
+            if(host.IsVisible && !closed && !closingPanel)input.Focus();
         };
+        ListBoxItem keyboardItem=null;
         var names=new[]{"Клавиши","Снимки","Запись видео","Поиск и перевод","Приватность","Интерфейс","Обновления","Первый запуск"};
         var paths=new[]{
-            "M4,5H20Q22,5 22,7V17Q22,19 20,19H4Q2,19 2,17V7Q2,5 4,5M6,10H6.1M10,10H10.1M14,10H14.1M18,10H18.1M8,15H16",
+            KeyboardIcon,
             "M5,3H19Q21,3 21,5V19Q21,21 19,21H5Q3,21 3,19V5Q3,3 5,3M3,17L8,12 14,18M12,16L17,11 21,15M15,8H15.1",
             "M5 5H13Q15 5 15 7V17Q15 19 13 19H5Q3 19 3 17V7Q3 5 5 5M15 10L21 6V18L15 14",
             "M18,10A8,8 0 1 0 18,10.01M16,16L22,22",
@@ -104,23 +126,28 @@ sealed partial class Motion {
         bool lessons=guideVisits<2;
         for(int i=0;i<names.Length-(lessons?0:1);i++){
             var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Width=24,Height=24,
-                Margin=new Thickness(0,0,11,0),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
+                Margin=new Thickness(0,0,9,0),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
             icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new Binding("Foreground"){
                 RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(ListBoxItem),1)});
-            var item=new ListBoxItem {Content=new StackPanel{Orientation=Orientation.Horizontal,
+            var item=new ListBoxItem {Tag=i,Content=new StackPanel{Orientation=Orientation.Horizontal,
                 Children={icon,new TextBlock{Text=names[i],VerticalAlignment=VerticalAlignment.Center}}}};
+            if(i==0)keyboardItem=item;
             if(i==UpdatesSection){
                 var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=new Thickness(10,0,0,0),Visibility=Visibility.Collapsed};
                 dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");
                 ((StackPanel)item.Content).Children.Add(dot);
                 view.RegisterName("updateDot",dot);
+                view.RegisterName("updatesItem",item);
             }
-            AutomationProperties.SetName(item,names[i]);menu.Items.Add(item);
+            AutomationProperties.SetName(item,names[i]);
+            if(i==IntroSection)menu.Items.Insert(0,item);else menu.Items.Add(item);
         }
+        menu.SizeChanged+=delegate{if(menu.SelectedItem!=null)menu.ScrollIntoView(menu.SelectedItem);};
         menu.SelectionChanged+=delegate{
-            int index=menu.SelectedIndex;
-            if(index<0)return;
+            if(menu.SelectedItem==null)return;
+            menu.ScrollIntoView(menu.SelectedItem);
+            int index=(int)((ListBoxItem)menu.SelectedItem).Tag;
             ((TextBlock)view.FindName("heading")).Text=names[index];
             refreshUpdates=null;
             rows.Children.Clear();
@@ -134,11 +161,8 @@ sealed partial class Motion {
                 case 4: PrivacyOptions(rows);break;
                 case 5: AppearanceOptions(rows,replay,play);break;
                 case UpdatesSection: UpdateOptions(rows);break;
-                case 7:
-                    var practice=new Button{Content="Попробовать жесты"};
-                    practice.Click+=delegate{Guide(view);};
-                    Pair(Group(rows,"Семь коротких уроков"),"Снимок, текст и поиск",practice,
-                        "Потренируйтесь на учебном фото. Буфер обмена останется без изменений.");
+                case IntroSection:
+                    IntroOptions(rows,view,delegate{menu.SelectedItem=keyboardItem;keyboardItem.Focus();});
                     break;
             }
             ((ScrollViewer)view.FindName("pane")).ScrollToTop();
@@ -150,9 +174,10 @@ sealed partial class Motion {
                 Fade(page,.58,1,152);
             }
         };
-        ((Button)view.FindName("updateNotice")).Click+=delegate{menu.SelectedIndex=UpdatesSection;};
+        var updatesItem=(ListBoxItem)view.FindName("updatesItem");
+        ((Button)view.FindName("updateNotice")).Click+=delegate{menu.SelectedItem=updatesItem;updatesItem.Focus();};
         ShowUpdateBadge();
-        menu.SelectedIndex=updateBadge!=null && updateBadge.Visibility==Visibility.Visible?UpdatesSection:0;
+        menu.SelectedItem=!lessons && updateBadge!=null && updateBadge.Visibility==Visibility.Visible?updatesItem:menu.Items[0];
         view.Loaded+=delegate{((ListBoxItem)menu.SelectedItem).Focus();play();};
         if(lessons){guideVisits++;Persist();}
         return view;
@@ -170,12 +195,14 @@ sealed partial class Motion {
         return col;
     }
     static StackPanel Group(Panel rows,string title){
-        var label=new TextBlock{Text=title,FontSize=14,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,0,8)};
-        label.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
-        rows.Children.Add(label);
+        if(title!=null){
+            var label=new TextBlock{Text=title,FontSize=14,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,0,8)};
+            label.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+            rows.Children.Add(label);
+        }
         var group=new StackPanel();
         var panel=new Border{CornerRadius=new CornerRadius(15),Padding=new Thickness(12,0,12,0),
-            Child=group,BorderThickness=new Thickness(1),Margin=new Thickness(0,0,0,15)};
+            Child=group,BorderThickness=new Thickness(1),Margin=new Thickness(0,0,0,title==null?0:15)};
         panel.SetResourceReference(Border.BackgroundProperty,"Group");
         panel.SetResourceReference(Border.BorderBrushProperty,"Rule");
         rows.Children.Add(panel);
@@ -185,6 +212,7 @@ sealed partial class Motion {
         if(rows.Children.Count>0){
             var rule=new Border{Height=1,Margin=new Thickness(5,0,5,0)};
             rule.SetResourceReference(Border.BackgroundProperty,"Rule");
+            rule.SetBinding(UIElement.VisibilityProperty,new Binding("Visibility"){Source=element});
             rows.Children.Add(rule);
         }
         rows.Children.Add(element);

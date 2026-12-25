@@ -8,6 +8,14 @@
 - [x] Check signed-out GitHub search for `screenpick` and `user:Akulaepta13 screenpick` / Проверить поиск GitHub без авторизации
 - [ ] Confirm indexing in Google / Проверить появление сайта и репозитория в Google по запросу `"Krusofiya ScreenPick"`
 
+## 1.0.8
+
+- [x] Open the tutorial first on the first two Settings visits / Первые два раза открывать настройки на вкладке «Первый запуск» в начале списка
+- [x] Show a gear in the toolbar, lessons and preview / Показывать шестерёнку на панели, в уроках и в предпросмотре
+- [x] Redesign Updates with status, actions and reminders / Переработать раздел «Обновления», выделить статус, кнопки и управление напоминаниями
+- [x] Fade Settings and the toolbar together in 330 ms / Синхронизировать закрытие настроек и панели за 330 мс
+- [x] Test upgrading from the published 1.0.7 installer in CI / Добавить в сборку проверку обновления с опубликованной версии 1.0.7
+
 ## 1.0.7
 
 - [x] Release the overlay before opening links or running Setup / Убирать оверлей перед открытием ссылок и запуском установщика
