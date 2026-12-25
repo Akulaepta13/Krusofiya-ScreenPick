@@ -56,6 +56,7 @@ internal static class LightProfile {
 
 internal sealed class EdgeLight : FrameworkElement {
     const double Meet=LightProfile.Meet,Lifetime=LightProfile.Lifetime,Depth=LightProfile.Depth;
+    internal double PixelScale=1;
     readonly Stopwatch clock=new Stopwatch();
     readonly VisualCollection visuals;
     readonly DrawingVisual ripple=new DrawingVisual();
@@ -178,7 +179,7 @@ internal sealed class EdgeLight : FrameworkElement {
         if(m<=0 || h<=0)return;
         // Avoid a one-pixel seam where two half-opacity edges meet on odd screens.
         var host=PresentationSource.FromVisual(this);
-        double scale=host==null?1:host.CompositionTarget.TransformToDevice.M11;
+        double scale=host==null?PixelScale:host.CompositionTarget.TransformToDevice.M11;
         double join=Math.Round(m*scale)/scale;
         arms[0].Place(0,m,new Matrix(-join/m,0,0,-1,join,h));
         arms[1].Place(0,m,new Matrix((w-join)/m,0,0,-1,join,h));

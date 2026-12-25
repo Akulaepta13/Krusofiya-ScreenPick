@@ -76,9 +76,11 @@ sealed partial class Motion {
         }
         void LocatePanel(string request){
             dpi=Math.Max(1,GetDpiForWindow(Handle)/96d);
-            fieldWidth=Math.Min(Math.Max(85,bounds.Width/dpi-432),Math.Max(127,Math.Min(215,bounds.Width/dpi*.13)));
-            left=(bounds.Width/dpi-fieldWidth-410)*.5;
-            top=Math.Max(15,Math.Min(46,bounds.Height/dpi*.038));
+            var focus=Array.Find(screens,r=>r.Contains(initialCursor.X-bounds.Left,initialCursor.Y-bounds.Top));
+            if(focus.IsEmpty)focus=screens[0];
+            fieldWidth=Math.Min(Math.Max(85,focus.Width/dpi-432),Math.Max(127,Math.Min(215,focus.Width/dpi*.13)));
+            left=focus.X/dpi+(focus.Width/dpi-fieldWidth-410)*.5;
+            top=focus.Y/dpi+Math.Max(15,Math.Min(46,focus.Height/dpi*.038));
             modes=request=="Win+Shift+T"?5:request=="Win+Shift+R"?4:3;
         }
         int Hit(int px,int py){
@@ -153,6 +155,9 @@ sealed partial class Motion {
         // Resample the same premultiplied textures as EdgeLight, only along the narrow perimeter.
         void DrawLight(IntPtr dc,double ms){
             if(pixels==null)return;
+            foreach(var screen in screens)DrawLight(dc,ms,screen);
+        }
+        void DrawLight(IntPtr dc,double ms,System.Drawing.Rectangle bounds){
             double t=Phase(ms);
             double distance=LightProfile.Distance((bounds.Width+bounds.Height)/dpi,t);
             double fade=fading<0?1:1-LightProfile.Smooth(ms,fading,fading+180);
@@ -198,7 +203,7 @@ sealed partial class Motion {
                     var bitmap=side?vertical:pixels;
                     GdiFlush();Marshal.Copy(band,0,bitmap.Data,band.Length);
                     int dx=j==1 || j==5?width:j==3?bounds.Width-thickness:0;
-                    AlphaBlend(dc,dx,i==0?bounds.Height-thickness:0,side?thickness:width,side?width:thickness,
+                    AlphaBlend(dc,bounds.X+dx,bounds.Y+(i==0?bounds.Height-thickness:0),side?thickness:width,side?width:thickness,
                         bitmap.DC,0,0,side?Depth:Width,side?Width:Depth,alpha);
                 }
             }
@@ -220,13 +225,13 @@ sealed partial class Motion {
             while(playing && (cancelTime>0?Now-cancelTime<ExitMs:Now-started<1200)){
                 await System.Threading.Tasks.Task.Run((Action)delegate{FlushDesktop();});
                 if(!playing || Handle==IntPtr.Zero)return;
-                int w=bounds.Width,h=bounds.Height,d=D(63);
-                Redraw(D(left-34),0,D(left+444+fieldWidth),D(top+94));
-                if(colour){
-                    Redraw(0,h-d,w,h);
-                    Redraw(0,0,w,d);
-                    Redraw(0,d,d,h-d);
-                    Redraw(w-d,d,w,h-d);
+                int d=D(63);
+                Redraw(D(left-34),Math.Max(0,D(top-64)),D(left+444+fieldWidth),D(top+94));
+                if(colour)foreach(var r in screens){
+                    Redraw(r.Left,r.Bottom-d,r.Right,r.Bottom);
+                    Redraw(r.Left,r.Top,r.Right,r.Top+d);
+                    Redraw(r.Left,r.Top+d,r.Left+d,r.Bottom-d);
+                    Redraw(r.Right-d,r.Top+d,r.Right,r.Bottom-d);
                 }
                 UpdateWindow(Handle);
             }

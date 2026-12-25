@@ -8,6 +8,8 @@ The Krusofiya dove artwork in `src/Dove.png` and `src/Dove.ico` is licensed sepa
 
 You may use the names ScreenPick and Krusofiya to identify the project and credit its origin. Distribution of a modified application under your own branding is welcome. Replace both icon files with your own artwork and identify your build as an independent fork. No endorsement or right to present another product as an official Krusofiya release is granted.
 
+The Krusofiya VPN link uses the Happ for Windows icon (`src/Happ.png`, version 4.8.3.640) to identify a compatible client. The Day by Day symbol comes from its Android launcher. The MIT license for ScreenPick code does not grant rights to these marks.
+
 The practice frame in `docs/media/practice.jpg` may be bundled with builds and forks of this app. Demo recordings show the application in use. They are outside the code license. Third-party names, interfaces and content appearing in them belong to their respective owners. ScreenPick is independent of Google and Microsoft.
 
 ## Бренд ScreenPick и Krusofiya
@@ -17,5 +19,7 @@ The practice frame in `docs/media/practice.jpg` may be bundled with builds and f
 Для голубя Krusofiya в файлах `src/Dove.png` и `src/Dove.ico` действуют отдельные условия. Его можно использовать в локальных сборках, распространять вместе с неизменёнными релизами ScreenPick и показывать на скриншотах, в обзорах и инструкциях о программе. При распространении сборок сохраните этот документ. Для других способов использования изображения нужно разрешение правообладателя.
 
 Названия ScreenPick и Krusofiya можно использовать для указания названия и происхождения проекта. Для выпуска изменённого приложения под собственным брендом замените обе иконки и обозначьте сборку как независимый форк. Эти условия не дают права выдавать другой продукт за официальный релиз Krusofiya или заявлять о поддержке со стороны Krusofiya.
+
+В ссылке на Krusofiya VPN значок Happ для Windows (`src/Happ.png`, версия 4.8.3.640) обозначает совместимый клиент. Знак Day by Day взят из Android-приложения. Лицензия MIT на код ScreenPick не распространяется на эти знаки.
 
 Учебный кадр `docs/media/practice.jpg` можно включать в сборки и форки приложения. Демонстрационные записи показывают работу программы и не входят в лицензию на код. Названия, интерфейсы и материалы третьих лиц принадлежат их правообладателям. ScreenPick независим от Google и Microsoft.

@@ -1,8 +1,8 @@
 # ScreenPick in motion · ScreenPick в действии
 
-[**Download all seven lessons · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/Krusofiya-ScreenPick-1.0.8-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
+[**Download all seven lessons · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/Krusofiya-ScreenPick-1.1.0-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
 
-[![ScreenPick · Win + Shift + S](media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/ScreenPick.mp4)
+[![ScreenPick · Win + Shift + S](media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/ScreenPick.mp4)
 
 These animations use the first-run lessons. You can practice on the photo without capturing your desktop, changing your clipboard or sending anything to Google. Search results and translations are examples.
 
@@ -13,7 +13,7 @@ These animations use the first-run lessons. You can practice on the photo withou
 **Win + Shift + S**　Drag over the peak. Click the thumbnail to edit.<br>
 Выдели вершину левой кнопкой мыши. Чтобы открыть редактор, нажми на миниатюру.
 
-![A crop moves into the screenshot thumbnail](media/capture.webp)
+![The screenshot thumbnail slides in from the edge](media/capture.webp)
 
 ### 02　Edit · Редактор
 
@@ -52,8 +52,8 @@ These animations use the first-run lessons. You can practice on the photo withou
 
 ### 07　Record · Запись видео
 
-**Win + Shift + R**　Select a region. After the countdown, press the red square to finish the silent MP4. ScreenPick needs FFmpeg for recording.<br>
-Выдели область. Запись начнётся после отсчёта. Нажми красный квадрат, чтобы сохранить MP4 без звука. Без [FFmpeg](../GUIDE.ru.md#как-записать-сам-screenpick) сочетание остаётся у Windows.
+**Win + Shift + R**　Select a region. After the countdown, press the red square to finish the silent MP4. ScreenPick uses Windows recording if FFmpeg is absent.<br>
+Выдели область. Запись начнётся после отсчёта. Нажми красный квадрат, чтобы сохранить MP4 без звука. Если [FFmpeg](../GUIDE.ru.md#как-записать-сам-screenpick) не установлен, запись идёт средствами Windows.
 
 ![Region selection, countdown, recording and save](media/record.webp)
 

@@ -13,9 +13,6 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
-using Drawing=System.Drawing;
-using Paths=System.Drawing.Drawing2D;
-using Imaging=System.Drawing.Imaging;
 
 internal static class Shots {
     [DllImport("shell32.dll")]
@@ -233,10 +230,10 @@ internal static class Shots {
         shot.Pending=Deliver(new Failure{ Shot=shot,Disk=!ClipboardOnly,Clipboard=true,Quiet=quiet });
         return shot;
     }
-    public static void Save(BitmapSource frozen,bool edit,bool quiet,Rect? selection=null){
+    public static void Save(BitmapSource frozen,bool edit,bool quiet){
         var shot=Publish(frozen,quiet);
         if(edit)new Editor(new[]{shot}).Show();
-        else if(PreviewMs>0)ShowThumb(shot,quiet,selection);
+        else if(PreviewMs>0)ShowThumb(shot,quiet);
         else Clear();
     }
     public static void Open(BitmapSource frozen){new Editor(new[]{new Shot(frozen)}).Show();}
@@ -262,159 +259,11 @@ internal static class Shots {
             EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut},
             FillBehavior=FillBehavior.Stop};
     }
-    // Fly the actual crop in a click-through layer. Its backing store covers just the
-    // crop, never the empty stretch of desktop between the selection and its corner.
-    sealed class Flight : Forms.NativeWindow,IDisposable {
-        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr source);
-        [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc,int[] info,int usage,out IntPtr bits,IntPtr section,int offset);
-        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc,IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
-        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-        [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr dc,int mode);
-        [DllImport("gdi32.dll")] static extern int StretchDIBits(IntPtr dc,int x,int y,int w,int h,int sx,int sy,int sw,int sh,IntPtr data,int[] info,int color,int op);
-        [DllImport("gdi32.dll")] static extern bool GdiFlush();
-        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr wnd,int mode);
-        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr wnd,IntPtr target,ref Drawing.Point at,
-            ref Drawing.Size size,IntPtr dc,ref Drawing.Point source,int key,ref int blend,int flags);
-
-        readonly Window owner;
-        readonly Rect from,to;
-        readonly double scale;
-        readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
-        IntPtr dc,dib,old,pixels;
-        Drawing.Bitmap surface;
-        Drawing.Graphics draw;
-        int[] info;
-
-        internal Flight(Window owner,Rect from,Rect to,double scale){
-            this.owner=owner;this.from=from;this.to=to;this.scale=scale;
-        }
-        internal bool Start(BitmapSource image){
-            try{
-                int w=(int)Math.Ceiling(Math.Max(from.Width,to.Width)),h=(int)Math.Ceiling(Math.Max(from.Height,to.Height));
-                dc=CreateCompatibleDC(IntPtr.Zero);
-                IntPtr data;
-                dib=CreateDIBSection(dc,new[]{40,w,-h,32<<16|1,0,0,0,0,0,0},0,out data,IntPtr.Zero,0);
-                if(dc==IntPtr.Zero || dib==IntPtr.Zero || data==IntPtr.Zero)return false;
-                old=SelectObject(dc,dib);
-                if(old==IntPtr.Zero)return false;
-                surface=new Drawing.Bitmap(w,h,w*4,Imaging.PixelFormat.Format32bppPArgb,data);
-                draw=Drawing.Graphics.FromImage(surface);
-                draw.SmoothingMode=Paths.SmoothingMode.AntiAlias;
-                draw.PixelOffsetMode=Paths.PixelOffsetMode.Half;
-                info=new[]{40,image.PixelWidth,-image.PixelHeight,32<<16|1,0,0,0,0,0,0};
-                int length=checked(image.PixelWidth*image.PixelHeight*4);
-                pixels=Marshal.AllocHGlobal(length);
-                var source=image.Format==PixelFormats.Pbgra32?image:new FormatConvertedBitmap(image,PixelFormats.Pbgra32,null,0);
-                source.CopyPixels(Int32Rect.Empty,pixels,length,image.PixelWidth*4);
-                SetStretchBltMode(dc,3); // COLORONCOLOR preserves the premultiplied alpha channel.
-                const int noActivate=0x08000000,layered=0x80000,toolWindow=0x80,transparent=0x20,topmost=8;
-                CreateHandle(new Forms.CreateParams{Style=unchecked((int)0x88000000),
-                    ExStyle=noActivate|layered|toolWindow|transparent|topmost});
-                if(!Paint(0))return false;
-                ShowWindow(Handle,4);
-                owner.Closed+=Closed;
-                CompositionTarget.Rendering+=Tick;
-                clock.Start();
-                return true;
-            }catch(ExternalException){return false;}
-            catch(InvalidOperationException){return false;}
-            catch(ArgumentException){return false;}
-            catch(OutOfMemoryException){return false;}
-            finally{if(!clock.IsRunning)Dispose();}
-        }
-        internal const int Duration=225;
-        void Tick(object sender,EventArgs e){
-            if(!clock.IsRunning)return;
-            double t=clock.Elapsed.TotalMilliseconds/Duration;
-            try{if(t>=1 || !Paint(t))Dispose();}
-            catch(ExternalException){Dispose();}
-            catch(ArgumentException){Dispose();}
-            catch(OutOfMemoryException){Dispose();}
-        }
-        bool Paint(double t){
-            var r=FlightRect(from,to,t);
-            int w=Math.Max(1,(int)Math.Round(r.Width)),h=Math.Max(1,(int)Math.Round(r.Height));
-            var at=new Drawing.Point((int)Math.Round(r.X),(int)Math.Round(r.Y));
-            var size=new Drawing.Size(w,h);
-            var source=Drawing.Point.Empty;
-            float d=(float)Math.Min(Math.Min(w,h),scale*25*Math.Min(1,t*2.3));
-            if(StretchDIBits(dc,0,0,w,h,0,0,info[1],-info[2],pixels,info,0,0xcc0020)<=0 || !GdiFlush())return false;
-            if(d>=1)using(var path=new Paths.GraphicsPath()){
-                path.AddArc(0,0,d,d,180,90);
-                path.AddArc(w-d,0,d,d,270,90);
-                path.AddArc(w-d,h-d,d,d,0,90);
-                path.AddArc(0,h-d,d,d,90,90);
-                path.CloseFigure();
-                draw.CompositingMode=Paths.CompositingMode.SourceCopy;
-                using(var mask=(Paths.GraphicsPath)path.Clone()){
-                    mask.AddRectangle(new Drawing.Rectangle(0,0,w,h));
-                    draw.FillPath(Drawing.Brushes.Transparent,mask);
-                }
-                draw.CompositingMode=Paths.CompositingMode.SourceOver;
-                using(var rim=new Drawing.Pen(Drawing.Color.FromArgb(170,215,233,255),(float)(2*scale)))
-                    draw.DrawPath(rim,path);
-            }
-            draw.Flush();
-            int opacity=(int)Math.Round(255*Math.Min(1,(1-t)*8));
-            int blend=(1<<24)|(opacity<<16);
-            return UpdateLayeredWindow(Handle,IntPtr.Zero,ref at,ref size,dc,ref source,0,ref blend,2);
-        }
-        void Closed(object sender,EventArgs e){Dispose();}
-        public void Dispose(){
-            clock.Stop();
-            CompositionTarget.Rendering-=Tick;
-            owner.Closed-=Closed;
-            if(Handle!=IntPtr.Zero)DestroyHandle();
-            if(pixels!=IntPtr.Zero)Marshal.FreeHGlobal(pixels);
-            if(draw!=null)draw.Dispose();
-            if(surface!=null)surface.Dispose();
-            if(old!=IntPtr.Zero)SelectObject(dc,old);
-            if(dib!=IntPtr.Zero)DeleteObject(dib);
-            if(dc!=IntPtr.Zero)DeleteDC(dc);
-            old=dib=dc=pixels=IntPtr.Zero;
-        }
-    }
-    static Rect FlightRect(Rect from,Rect to,double t){
-        var start=new Point(from.X+from.Width*.5,from.Y+from.Height*.5);
-        var end=new Point(to.X+to.Width*.5,to.Y+to.Height*.5);
-        double rest=1-t,tail=rest*rest*rest*rest;
-        double travel=1-tail*(1+3.5*t);
-        double bend=Math.Min(.15,64/Math.Max(1,Math.Abs(end.Y-start.Y)));
-        double vertical=travel*(1-4*bend*(1-travel));
-        Point center=new Point(start.X+(end.X-start.X)*travel,start.Y+(end.Y-start.Y)*vertical);
-        // Shrink before travelling. Tiny selections wait to grow until clear of the screen edge.
-        double shrink=tail*(1+t),grow=1-vertical;
-        double w=to.Width+(from.Width-to.Width)*(from.Width>to.Width?shrink:grow);
-        double h=to.Height+(from.Height-to.Height)*(from.Height>to.Height?shrink:grow);
-        return new Rect(center.X-w*.5,center.Y-h*.5,w,h);
-    }
-    static void EnterCards(Canvas cards,bool flying){
-        for(int i=0;i<cards.Children.Count;i++){
-            int depth=cards.Children.Count-1-i;
-            var card=(Border)cards.Children[i];
-            var scale=new ScaleTransform();
-            var move=new TranslateTransform();
-            card.RenderTransform=new TransformGroup{Children={scale,move}};
-            if(depth>0){
-                // The former front image moves down exactly one visible step.
-                card.RenderTransformOrigin=new Point(.5,0);
-                scale.BeginAnimation(ScaleTransform.ScaleXProperty,Arrive(1+10/card.Width,1,155));
-                move.BeginAnimation(TranslateTransform.YProperty,Arrive(-7,0,155));
-                card.BeginAnimation(UIElement.OpacityProperty,Arrive(card.Opacity+.18,card.Opacity,155));
-                continue;
-            }
-            card.RenderTransformOrigin=new Point(.5,.5);
-            var settle=Arrive(flying?.98:.91,1,flying?68:155);
-            var fade=Arrive(0,1,flying?42:125);
-            if(flying){
-                settle.BeginTime=fade.BeginTime=TimeSpan.FromMilliseconds(Flight.Duration-42);
-                fade.FillBehavior=FillBehavior.HoldEnd;
-            }else card.Opacity=1;
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty,settle);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty,settle);
-            card.BeginAnimation(UIElement.OpacityProperty,fade);
-        }
+    static void Press(ScaleTransform press,double scale){
+        var change=Arrive(press.ScaleX,scale,125);
+        change.FillBehavior=FillBehavior.HoldEnd;
+        press.BeginAnimation(ScaleTransform.ScaleXProperty,change);
+        press.BeginAnimation(ScaleTransform.ScaleYProperty,change);
     }
     static Window Popup(FrameworkElement body,double w,double h,double offset,bool quiet,Point? release=null){
         var cursor=Forms.Cursor.Position;
@@ -466,7 +315,7 @@ internal static class Shots {
         body.MouseLeftButtonUp+=delegate{window.Close();Retry(issue);};
         timer.Start();
     }
-    static void ShowThumb(Shot shot,bool quiet,Rect? selection){
+    static void ShowThumb(Shot shot,bool quiet){
         if(preview!=null)preview.Close();
         if(life!=null)life.Stop();
         series.Insert(0,shot);
@@ -480,42 +329,34 @@ internal static class Shots {
             var fill=new ImageBrush(series[i].Image){Stretch=i==0?Stretch.Uniform:Stretch.UniformToFill};
             var border=new Border{Width=w-i*10,Height=h,CornerRadius=new CornerRadius(14),
                 BorderThickness=new Thickness(1.5),BorderBrush=new SolidColorBrush(Color.FromArgb(172,216,226,247)),
-                Background=new SolidColorBrush(Color.FromRgb(24,33,52)),Opacity=i==0 && Animate?0:1-.18*i,
+                Background=new SolidColorBrush(Color.FromRgb(24,33,52)),Opacity=1-.18*i,
                 Child=new Border{Background=fill,CornerRadius=new CornerRadius(12.5)}};
             RenderOptions.SetBitmapScalingMode(border,BitmapScalingMode.LowQuality);
             Canvas.SetLeft(border,i*5);Canvas.SetTop(border,i*7);
             body.Children.Add(border);
         }
-        var window=preview=Popup(body,w,h+14,0,quiet,shot.Release);
-        if(Animate){
-            bool flying=false;
-            if(selection.HasValue && selection.Value.Width>=1 && selection.Value.Height>=1 && shot.Image.Format.BitsPerPixel==32){
-                var center=body.PointToScreen(new Point(w*.5,h*.5));
-                var screen=Forms.Screen.FromPoint(new Drawing.Point((int)center.X,(int)center.Y)).Bounds;
-                var from=Rect.Intersect(selection.Value,new Rect(screen.Left,screen.Top,screen.Width,screen.Height));
-                if(!from.IsEmpty && from.Width>=1 && from.Height>=1){
-                    double dpi=PresentationSource.FromVisual(body).CompositionTarget.TransformToDevice.M11;
-                    double ratio=Math.Min((w-3)/shot.Image.PixelWidth,(h-3)/shot.Image.PixelHeight)*dpi;
-                    double tw=shot.Image.PixelWidth*ratio,th=shot.Image.PixelHeight*ratio;
-                    var to=new Rect(center.X-tw*.5,center.Y-th*.5,tw,th);
-                    flying=new Flight(window,from,to,dpi).Start(shot.Image);
-                }
-            }
-            EnterCards(body,flying);
+        bool motion=Animate && SystemParameters.ClientAreaAnimation;
+        double away=((Corner&1)==0?1:-1)*(w+22);
+        var slide=new TranslateTransform();
+        var press=new ScaleTransform();
+        if(motion){
+            body.CacheMode=new BitmapCache();
+            body.RenderTransformOrigin=new Point(.5,.5);
+            body.RenderTransform=new TransformGroup{Children={press,slide}};
+            slide.BeginAnimation(TranslateTransform.XProperty,Arrive(away,0,250));
         }
+        var window=preview=Popup(body,w,h+14,0,quiet,shot.Release);
         var timer=life=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(PreviewMs)};
         bool leaving=false;
         timer.Tick+=delegate{
             timer.Stop();
             if(window!=preview){if(timer==life)Clear();return;}
-            if(!Animate){Clear();return;}
+            if(!motion){Clear();return;}
             leaving=true;
-            var drift=new TranslateTransform();
-            body.RenderTransform=drift;
-            drift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(0,7,TimeSpan.FromMilliseconds(120)));
-            var fade=new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(120));
-            fade.Completed+=delegate{if(leaving && window==preview)Clear();};
-            body.BeginAnimation(UIElement.OpacityProperty,fade);
+            var exit=Arrive(slide.X,away,180);
+            exit.FillBehavior=FillBehavior.HoldEnd;
+            exit.Completed+=delegate{if(leaving && window==preview)Clear();};
+            slide.BeginAnimation(TranslateTransform.XProperty,exit);
         };
         timer.Start();
         if(quiet)return;
@@ -524,14 +365,19 @@ internal static class Shots {
             timer.Stop();
             if(!leaving)return;
             leaving=false;
-            var drift=(TranslateTransform)body.RenderTransform;
-            drift.BeginAnimation(TranslateTransform.YProperty,Arrive(drift.Y,0,90));
-            body.BeginAnimation(UIElement.OpacityProperty,Arrive(body.Opacity,1,90));
+            slide.BeginAnimation(TranslateTransform.XProperty,Arrive(slide.X,0,155));
         };
-        body.MouseLeave+=delegate{if(window==preview)timer.Start();};
+        body.MouseLeave+=delegate{if(window==preview && !body.IsMouseCaptured)timer.Start();};
         body.MouseRightButtonUp+=delegate{Clear();};
-        body.MouseLeftButtonDown+=delegate(object sender, MouseButtonEventArgs e){
-            anchor=e.GetPosition(body);body.CaptureMouse();
+        body.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){
+            anchor=e.GetPosition(window);
+            if(!body.CaptureMouse())return;
+            timer.Stop();
+            if(motion)Press(press,.97);
+        };
+        body.LostMouseCapture+=delegate{
+            if(motion)Press(press,1);
+            if(window==preview && !body.IsMouseOver)timer.Start();
         };
         body.MouseLeftButtonUp+=delegate{
             if(!body.IsMouseCaptured)return;
@@ -543,7 +389,7 @@ internal static class Shots {
             editor.Show();
         };
         body.MouseMove+=async delegate(object sender,MouseEventArgs e){
-            if(!body.IsMouseCaptured || (e.GetPosition(body)-anchor).Length<6)return;
+            if(!body.IsMouseCaptured || (e.GetPosition(window)-anchor).Length<6)return;
             body.ReleaseMouseCapture();timer.Stop();
             try {
                 var file=shot.File;
@@ -557,7 +403,7 @@ internal static class Shots {
                 data.SetImage(shot.Image);
                 DragDrop.DoDragDrop(body,data,DragDropEffects.Copy);
             } catch(Exception){body.ToolTip="Не удалось перетащить. Откройте снимок в редакторе.";}
-            finally {if(window==preview)timer.Start();}
+            finally {if(window==preview && !body.IsMouseOver)timer.Start();}
         };
     }
 }

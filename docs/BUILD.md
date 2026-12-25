@@ -11,7 +11,7 @@ The build uses the system C# compiler and Windows metadata. It verifies the SHA-
 
 ## Recording
 
-Install FFmpeg with libx264 separately using `winget install Gyan.FFmpeg` or place it under `%ProgramFiles%\FFmpeg\bin`. Restart the app after installation. The default output is Videos → ScreenPick. Choose 30 or 60 fps. Actual frame rate varies with load.
+Without FFmpeg, ScreenPick records silent H.264 through Windows Media Foundation. Windows N may need the Media Feature Pack. A fresh interactive installation can optionally fetch the [Gyan 9.1 Essentials ZIP](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) from GitHub, verify its SHA-256 and install ffmpeg.exe, LICENSE and README under the app folder. No additional downloads during upgrades. ScreenPick prefers this copy, followed by Gyan.FFmpeg from WinGet and `%ProgramFiles%\FFmpeg\bin\ffmpeg.exe`. The default output is Videos → ScreenPick. Choose 30 or 60 fps. Actual frame rate varies with load.
 
 ## Setup and verification
 
@@ -42,4 +42,4 @@ Build both languages with `node site/build.mjs`. Serve `out/site` as the web roo
 
 ## Privacy
 
-The GitHub release check sends the application version in the User-Agent header. It can be turned off independently of Google features. Windows OCR, QR and editing work locally. Search loads the Google homepage on the first typed character by default. The query is sent on submit. Translation sends recognized text. Lens sends a PNG. A missed word can trigger an image search. The monitor button sends the entire display. You can disable Google persistently or exclude individual applications. Settings and WebView2 data continue to use `%LOCALAPPDATA%\Krusofiya\CircleSnip` for compatibility. Uninstalling keeps this data, screenshots and videos.
+The GitHub release check sends the application version in the User-Agent header. It can be turned off independently of Google features. Windows OCR, QR and editing work locally. Search loads the Google homepage on the first typed character by default. The query is sent on submit. Translation sends recognized text. Lens sends a PNG. A missed word can trigger an image search. The monitor button sends only the display containing the toolbar. Dragging across displays can include parts of both. You can disable Google persistently or exclude individual applications. Settings and WebView2 data continue to use `%LOCALAPPDATA%\Krusofiya\CircleSnip` for compatibility. Uninstalling keeps this data, screenshots and videos.

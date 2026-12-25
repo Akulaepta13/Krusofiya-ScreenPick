@@ -35,7 +35,6 @@ sealed partial class Motion {
         static readonly Geometry Pointer=Geometry.Parse("M0,0 L3,43 L14,33 L23,52 L33,47 L24,29 L39,28 Z"),
             MouseButton=Geometry.Parse("M0,0 V-22 A16,16 0 0 0 -16,-6 V0 Z"),
             Check=Geometry.Parse("M3 12 L9 18 L21 5"),
-            Copy=Geometry.Parse("M8,8 H21 V21 H8 Z M3,16 V3 H16"),
             Enter=Geometry.Parse("M21 5 V14 H3 M9 8 L3 14 L9 20");
         static Brush Paint(byte r,byte g,byte b,byte a=255){
             var brush=new SolidColorBrush(Color.FromArgb(a,r,g,b));brush.Freeze();return brush;
@@ -210,21 +209,15 @@ sealed partial class Motion {
                     if(editor){
                         Edit(dc,t,slide);
                         return;
-                    }else Thumbnail(dc,slide);
+                    }else Thumbnail(dc,Math.Min(1,(t-1990)/250));
                 }
             }else area.Opacity=1;
             CursorAt(dc,cursor,Blend(t,860,1000)*(1-Blend(t,1920,2060)),Blend(t,920,1380),lens,editor);
         }
         void Thumbnail(DrawingContext dc,double u){
-            var r=Move(Peak,new Rect(791,361,286,181),u,102);
-            double panel=Blend(u,.34,1);
-            Panel(dc,new Rect(r.X-13*panel,r.Y-13*panel,r.Width+26*panel,r.Height+76*panel),28*panel);
-            dc.DrawRoundedRectangle(crop,White,r,17*u,17*u);
-            dc.PushOpacity(panel);
-            Label(dc,"PNG",r.Left+54,r.Bottom+31);
-            Symbol(dc,Copy,r.Right-109,r.Bottom+32);
-            Symbol(dc,tools[8],r.Right-31,r.Bottom+32,1.75);
-            dc.Pop();
+            double offset=318*Math.Pow(1-u,3);
+            var r=new Rect(808+offset,420,286,181);
+            dc.DrawRoundedRectangle(crop,White,r,17,17);
         }
         void Edit(DrawingContext dc,double t,double u){
             var r=Move(Wide,new Rect(120,30,880,484),u,24);

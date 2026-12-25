@@ -1,5 +1,28 @@
 # Krusofiya ScreenPick · Roadmap / План
 
+## 1.1.0
+
+- [x] Compact Setup for first install and upgrade / Отдельные экраны установки и обновления с фирменной шапкой, короткими подписями и необязательной загрузкой FFmpeg
+- [x] Select across the virtual desktop with one toolbar and a light rim per display / Общая рамка выделения, одна панель и подсветка каждого экрана. Проверка на имитации двух дисплеев
+- [x] Dismiss capture after a focus change / Закрыть захват по Esc при смене фокуса
+- [x] Slide thumbnails from the selected edge and color the first right drag / Выезд миниатюры от края и цветная рамка при быстром выделении ПКМ
+- [x] Record without a separate download / Записывать через Windows, если FFmpeg не найден. При первой установке предложить его отдельно
+- [x] Preserve short ambiguous words in Cyrillic headings / Пропустить сомнительное короткое слово между кириллическими строками при переводе на русский
+
+- [x] Preserve sidebar colors while checking for updates / Сохранить цвет списка разделов во время проверки обновлений
+- [x] Resume in Updates after an in-app upgrade / После успешного обновления из приложения открыть настройки с номером установленной версии и кнопкой «Что нового»
+- [x] Show project links below update settings / Разместить ссылки на Krusofiya VPN и Day by Day для Android в настройках, без баннеров и фоновых запросов
+- [x] Separate browser startup from the live backdrop / Запускать прогрев с первой буквы и включать живой фон при открытии поиска
+- [x] Cache the dimmed capture for selection / Повторно использовать затемнённый снимок при выделении
+- [ ] Verify the published upgrade on a real installation / После выпуска пройти весь путь обновления из 1.0.8 на установленной копии
+- [x] Measure input, drag and search transitions under simulated game load / Проверить ввод, выделение и переходы поиска [под нагрузкой Direct3D и CPU](docs/MEASUREMENTS.md)
+
+## Experiments to evaluate / Предложения для проверки
+
+- [ ] Compare first input, search and return on 1080p and 4K / Проверить яркость и задержки при вводе, открытии и закрытии поиска, оценить память после 30 циклов на 1080p и 4K
+- [ ] Try a second action on the same frame / Проверить команду «Скопировать и остаться» для субтитров и поиска предмета в том же кадре. Сохранить обычные Ctrl+C и Esc
+- [ ] Isolate frame lifetime from browser lifetime / Отделить управление кадром и OCR от WebView2. Проверять, что отменённый поиск и результат OCR от старого снимка не меняют новый кадр
+
 ## Discoverability / Поиск проекта
 
 - [x] Pin the repository and update its metadata / Закрепить проект в профиле и обновить описание и темы на GitHub
@@ -66,7 +89,7 @@
 - [x] Krusofiya ScreenPick with continued access to the CircleSnip profile / Новое имя и совместимость с профилем CircleSnip
 - [x] Per-user installer, Start menu settings and removal / Установщик на текущего пользователя, настройки в «Пуске» и удаление
 - [x] Offline practice scene, trial and login startup / Учебный кадр без сети, пробный режим и автозапуск
-- [x] Persistent offline option and Windows recording fallback / Постоянный режим без Google и передача клавиши записи Windows без FFmpeg
+- [x] Persistent offline option and native video capture / Постоянный режим без Google и запись средствами Windows
 - [x] Smaller bilingual README and separate demos / Короткие README на двух языках, демо на отдельной странице
 - [ ] Trusted Windows code signing / Доверенная подпись Windows
 
@@ -87,7 +110,7 @@ These are open test cases. The Direct3D load tests used a synthetic scene on one
 Тесты Direct3D проводились на синтетической сцене с одним монитором. Следующие сценарии пока остаются открытыми.
 
 - [ ] Confirm on more hardware / Повторить проверку первого кадра на других ПК. 23.12.2026 на одном экране 1920×1080, 125% контрольные пиксели показали вспышку при первой попытке до отключения системного перехода окна. После изменения в пяти холодных вызовах без нагрузки и одном с Direct3D вспышек не обнаружено. Нагрузочная серия прервана при 87 °C. Проверка через `Startup.exe <label> <path-to-exe> handoff idle 5` в интерактивном сеансе с запущенной утилитой.
-- [ ] Moving the panel between physical displays with different DPI / Перенос панели между мониторами с разным масштабом
+- [ ] Test separate physical displays, mixed DPI and a negative origin / Проверить на реальных мониторах кромку, стык, Esc, разные масштабы и отрицательные координаты
 - [ ] HDR, multiple screens and clear errors on unavailable capture / HDR, несколько экранов и сообщение при недоступном захвате
 - [ ] Clipboard history in a fresh profile / Поведение Win+V в чистом профиле
 - [ ] Fullscreen gameplay including focus return after Esc / Полноэкранная игра и возврат фокуса после Esc

@@ -82,8 +82,9 @@ sealed partial class Motion {
         DisableWindowTransition(handle);
         keys.Cancel=delegate{
             if(!host.IsVisible || PrefsOpen || showing || pending || frozen==null)return false;
-            var active=GetForegroundWindow();
-            if(active!=handle && active!=previous)return false;
+            if(closingPanel || !host.ShowActivated || !host.IsEnabled)return false;
+            var foreground=GetForegroundWindow();
+            if(foreground!=handle && RootOf(foreground,3)==handle)return false;
             int stamp=version;
             host.Dispatcher.BeginInvoke((Action)delegate{
                 if(!closed && version==stamp && host.IsVisible && !PrefsOpen && !showing && !pending)CloseOverlay();
@@ -196,6 +197,7 @@ sealed partial class Motion {
         if(!desktop)return;
         ClearSelection();input.Focus();
         if(mode=="type" || mode=="translate")ShowWords();
+        if(mode=="video" && !RegionVideo.Available())VideoHelp();
     }
     [DllImport("user32.dll",EntryPoint="GetDC")] static extern IntPtr ScreenDC(IntPtr window);
     [DllImport("user32.dll",EntryPoint="ReleaseDC")] static extern int ReturnDC(IntPtr window,IntPtr dc);
@@ -205,7 +207,7 @@ sealed partial class Motion {
     [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc,int[] info,int usage,out IntPtr bits,IntPtr section,int offset);
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest,int dx,int dy,int w,int h,IntPtr src,int x,int y,int operation);
     [DllImport("gdi32.dll")] static extern bool GdiFlush();
-    sealed class Dib:IDisposable {
+    internal sealed class Dib:IDisposable {
         internal readonly IntPtr DC,Data;
         readonly IntPtr map,old;
         internal Dib(int w,int h){
@@ -249,8 +251,9 @@ sealed partial class Motion {
             (earlyFrame!=null?earlyButtonFree:ButtonState(1)>=0);
         var initial=earlyFrame;earlyFrame=null;
         if(initial==null)previous=GetForegroundWindow();
-        var monitor=Forms.Screen.FromHandle(previous);
-        var bounds=monitor.Bounds;
+        var bounds=Forms.SystemInformation.VirtualScreen;
+        var cursor=initial==null?Forms.Cursor.Position:earlyCursor??Forms.Cursor.Position;
+        earlyCursor=null;
         SetApplication(previous);
         if(Shots.Hide())FlushDesktop();
         try{
@@ -267,7 +270,7 @@ sealed partial class Motion {
             SetWindowPos(hwnd,IntPtr.Zero,bounds.X,bounds.Y,bounds.Width,bounds.Height,0x14);
             var matrix=HwndSource.FromHwnd(hwnd).CompositionTarget.TransformFromDevice;
             host.Width=bounds.Width*matrix.M11;host.Height=bounds.Height*matrix.M22;
-            FitLayout();wide=false;
+            LayoutDisplays(bounds,Displays(bounds),cursor);wide=false;
             StartFrame(frame);
             if(activationKey=="Win+Shift+T")SelectMode("type");
             if(host.ShowActivated)EnterBar(false,(int)Math.Min(68,Immediate.Now-began+27));
@@ -338,7 +341,7 @@ sealed partial class Motion {
         var slide=(TranslateTransform)dock.RenderTransform;
         slide.BeginAnimation(TranslateTransform.YProperty,Ease(slide.Y,-ExitRise,duration));
         Fade(dock,dock.Opacity,0,duration-ExitFadeLead);
-        Fade(veil,veil.Opacity,0,duration);
+        Dim(0,duration);
         await Task.Delay(duration);
         if(!closed && version==stamp && closingPanel)Dismiss();
     }
@@ -353,13 +356,15 @@ sealed partial class Motion {
             preferences.Owner=null;
             preferences.ShowInTaskbar=true;
         }else ClosePrefs();
-        StopFlow();edges.Stop();host.Hide();LiveBackdrop(false);
+        restoreFocus=restoreFocus && (host.IsActive || GetForegroundWindow()==previous);
+        StopFlow();edges.Stop();host.Hide();
         if(restoreFocus && previous!=IntPtr.Zero)SetForegroundWindow(previous);
 #if LOAD
         if(GetForegroundWindow()==previous)restoredAt=At;
 #endif
         ClearSelection();
         frozen=null;still.Source=null;words.Clear();recognition=null;
+        LiveBackdrop(false);
         input.Clear();side=false;
         field.BeginAnimation(FrameworkElement.WidthProperty,null);field.Width=compact;target=compact;
         if(!pending && boot!=null && !boot.IsCompleted)++serial;

@@ -12,17 +12,25 @@ using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 using Drawing=System.Drawing;
 
-internal sealed class RegionVideo {
+internal sealed partial class RegionVideo {
     volatile Process encoder;
+    internal readonly Stopwatch Elapsed=new Stopwatch();
     internal readonly Task<string> Finished;
     internal volatile bool Stopping;
 
-    internal static bool Available(){
-        try{return Encoder()!=null;}
-        catch(IOException){return false;}
-        catch(UnauthorizedAccessException){return false;}
+    internal static bool MediaAvailable(){
+        return File.Exists(Path.Combine(Environment.SystemDirectory,"mfplat.dll")) &&
+            File.Exists(Path.Combine(Environment.SystemDirectory,"mfreadwrite.dll"));
+    }
+    internal static bool Available(){return MediaAvailable() || FindEncoder()!=null;}
+    internal static string FindEncoder(){
+        try{return Encoder();}
+        catch(IOException){return null;}
+        catch(UnauthorizedAccessException){return null;}
     }
     internal static string Encoder(){
+        var local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"Video\ffmpeg-9.1-essentials_build\bin\ffmpeg.exe");
+        if(File.Exists(local))return local;
         foreach(var home in new[]{Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"AppData","Local")}){
             if(!Path.IsPathRooted(home))continue;
@@ -35,7 +43,7 @@ internal sealed class RegionVideo {
         }
         var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"FFmpeg\bin\ffmpeg.exe");
         if(Path.IsPathRooted(exe) && File.Exists(exe))return exe;
-        throw new FileNotFoundException("Для записи нужен FFmpeg. Установка через winget install Gyan.FFmpeg");
+        throw new FileNotFoundException("FFmpeg не найден");
     }
 
     internal static Drawing.Rectangle Area(Drawing.Rectangle screen,Rect selection){
@@ -79,10 +87,14 @@ internal sealed class RegionVideo {
         };
         return Process.Start(start);
     }
-    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true){
+    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true,Task<bool> start=null){
         if(fps!=30 && fps!=60)throw new ArgumentOutOfRangeException("fps");
         var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
-        try {encoder=Launch(exe,area,direct,fps,cursor);}
+        if(exe==null){
+            Finished=RecordWindows(file,area,fps,cursor,start);
+            return;
+        }
+        try {encoder=Launch(exe,area,direct,fps,cursor);Elapsed.Start();}
         catch {file.Dispose();File.Delete(path);throw;}
         Finished=Task.Run(delegate{
             using(file){
@@ -112,6 +124,7 @@ internal sealed class RegionVideo {
     internal void Stop(){
         if(Stopping || Finished.IsCompleted)return;
         Stopping=true;
+        if(encoder==null)return;
         RequestFinish();
         Task.Delay(4000).ContinueWith(delegate(Task timeout){
             try {if(!Finished.IsCompleted && !encoder.HasExited)encoder.Kill();}
@@ -124,6 +137,7 @@ internal sealed class RegionVideo {
 sealed partial class Motion {
     int videoFps=60;
     bool recordCursor=true;
+    bool windowsVideoFailed;
     object cameraIcon;
     void RecordingState(string label){
         var button=Btn("video");
@@ -144,6 +158,18 @@ sealed partial class Motion {
 #endif
     [DllImport("user32.dll")]
     static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
+    const string FfmpegCommand="winget install Gyan.FFmpeg";
+    void VideoHelp(){
+        if(!host.IsVisible){Shots.Status("Запись недоступна","Откройте «Настройки → Запись видео».");return;}
+        Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label("В Windows нет компонентов записи видео"),
+            ActionButton("Как включить",OpenPrefsVideo));
+    }
+    void OpenPrefsVideo(){
+        OpenPrefs();
+        if(preferences==null)return;
+        var sections=(ListBox)preferences.FindName("sections");
+        foreach(ListBoxItem item in sections.Items)if((int)item.Tag==2){sections.SelectedItem=item;break;}
+    }
     void RecordScreen(){
         if(Recording)return;
         var monitor=Forms.Screen.FromPoint(Forms.Cursor.Position);
@@ -152,14 +178,17 @@ sealed partial class Motion {
     async void BeginRecording(Forms.Screen whole=null){
         if(Recording || whole==null && (frozen==null || region.IsEmpty))return;
         Window bar=null;
+        RegionVideo prepared=null;
+        var start=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
         try {
             if(whole!=null)ReadTheme();
-            var monitor=whole??Forms.Screen.FromHandle(new WindowInteropHelper(host).Handle);
-            var screen=monitor.Bounds;
+            var screen=whole==null?Forms.SystemInformation.VirtualScreen:whole.Bounds;
             if(whole==null && (screen.Width!=frozen.PixelWidth || screen.Height!=frozen.PixelHeight))throw new IOException("Размер экрана изменился. Выдели область ещё раз.");
             var area=whole==null?RegionVideo.Area(screen,region):screen;
-            var exe=RegionVideo.Encoder();
+            var monitor=whole??Forms.Screen.FromRectangle(area);
+            var exe=RegionVideo.FindEncoder();
+            if(exe==null && !RegionVideo.Available()){VideoHelp();return;}
             if(keys!=null)keys.VideoKey=true;
             string directory=videoFolder;
             int fps=videoFps;
@@ -199,33 +228,41 @@ sealed partial class Motion {
             if(area.Contains(monitor.WorkingArea) && FileVersionInfo.GetVersionInfo(Path.Combine(Environment.SystemDirectory,"user32.dll")).FileBuildPart>=19041)
                 SetWindowDisplayAffinity(new WindowInteropHelper(bar).Handle,0x11);
             if(animate.IsChecked==true)bar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,145));
+            var path=Path.Combine(directory,"ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4");
+            if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task);
             for(int count=3;count>0;count--){
                 time.Text="Через "+count;
                 await Task.Delay(1000);
                 if(bar!=recordingBar)return;
             }
-            if(Forms.Screen.FromRectangle(area).Bounds!=screen)throw new IOException("Размер экрана изменился. Выдели область ещё раз.");
-            var name="ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4";
+            if((whole==null?Forms.SystemInformation.VirtualScreen:Forms.Screen.FromRectangle(area).Bounds)!=screen)throw new IOException("Размер экрана изменился. Выдели область ещё раз.");
             // Only a single display at the desktop origin maps unambiguously to DXGI output 0.
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
                 (area.Width%2==0 && area.Height%2==0);
-            video=new RegionVideo(exe,Path.Combine(directory,name),area,direct,fps,cursor);
+            video=prepared??new RegionVideo(exe,path,area,direct,fps,cursor);
+            start.SetResult(true);
             RecordingState("Остановить запись");
-            var clock=Stopwatch.StartNew();
-            time.Text="00:00";
+            var clock=video.Elapsed;
+            time.Text=clock.IsRunning?"00:00":"Запуск";
             action.Content=new Border{Width=13,Height=13,CornerRadius=new CornerRadius(3),Background=host.Foreground};
             action.ToolTip="Остановить и сохранить";
             System.Windows.Automation.AutomationProperties.SetName(action,"Остановить и сохранить");
-            timer.Tick+=delegate{time.Text=video.Stopping?"Сохраняю":clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");};
+            timer.Tick+=delegate{time.Text=video.Stopping?"Сохраняю":!clock.IsRunning?"Запуск":clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");};
             timer.Start();
             string saved=await video.Finished;
+            if(saved==null)return;
+            windowsVideoFailed=false;
             if(host.IsVisible)Notice("Видео сохранено");
             else Shots.Status("Видео сохранено",saved);
         }catch(Exception ex){
-            if(host.IsVisible)Notice(ex.Message);
+            if(prepared!=null && prepared.Finished.IsFaulted && !prepared.Elapsed.IsRunning){
+                windowsVideoFailed=true;
+                Shots.Status("Windows не смогла начать запись","Откройте «Настройки → Запись видео».");
+            }else if(host.IsVisible)Notice(ex.Message);
             else Shots.Status("Запись экрана",ex.Message);
         }finally{
             timer.Stop();
+            if(prepared!=null && start.TrySetResult(false))ObserveCancelled(prepared);
             if(bar!=null && bar==recordingBar){
                 if(video!=null)video.Stop();
                 video=null;recordingBar=null;bar.Close();
@@ -239,6 +276,9 @@ sealed partial class Motion {
         int w=(int)Math.Ceiling(bar.Width*scale.M11),h=(int)Math.Ceiling(bar.Height*scale.M22);
         var box=RegionVideo.Bar(work,area,w,h);
         SetWindowPos(handle,IntPtr.Zero,box.X,box.Y,w,h,0x14);
+    }
+    static async void ObserveCancelled(RegionVideo cancelled){
+        try{await cancelled.Finished;}catch(Exception){ /* Cancelled before capture. */ }
     }
     void StopRecording(){
         if(video!=null){video.Stop();RecordingState("Сохраняю видео…");}

@@ -49,17 +49,17 @@ sealed partial class Motion {
         var demo=new GuideMotion((Canvas)view.FindName("demo"),photo.Source,effects,this,progress);
         var titles=new[]{"Сделайте снимок","Отметьте главное","Скопируйте текст","Найдите по фото",
             "Введите запрос","Переведите экран","Запишите видео"};
-        var gestures=new[]{"Win + Shift + S","Shift + ЛКМ","ПКМ по тексту","ПКМ по фото","Ввод + Enter","Перевести экран","Win + Shift + R"};
+        var gestures=new[]{"Win + Shift + S","Shift + ЛКМ","ПКМ по тексту","ПКМ по фото","Текст + Enter","Перевести экран","Win + Shift + R"};
         var instructions=new[]{
             "Обведите вершину левой кнопкой. Снимок попадёт в буфер. Чтобы снять весь экран без панели, нажмите PrtSc.",
             "Удерживайте Shift при выделении. В редакторе укажите на вершину стрелкой или размойте надпись кистью.",
             "Проведите по словам Northern lights правой кнопкой и нажмите «Копировать». Для текста также есть Win + Shift + T.",
-            "Начните с фона и обведите гору. Отпустите кнопку, чтобы отправить фрагмент в Google Lens. Alt позволяет начать на тексте.",
-            "Начните печатать на панели. Enter отправит запрос в Google, а Esc вернёт к выделению.",
+            "Выделите гору правой кнопкой мыши. Когда вы отпустите кнопку, фрагмент откроется в Google Lens.",
+            "Введите запрос и нажмите Enter. Чтобы вернуться к выделению, нажмите Esc.",
             "Нажмите значок перевода на панели. Google получит распознанный текст, а перевод появится поверх оригинала.",
             RegionVideo.Available()
                 ?"Выделите область. После отсчёта начнётся запись без звука. Нажмите квадрат у таймера, чтобы сохранить MP4."
-                :"Для записи MP4 без звука нужен FFmpeg. Как его установить, написано в настройках записи."
+                :"Откройте «Настройки → Запись видео» и выберите способ записи."
         };
         for(int i=0;i<lessons.Items.Count;i++)
             AutomationProperties.SetHelpText((ListBoxItem)lessons.Items[i],gestures[i]+". "+instructions[i]);
@@ -157,7 +157,7 @@ sealed partial class Motion {
         var privacy=(TextBlock)view.FindName("privacy");
         if(owner!=null){
             trial.Visibility=hint.Visibility=offlineBox.Visibility=Visibility.Collapsed;
-            privacy.Text=privateMode?"Сейчас Google отключён.":"В рабочем режиме поиск по картинке отправит выделенную область в Google Lens.";
+            privacy.Text=privateMode?"Сейчас Google отключён.":"При поиске по фото Google Lens получает выделенный фрагмент.";
             start.Content="Готово";
             start.Click+=delegate{view.Close();};
         }else{
@@ -166,7 +166,7 @@ sealed partial class Motion {
             if(active)trial.Content="Оставить как есть";
             if(!accessible){
                 start.IsEnabled=false;
-                hint.Text="Нет доступа к автозагрузке. Можно попробовать ScreenPick без неё.";
+                hint.Text="Не удалось включить автозапуск. ScreenPick можно открыть из меню «Пуск».";
             }
             AutomationProperties.SetHelpText(start,hint.Text);
             string normal=privacy.Text;

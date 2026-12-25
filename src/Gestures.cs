@@ -110,11 +110,11 @@ sealed partial class Motion {
         return modifying || mode=="lens" || (altReady && (keys&ModifierKeys.Alt)!=0);
     }
     void StartFrame(BitmapSource frame){
-        LiveBackdrop(false);
         ++version;frozen=frame;
+        LiveBackdrop(false);
         still.Source=frozen;freeze.Visibility=Visibility.Visible;
         freeze.BeginAnimation(UIElement.OpacityProperty,null);freeze.Opacity=1;
-        veil.BeginAnimation(UIElement.OpacityProperty,null);veil.Opacity=.19;
+        Dim(.19);
         sheet.BeginAnimation(UIElement.OpacityProperty,null);sheet.Opacity=0;
         surface.Visibility=Visibility.Hidden;
         sheet.HorizontalAlignment=HorizontalAlignment.Center;sheet.VerticalAlignment=VerticalAlignment.Center;
@@ -131,8 +131,21 @@ sealed partial class Motion {
     async Task<List<OcrWord>> ReadFrame(BitmapSource frame,int stamp){
         await Task.Delay(95);
         while(stamp==version && dragging && !photo && mode=="frame")await Task.Delay(40);
-        if(stamp!=version || showing)return new List<OcrWord>();
-        return await LocalOcr.Read(frame);
+        if(stamp!=version || showing)throw new OperationCanceledException();
+        if(!Multiple)return await LocalOcr.Read(frame);
+        var combined=new List<OcrWord>();
+        foreach(var rect in displays.OrderByDescending(r=>ScreenRect(r)==panelPixels)){
+            if(stamp!=version || showing)throw new OperationCanceledException();
+            var image=await Task.Run(()=>Crop(frame,ScreenRect(rect)));
+            var page=await LocalOcr.Read(image);
+            int line=combined.Count==0?0:combined[combined.Count-1].Line+1;
+            foreach(var word in page){
+                word.Bounds.Offset(rect.X,rect.Y);
+                word.Line+=line;
+            }
+            combined.AddRange(page);
+        }
+        return combined;
     }
     async void ReadWords(int stamp,Task<List<OcrWord>> work){
         try{
@@ -141,7 +154,8 @@ sealed partial class Motion {
             words=result;
             if(!showing && !dragging && (mode=="type" || mode=="translate"))ShowWords();
             if(dragging && photo && !pan && !forced && grips==0)MarkDrag();
-        }catch(Exception){if(stamp==version && (mode=="type"||mode=="translate"))Notice("Распознавание недоступно. Проверь языки Windows.");}
+        }catch(OperationCanceledException){}
+        catch(Exception){if(stamp==version && (mode=="type"||mode=="translate"))Notice("Распознавание недоступно. Проверь языки Windows.");}
     }
     void ClearSelection(){
         CancelTranslation();
@@ -152,28 +166,29 @@ sealed partial class Motion {
         confirmBox=modifying=false;grips=0;region=Rect.Empty;picked=null;sourceText=null;
         selection.Clear();selection.BeginAnimation(UIElement.OpacityProperty,null);selection.Opacity=1;
         ink.Children.Clear();tips.Children.Clear();host.Cursor=null;rim=null;
-        if(!showing){veil.BeginAnimation(UIElement.OpacityProperty,null);veil.Opacity=.19;}
+        if(!showing)Dim(.19);
     }
     void ShowWords(){
         ink.Children.Clear();
         if(mode!="translate")MarkWords(words,42);
-        if(words.Count==0){Strip(new Point(host.Width*.5,146),Label(recognition!=null&&!recognition.IsCompleted?"Распознаю текст…":"Текст не найден. Проверь языки Windows."),ActionButton("QR-код",ReadCode));return;}
+        if(words.Count==0){Strip(new Point(PanelCenter,PanelArea.Top+146),Label(recognition!=null&&!recognition.IsCompleted?"Распознаю текст…":"Текст не найден. Проверь языки Windows."),ActionButton("QR-код",ReadCode));return;}
         if(mode=="translate"){TranslatePage(lang);return;}
-        Strip(new Point(host.Width*.5,146),ActionButton("Выделить всё",delegate{SelectText(words);}),
+        Strip(new Point(PanelCenter,PanelArea.Top+146),ActionButton("Выделить всё",delegate{SelectText(PanelWords());}),
             ActionButton("QR-код",ReadCode),ActionButton("Языки OCR",delegate{Notice("На устройстве   "+LocalOcr.Languages);}));
     }
     async void ReadCode(){
         int stamp=version;
         try{
-            var result=await LocalQr.Read(frozen);
+            var result=await LocalQr.Read(Multiple?Crop(frozen,PanelPixels):frozen);
             if(stamp!=version || showing)return;
             if(result==null){Notice("QR-код не найден");return;}
-            qr=result;picked=qr;sourceText=null;TextActions(new Point(host.Width*.5,148));
+            qr=result;picked=qr;sourceText=null;TextActions(new Point(PanelCenter,PanelArea.Top+148));
         }catch{if(stamp==version)Notice("Не удалось прочитать QR-код");}
     }
     void Strip(Point center,params FrameworkElement[] children){
         tips.Children.Clear();
-        var panel=new WrapPanel{MaxWidth=host.Width-46,VerticalAlignment=VerticalAlignment.Center};
+        var area=TipScreen(center);
+        var panel=new WrapPanel{MaxWidth=area.Width-46,VerticalAlignment=VerticalAlignment.Center};
         foreach(var item in children){
             var button=item as Button;
             if(button!=null){button.Background=Brushes.Transparent;button.Margin=new Thickness(0);button.Height=35;}
@@ -181,11 +196,11 @@ sealed partial class Motion {
         }
         var pill=new Border{Background=(Brush)host.FindResource("Panel"),Padding=new Thickness(4),
             BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromRgb(78,93,120)),CornerRadius=new CornerRadius(22),Child=panel};
-        pill.Measure(new Size(host.Width-18,host.Height));
+        pill.Measure(new Size(area.Width-18,area.Height));
         var size=pill.DesiredSize;
-        Canvas.SetLeft(pill,Math.Max(8,Clamp(center.X-size.Width*.5,host.Width-size.Width-8)));
-        double top=Math.Max(6,Clamp(center.Y-size.Height,host.Height-size.Height-8));
-        if(top<dock.Margin.Top+dock.ActualHeight+6 && Math.Abs(center.X-host.Width*.5)<(dock.ActualWidth+size.Width)*.5)
+        Canvas.SetLeft(pill,Math.Max(area.Left+8,Math.Min(center.X-size.Width*.5,area.Right-size.Width-8)));
+        double top=Math.Max(area.Top+6,Math.Min(center.Y-size.Height,area.Bottom-size.Height-8));
+        if(area==PanelArea && top<dock.Margin.Top+dock.ActualHeight+6 && Math.Abs(center.X-PanelCenter)<(dock.ActualWidth+size.Width)*.5)
             top=dock.Margin.Top+dock.ActualHeight+8;
         Canvas.SetTop(pill,top);
         tips.Children.Add(pill);
@@ -196,7 +211,7 @@ sealed partial class Motion {
     }
     async void Notice(string message){
         if(!desktop || tips==null)return;
-        Strip(new Point(host.Width*.5,host.Height-48),Label(message));
+        Strip(new Point(PanelCenter,PanelArea.Bottom-48),Label(message));
         var child=tips.Children[0];
         await Task.Delay(2350);
         tips.Children.Remove(child);
@@ -268,7 +283,7 @@ sealed partial class Motion {
         picked=null;sourceText=null;
         if(photo && !pan){
             Edges(.25);
-            Fade(veil,veil.Opacity,.31,animate.IsChecked==true?125:1);
+            Dim(.31,animate.IsChecked==true?125:1);
             if(color && animate.IsChecked==true){
                 rim=((LinearGradientBrush)host.FindResource("Spectrum")).Clone();
                 var shift=new TranslateTransform();
@@ -357,7 +372,8 @@ sealed partial class Motion {
                 try{guess=await Task.Run(()=>ObjectBounds.Suggest(image,seed));}
                 catch(Exception){guess=Rect.Empty;}
                 if(requestId!=id || image!=frozen || showing)return;
-                region=guess.IsEmpty?ObjectBounds.Around(image,seed):guess;
+                region=Rect.Intersect(guess.IsEmpty?ObjectBounds.Around(image,seed):guess,DisplayAt(seed));
+                if(region.IsEmpty || region.Width<1 || region.Height<1)return;
                 forced=true;DrawFrame();if(confirmBox)EditRegion(true);else await SendRegion(false);
             }
             return;
@@ -371,13 +387,11 @@ sealed partial class Motion {
         bool open=edit || localSession || localApps.Contains(sourceApp) || editorFirst;
         Shots.Animate=animate.IsChecked==true;
         Shots.Origin=host.IsVisible?(Point?)host.PointToScreen(release??View(region.BottomRight)):null;
-        Rect? start=host.IsVisible && Shots.Animate && !open
-            ? (Rect?)new Rect(host.PointToScreen(View(box.TopLeft)),host.PointToScreen(View(box.BottomRight))) : null;
         Dismiss(!open);
         try{
             var saved=Crop(picture,box);
             if(open)Shots.Open(saved);
-            else Shots.Save(saved,false,quiet,start);
+            else Shots.Save(saved,false,quiet);
         }catch(Exception ex){MessageBox.Show(ex.Message,"Не удалось создать снимок");}
     }
     Task<string> sourceText;
@@ -389,7 +403,7 @@ sealed partial class Motion {
         picked=OcrSelection.Readable(selected);
         sourceText=null;
         if(checkLetters && mode!="translate" && selected!=words && previous!=IntPtr.Zero){
-            var screen=System.Windows.Forms.Screen.FromHandle(previous).Bounds;
+            var screen=desktopBounds;
             Func<Rect,Point> center=b=>new Point(screen.Left+b.X+b.Width/2,screen.Top+b.Y+b.Height/2);
             sourceText=ScreenText.Check(previous,center(selected[0].Bounds),center(selected[selected.Count-1].Bounds),picked);
         }
@@ -470,9 +484,9 @@ sealed partial class Motion {
         Fade(freeze,freeze.Opacity,0,animate.IsChecked==true?210:1);
         var edge=searchLeft?HorizontalAlignment.Left:HorizontalAlignment.Right;
         sheet.HorizontalAlignment=side?edge:HorizontalAlignment.Center;
-        sheet.Margin=side?new Thickness(searchLeft?18:0,0,searchLeft?0:18,0):new Thickness(0);
+        sheet.Margin=side?PanelMargin(searchLeft?18:0,0,searchLeft?0:18):PanelMargin();
         sheet.VerticalAlignment=VerticalAlignment.Center;
-        sheet.Height=Math.Min(1100,host.Height-36);
+        sheet.Height=Math.Min(1100,PanelArea.Height-36);
         if(!side)host.UpdateLayout();
         Edges(.36);
     }
@@ -488,7 +502,7 @@ sealed partial class Motion {
             var fade=Ease(freeze.Opacity,1,animate.IsChecked==true?195:1);
             fade.Completed+=delegate{if(!closed && host.IsVisible && !showing && !pending && !awaiting)LiveBackdrop(false);};
             freeze.BeginAnimation(UIElement.OpacityProperty,fade);
-            if(words.Count==0 && recognition!=null && recognition.IsCompleted){
+            if(recognition!=null && (recognition.IsCanceled || recognition.IsFaulted)){
                 recognition=ReadFrame(frozen,version);
                 ReadWords(version,recognition);
             }
@@ -497,7 +511,7 @@ sealed partial class Motion {
         if(frozen!=null){
             host.Hide();FlushDesktop();
             try{
-                var frame=Grab(System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(host).Handle).Bounds);
+                var frame=Grab(desktopBounds);
                 StartFrame(frame);
             }catch{freeze.BeginAnimation(UIElement.OpacityProperty,null);freeze.Opacity=1;ClearSelection();}
             host.Show();host.Activate();input.Focus();input.SelectAll();
@@ -507,7 +521,7 @@ sealed partial class Motion {
         if(e.Handled || showing || PrefsOpen || frozen==null || !input.IsKeyboardFocusWithin)return;
         if(dragging && !photo && (e.Key==Key.LeftShift || e.Key==Key.RightShift) && EditHeld())editFirst=true;
         if(e.Key==Key.C && (Keyboard.Modifiers&ModifierKeys.Control)!=0 && !string.IsNullOrEmpty(picked)){CopyText();e.Handled=true;return;}
-        if(e.Key==Key.A && (Keyboard.Modifiers&ModifierKeys.Control)!=0 && mode=="type" && words.Count>0){SelectText(words);e.Handled=true;return;}
+        if(e.Key==Key.A && (Keyboard.Modifiers&ModifierKeys.Control)!=0 && mode=="type" && words.Count>0){SelectText(PanelWords());e.Handled=true;return;}
         if(e.Key==Key.Enter && !region.IsEmpty && !photo && !dragging && input.Text.Length==0){
             e.Handled=true;FinishShot((Keyboard.Modifiers&ModifierKeys.Shift)!=0);return;
         }

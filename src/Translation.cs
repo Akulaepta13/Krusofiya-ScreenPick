@@ -71,6 +71,18 @@ sealed partial class Motion {
         var labels=new List<string>();
         foreach(var block in all){
             string s=block.Text;
+            // A short OCR guess inside a Cyrillic heading can become a false translation.
+            if(language=="ru" && Regex.IsMatch(s,@"^[a-zA-Z]{1,3}[.!?]?$")){
+                bool above=false,below=false;
+                foreach(var near in all){
+                    if(Math.Abs(near.Bounds.Left-block.Bounds.Left)>block.RowHeight ||
+                       Math.Abs(near.Bounds.Top-block.Bounds.Top)>2.5*block.RowHeight ||
+                       !Regex.IsMatch(near.Text,@"[а-яА-ЯёЁ]{3}"))continue;
+                    above|=near.Bounds.Bottom<=block.Bounds.Top;
+                    below|=near.Bounds.Top>=block.Bounds.Bottom;
+                }
+                if(above && below)continue;
+            }
             if(repo && Regex.IsMatch(s,@"^(?:main|master|src|docs|tests|site|wiki|license|readme|[a-z]+(?:-[a-z]+)+|[\w.-]+\s*/\s*[\w.-]+)$",RegexOptions.IgnoreCase))continue;
             string label=repo?LocalLabel(s):null;
             if(label==null && !NeedsTranslation(s,language))continue;
@@ -91,9 +103,9 @@ sealed partial class Motion {
         if(showing || frozen==null || words.Count==0)return;
         CancelTranslation();ForgetTranslation();ink.Children.Clear();
         string[] resultLines;
-        var lines=TranslationBlocks(words,language,out resultLines);
+        var lines=TranslationBlocks(PanelWords(),language,out resultLines);
         if(lines.Count==0){
-            Strip(new Point(host.Width*.5,154),Label("Нет строк для перевода"),
+            Strip(new Point(PanelCenter,PanelArea.Top+154),Label("Нет строк для перевода"),
                 ActionButton(language=="ru"?"На английский":"На русский",delegate{TranslatePage(language=="ru"?"en":"ru");}));
             return;
         }
@@ -104,7 +116,7 @@ sealed partial class Motion {
         int id=++serial;
         priming=homeReady=false;primeNav=0;
         translationAddress=TranslationUrl(phrase,language);
-        Strip(new Point(host.Width*.5,154),Label("Перевожу…"),ActionButton("Отменить",ClearSelection));
+        Strip(new Point(PanelCenter,PanelArea.Top+154),Label("Перевожу…"),ActionButton("Отменить",ClearSelection));
         string script=@"(()=>{if(location.origin!=='https://translate.google.com')return '';
             const q=new URL(location.href).searchParams;
             if(q.get('text')!==decodeURIComponent('"+Uri.EscapeDataString(phrase).Replace("'","%27")+@"')||q.get('tl')!=='"+language+@"')return '';
@@ -135,7 +147,7 @@ sealed partial class Motion {
         finally{
             if(id==serial && !closed){
                 CancelTranslation();
-                if(translatedLines==null)Strip(new Point(host.Width*.5,154),Label("Google не вернул перевод строк"),
+                if(translatedLines==null)Strip(new Point(PanelCenter,PanelArea.Top+154),Label("Google не вернул перевод строк"),
                     ActionButton("Повторить",delegate{TranslatePage(language);}));
             }
         }
@@ -179,7 +191,7 @@ sealed partial class Motion {
                 Width=width,Height=h,CornerRadius=new CornerRadius(4)};
             ink.Children.Add(box);Canvas.SetTop(box,r.Top-pad);Canvas.SetLeft(box,Clamp(r.Left-5,host.Width-width));
         }
-        Strip(new Point(host.Width*.5,host.Height-20),
+        Strip(new Point(PanelCenter,PanelArea.Bottom-20),
             ActionButton(showOriginal?"Перевод":"Оригинал",delegate{showOriginal=!showOriginal;PaintTranslation(language);}),
             ActionButton(language=="ru"?"На английский":"На русский",delegate{TranslatePage(language=="ru"?"en":"ru");}),
             ActionButton("Копировать",delegate{sourceText=null;picked=showOriginal?translatedSource:string.Join(Environment.NewLine,translatedLines);CopyText();}),

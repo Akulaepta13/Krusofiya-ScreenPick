@@ -72,13 +72,14 @@ sealed partial class Motion {
             if(clip==null)return;
             args=new string[0];
         }
-        bool prefs=Array.IndexOf(args,"--settings")>=0;
+        bool resume=args.Length==1 && args[0].StartsWith("--updated=",StringComparison.Ordinal);
+        bool prefs=resume || Array.IndexOf(args,"--settings")>=0;
         bool install=Array.IndexOf(args,"--install")>=0;
         using(var wake=new EventWaitHandle(false,EventResetMode.AutoReset,Wake,out owner))
         using(var videoWake=new EventWaitHandle(false,EventResetMode.AutoReset,VideoSignal))
         using(var settingsWake=new EventWaitHandle(false,EventResetMode.AutoReset,SettingsSignal,out newSettings)){
             if(!owner){
-                if(install)Forms.MessageBox.Show("Выйдите из уже работающей копии через настройки, затем откройте ScreenPick в меню «Пуск».","Krusofiya ScreenPick");
+                if(install)Forms.MessageBox.Show("ScreenPick уже запущен. Откройте настройки и нажмите Ctrl+Q, затем запустите ScreenPick из меню «Пуск».","Krusofiya ScreenPick");
                 else if(clip=="video")videoWake.Set();
                 else if(prefs){
                     if(newSettings)Forms.MessageBox.Show("Сначала закройте CircleSnip через настройки.","Krusofiya ScreenPick");
@@ -90,7 +91,8 @@ sealed partial class Motion {
             if(Array.IndexOf(args,"--warm")>=0){RunSession(wake,args,"warm");return;}
 #endif
             bool background=Array.IndexOf(args,"--tray")>=0 || Array.IndexOf(args,"--background")>=0;
-            string initial=prefs?"settings":!background && NeedsGuide()?"welcome":clip??"capture";
+            bool updated=resume && args[0]=="--updated="+Updates.Current && DefaultCapture.Installed();
+            string initial=updated?"updated":prefs?"settings":!background && NeedsGuide()?"welcome":clip??"capture";
             bool local=false;
             string flags=(Array.IndexOf(args,"--enter")>=0?" --enter":"")+(Array.IndexOf(args,"--engine")>=0?" --engine":"");
             using(var timer=new System.Threading.Timer(CheckForUpdates,null,2500,3600000))
@@ -152,7 +154,7 @@ sealed partial class Motion {
             catch(InvalidOperationException){return StartSession(request,options,false);}
             var child=StartSession(request,options,true);
             try{first.Transfer(child);}
-            catch(IOException){if(!child.HasExited)Forms.MessageBox.Show("Не удалось открыть кадр","ScreenPick");}
+            catch(IOException){if(!child.HasExited)Forms.MessageBox.Show("Не удалось открыть панель. Попробуйте ещё раз.","ScreenPick");}
             return child;
         }
     }
@@ -180,16 +182,17 @@ sealed partial class Motion {
         double entered=0;
         bool free=ButtonState(1)>=0;
         IntPtr source=GetForegroundWindow();
-        var screen=Forms.Screen.FromHandle(source).Bounds;
+        var screen=Forms.SystemInformation.VirtualScreen;
+        var cursor=Forms.Cursor.Position;
         System.Windows.Media.Imaging.BitmapSource early=null;
         var pipe=Array.IndexOf(args,"--frame")>=0?new BinaryReader(Console.OpenStandardInput()):null;
         if(pipe!=null){
-            try{early=ReadPixels(pipe,out source,out screen,out entered);}
+            try{early=ReadPixels(pipe,out source,out screen,out entered,out cursor);}
             catch(IOException){
                 Environment.ExitCode=Array.IndexOf(args,"--local")>=0?SleepLocal:SleepNormal;return;
             }
         }
-        else if(request!="warm" && request!="settings" && request!="welcome"){
+        else if(request!="warm" && request!="settings" && request!="updated" && request!="welcome"){
             try{early=Grab(screen);}
             catch(InvalidOperationException){} // Retry once with the current monitor after initialization.
         }
@@ -203,8 +206,8 @@ sealed partial class Motion {
         if(request=="welcome" && !ui.Guide(null))return;
         ui.Setup();
         if(request=="welcome")ui.Persist();
-        if(early!=null && Forms.Screen.FromHandle(source).Bounds==screen){
-            ui.earlyFrame=early;ui.earlyButtonFree=free;ui.previous=source;
+        if(early!=null && Forms.SystemInformation.VirtualScreen==screen){
+            ui.earlyCursor=cursor;ui.earlyFrame=early;ui.earlyButtonFree=free;ui.previous=source;
         }
         var settingsWake=new EventWaitHandle(false,EventResetMode.AutoReset,SettingsSignal);
         var videoWake=new EventWaitHandle(false,EventResetMode.AutoReset,VideoSignal);
@@ -245,6 +248,7 @@ sealed partial class Motion {
                     if(ui.snipKeys)Shots.Status("ScreenPick готов","Win + Shift + S   ·   Сделать снимок");
                     else ui.OpenPrefs();
                     break;
+                case "updated":ui.CreatePreferences(true).Show();break;
                 case "settings":ui.OpenPrefs();break;
                 case "capture":ui.Capture();break;
                 case "video":openVideo();break;

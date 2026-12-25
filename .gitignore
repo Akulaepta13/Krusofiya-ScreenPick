@@ -18,6 +18,7 @@
 !docs/media/ScreenPick.mp4
 *.png
 !src/Dove.png
+!src/Happ.png
 *.jpg
 !docs/media/practice.jpg
 !docs/media/cover.jpg

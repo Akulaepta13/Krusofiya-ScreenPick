@@ -17,8 +17,10 @@ sealed partial class Motion {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     const string Home="https://www.google.com/";
     readonly Window host;
-    readonly Grid dock,page;
-    readonly Border sheet,field,veil;
+    readonly Grid dock,page,backdrop;
+    readonly BitmapCache frameCache=new BitmapCache();
+    readonly Border sheet,field;
+    readonly SolidColorBrush veil=new SolidColorBrush(Color.FromRgb(16,20,36)){Opacity=.19};
     readonly TextBox input;
     readonly CheckBox preload,animate;
     readonly TextBlock hint,title;
@@ -66,23 +68,25 @@ sealed partial class Motion {
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd,ref Margins margins);
     bool live;
     void LiveBackdrop(bool value){
+        // Only cache the static picture. Rebuilding a full-screen texture during fades stalls Present.
+        backdrop.CacheMode=!value && frozen!=null && !closingPanel?frameCache:null;
         if(live==value)return;
         var window=new System.Windows.Interop.WindowInteropHelper(host).Handle;
-        var target=System.Windows.Interop.HwndSource.FromHwnd(window).CompositionTarget;
         int width=value?-1:0;
         var margins=new Margins{left=width,right=width,top=width,bottom=width};
         if(DwmExtendFrameIntoClientArea(window,ref margins)!=0)return;
         live=value;
-        target.BackgroundColor=value?Colors.Transparent:Colors.Black;
     }
     internal Motion(bool first) {
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Motion.xaml"))
             host=(Window)XamlReader.Load(stream);
         var screen=System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds;
         host.Left=screen.Left;host.Top=screen.Top;
+        backdrop=Get<Grid>("backdrop");
         var interop=new System.Windows.Interop.WindowInteropHelper(host);
         var composition=System.Windows.Interop.HwndSource.FromHwnd(interop.EnsureHandle());
-        composition.CompositionTarget.BackgroundColor=Colors.Black;
+        // Set the surface format before the first frame. Only extend glass when search actually opens.
+        composition.CompositionTarget.BackgroundColor=Colors.Transparent;
 #if PREVIEW || LOAD
         LiveBackdrop(true);
 #endif
@@ -90,7 +94,7 @@ sealed partial class Motion {
         host.Left=screen.Left*matrix.M11;host.Top=screen.Top*matrix.M22;
         host.Width=screen.Width*matrix.M11;host.Height=screen.Height*matrix.M22;
         dock=Get<Grid>("dock");page=Get<Grid>("page");sheet=Get<Border>("sheet");
-        field=Get<Border>("field");veil=Get<Border>("veil");
+        field=Get<Border>("field");Get<Border>("veil").Background=veil;
         input=Get<TextBox>("query");preload=new CheckBox();animate=new CheckBox();
         hint=Get<TextBlock>("hint");title=Get<TextBlock>("title");
         token=Get<Grid>("token");surface=new Contour((Brush)host.FindResource("Glass"),(LinearGradientBrush)host.FindResource("Spectrum"));
@@ -107,7 +111,7 @@ sealed partial class Motion {
             bool any=input.Text.Length>0;
             hint.Visibility=any?Visibility.Hidden:Visibility.Visible;
             double end=any?expanded:compact;
-            if(input.Text.Length>33)end=Math.Min(Math.Max(85,host.Width-432),expanded+Math.Min(168,Math.Ceiling((input.Text.Length-33)/10.0)*56));
+            if(input.Text.Length>33)end=Math.Min(Math.Max(85,PanelArea.Width-432),expanded+Math.Min(168,Math.Ceiling((input.Text.Length-33)/10.0)*56));
             if(end!=target) {
                 target=end;
                 field.BeginAnimation(FrameworkElement.WidthProperty,Glide(field.ActualWidth>0?field.ActualWidth:compact,end,animate.IsChecked==true?198:1));
@@ -116,10 +120,6 @@ sealed partial class Motion {
             if(any && !settingText && translationAddress!=null)ClearSelection();
             if(any && !showing && dock.Clip!=null)dock.Clip=null;
             if(any && !privateMode && !settingText && preload.IsChecked==true && boot==null) Prepare();
-            if(any && !privateMode && !settingText && !live && desktop && host.IsVisible)
-                host.Dispatcher.BeginInvoke(DispatcherPriority.Background,(Action)delegate{
-                    if(!closed && host.IsVisible && !closingPanel && input.Text.Length!=0)LiveBackdrop(true);
-                });
         };
         field.Background=new SolidColorBrush(Color.FromArgb(34,255,255,255)){Opacity=.04};
         target=compact;
@@ -130,12 +130,12 @@ sealed partial class Motion {
             if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat) Escape();}
             if(showing && e.Key==Key.F5){if(revealed && web!=null && web.CoreWebView2!=null)web.Reload();e.Handled=true;}
         };
-        host.Closed+=delegate {closed=true;serial++;StopFlow();edges.Stop();selection.Clear();if(web!=null)web.Dispose();};
+        host.Closed+=delegate {closed=true;serial++;StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
         host.ContentRendered+=delegate {if(!desktop){EnterBar();input.Focus();}};
         Btn("whole").Click+=async delegate{
             if(frozen==null || showing || privateMode){if(privateMode)Notice("Локальный режим");return;}
             SelectMode("lens");
-            photo=forced=true;region=new Rect(0,0,frozen.PixelWidth,frozen.PixelHeight);
+            photo=forced=true;region=PanelPixels;
             DrawFrame();await SendRegion(false);
         };
         string[] tools={"frame","video","lens","type","translate"};
@@ -159,14 +159,14 @@ sealed partial class Motion {
         Btn("exit").Click+=delegate {CloseOverlay();};
         Btn("dismiss").Click+=delegate {Escape();};
         Btn("settings").Click+=delegate {OpenPrefs();};
-        Btn("expand").Click+=delegate {wide=!wide;sheet.Width=wide?Math.Min(host.Width-48,1080):panelWidth;};
+        Btn("expand").Click+=delegate {wide=!wide;sheet.Width=wide?Math.Min(PanelArea.Width-48,1080):panelWidth;};
         back.Click+=delegate {if(revealed && web!=null && web.CoreWebView2!=null && web.CoreWebView2.CanGoBack)web.GoBack();};
 #if LOAD
         input.IsReadOnly=true;
         host.PreviewKeyDown+=delegate(object s,KeyEventArgs e){if(e.Key!=Key.Escape)e.Handled=true;};
         host.PreviewMouseDown+=delegate(object s,MouseButtonEventArgs e){e.Handled=true;};
 #else
-        veil.MouseLeftButtonDown+=delegate {if(!desktop)Escape();};
+        Get<Border>("veil").MouseLeftButtonDown+=delegate {if(!desktop)Escape();};
 #endif
         field.MouseLeftButtonDown+=delegate {input.Focus();};
 #if PREVIEW
@@ -174,13 +174,13 @@ sealed partial class Motion {
 #endif
     }
     void FitLayout(){
-        double room=Math.Max(85,host.Width-432);
-        compact=Math.Min(room,Math.Max(127,Math.Min(215,host.Width*.13)));
-        expanded=Math.Min(room,Math.Max(200,Math.Min(380,host.Width*.26)));
+        double room=Math.Max(85,PanelArea.Width-432);
+        compact=Math.Min(room,Math.Max(127,Math.Min(215,PanelArea.Width*.13)));
+        expanded=Math.Min(room,Math.Max(200,Math.Min(380,PanelArea.Width*.26)));
         field.Width=target=compact;
-        panelWidth=Math.Min(host.Width-36,Math.Max(560,Math.Min(680,(host.Height-40)*.66)));
-        sheet.Width=panelWidth;sheet.Height=Math.Min(1100,host.Height-36);
-        dock.Margin=new Thickness(0,Math.Max(15,Math.Min(46,host.Height*.038)),0,0);
+        panelWidth=Math.Min(PanelArea.Width-36,Math.Max(560,Math.Min(680,(PanelArea.Height-40)*.66)));
+        sheet.Width=panelWidth;sheet.Height=Math.Min(1100,PanelArea.Height-36);
+        dock.Margin=PanelMargin(0,Math.Max(15,Math.Min(46,PanelArea.Height*.038)));
     }
     double target;
     static DoubleAnimationUsingKeyFrames Glide(double from,double to,int ms,int delay=0){
@@ -225,6 +225,7 @@ sealed partial class Motion {
         clip.BeginAnimation(RectangleGeometry.RectProperty,open);
     }
     void QuietBar(bool quiet){
+        dock.CacheMode=quiet?frameCache:null;
         if(showing || !dock.IsHitTestVisible)return;
         var y=(TranslateTransform)dock.RenderTransform;
         dock.BeginAnimation(UIElement.OpacityProperty,Glide(dock.Opacity,quiet?.32:1,animate.IsChecked==true?124:1));
@@ -261,7 +262,7 @@ sealed partial class Motion {
         if(closingPanel)return;
         if(desktop)AfterSearch(fresh);
         if(open || !dock.IsHitTestVisible)EnterBar(true);
-        veil.BeginAnimation(UIElement.OpacityProperty,Glide(dim,.19,animate.IsChecked==true?160:1));
+        veil.BeginAnimation(Brush.OpacityProperty,Glide(dim,.19,animate.IsChecked==true?160:1));
         input.Focus();input.SelectAll();
     }
     static bool Http(string s){
@@ -366,6 +367,12 @@ sealed partial class Motion {
         starts++;initAt=At;
 #endif
         preload.IsEnabled=false;
+        // Let WPF submit the first character, then start the controller even during continuous input.
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
+        if(closed || stamp!=generation || privateMode)throw new OperationCanceledException();
+        return await CreateBrowser(stamp);
+    }
+    async Task<CoreWebView2> CreateBrowser(int stamp){
         string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Krusofiya","CircleSnip",
 #if PREVIEW || LOAD
         "LocalCheck"
@@ -374,8 +381,6 @@ sealed partial class Motion {
 #endif
         );
         var opts=new CoreWebView2EnvironmentOptions{ ScrollBarStyle=CoreWebView2ScrollbarStyle.FluentOverlay };
-        await Dispatcher.Yield(DispatcherPriority.Background);
-        if(closed || stamp!=generation || privateMode)throw new OperationCanceledException();
         var env=await CoreWebView2Environment.CreateAsync(null,path,opts);
         if(closed || stamp!=generation || privateMode)throw new OperationCanceledException();
         var view=new WebView2{Visibility=Visibility.Hidden,DefaultBackgroundColor=System.Drawing.Color.FromArgb(34,35,41),Focusable=false};

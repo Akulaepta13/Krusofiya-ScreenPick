@@ -33,6 +33,9 @@ sealed partial class Motion {
         Verify(!NeedsTranslation("Книга и Google Переводчик","ru") && !NeedsTranslation("Привет","ru") &&
             !NeedsTranslation("https://example.org","ru") && !NeedsTranslation("Hello","en"),"translation guards");
         Verify(TranslationBlocks(new[]{Row("Fork",0,0,0,100)},"ru",out local).Count==1 && local[0]==null,"ordinary fork");
+        var heading=new[]{Row("ТВОЙ САЙТ",0,20,0,190),Row("no",1,20,32,41),Row("ПАНЦИРЕМ",2,20,64,192)};
+        Verify(TranslationBlocks(heading,"ru",out local).Count==0,"ambiguous short OCR inside Cyrillic heading");
+        Verify(TranslationBlocks(new[]{heading[1]},"ru",out local).Count==1,"isolated English word");
         Console.WriteLine("PASS glyph matching, paragraph selection, UI labels, native language, filenames and shortcuts");
         if(hosted)TestTextProvider();
     }

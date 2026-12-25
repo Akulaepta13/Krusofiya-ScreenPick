@@ -47,10 +47,12 @@
   </Style>
  </Window.Resources>
  <Grid Name="root" Background="Transparent" ClipToBounds="True">
-  <Grid Name="freeze" Visibility="Collapsed" Background="Black" IsHitTestVisible="False">
+  <Grid Name="backdrop">
+   <Grid Name="freeze" Visibility="Collapsed" Background="Black" IsHitTestVisible="False">
     <Image Name="still" Stretch="Fill" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+   </Grid>
+   <Border Name="veil"/>
   </Grid>
-  <Border Name="veil" Background="#101424" Opacity=".19"/>
   <Grid Name="glow" IsHitTestVisible="False"/>
   <Grid Name="selectionLayer" IsHitTestVisible="False"/>
   <Canvas Name="ink" IsHitTestVisible="False"/>

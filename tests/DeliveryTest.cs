@@ -26,7 +26,6 @@ internal static class DeliveryTest {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pixel pt);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,[Out]int[] box);
-    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,System.Text.StringBuilder title,int max);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint msg,int w,int l);
@@ -100,45 +99,30 @@ internal static class DeliveryTest {
         finally {mouse_event(4,0,0,0,0);}
         await Task.Delay(110);
     }
-    static IntPtr Flying(){
-        IntPtr layer=IntPtr.Zero;
-        int pid=Process.GetCurrentProcess().Id;
-        EnumWindows((h,d)=>{
-            int id;GetWindowThreadProcessId(h,out id);
-            if(id!=pid || !IsWindowVisible(h) || (GetWindowLong(h,-16)&0x08000000)==0 ||
-                (GetWindowLong(h,-20)&0x080800A8)!=0x080800A8)return true;
-            layer=h;
-            return false;
-        },IntPtr.Zero);
-        return layer;
-    }
-    static Rect SelectionBox(){
-        var mid=Center(fixture);
-        return new Rect(mid.X-256,mid.Y-144,512,288);
-    }
     static async Task<Window> Capture(int i,bool quiet){
         uint seq=GetClipboardSequenceNumber();
-        var from=SelectionBox();
-        Shots.Save(Frame(i),false,quiet,from);
-        var layer=Flying();
-        if(Shots.Animate){
-            var box=new int[4];
-            Check(layer!=IntPtr.Zero && GetWindowRect(layer,box) && box[0]==from.X && box[1]==from.Y &&
-                box[2]-box[0]==from.Width && box[3]-box[1]==from.Height,"starts at selection "+i);
-            Check(GetForegroundWindow()==Handle(fixture) && WindowFromPoint(Center(fixture))==Handle(fixture),"flight never intercepts input");
+        Shots.Save(Frame(i),false,quiet);
+        var w=Popup<Canvas>();
+        var body=(Canvas)w.Content;
+        if(Shots.Animate && SystemParameters.ClientAreaAnimation){
+            double side=(Shots.Corner&1)==0?1:-1;
+            var center=Center(w);
+            double x=side*body.RenderTransform.Value.OffsetX;
+            Check(x>0,"thumbnail starts on correct side "+i);
+            int positions=0;
             var clock=Stopwatch.StartNew();
-            int positions=1;
-            while(IsWindowVisible(layer) && clock.ElapsedMilliseconds<650){
+            while(x>0 && clock.ElapsedMilliseconds<750){
                 await Task.Delay(7);
-                int x=box[0],y=box[1];
-                if(GetWindowRect(layer,box) && (x!=box[0] || y!=box[1]))positions++;
+                double next=side*body.RenderTransform.Value.OffsetX;
+                if(next<x)positions++;
+                if(next<0 || next>x || Center(w)!=center)throw new Exception("unstable slide");
+                x=next;
             }
-            Check(!IsWindowVisible(layer) && positions>1,"landed, observed positions "+positions+", ms "+clock.ElapsedMilliseconds);
-        }else Check(layer==IntPtr.Zero,"no flight when disabled");
+            Check(x==0 && positions>1,"settled at target, samples "+positions+", ms "+clock.ElapsedMilliseconds);
+        }else Check(body.RenderTransform.Value.IsIdentity,"no slide when disabled");
         await Until(()=>GetClipboardSequenceNumber()!=seq,"clipboard update "+i);
         await Task.Delay(80);
         Check(Match(Clipboard.GetImage(),i),"Bgr32 clipboard pixels "+i);
-        var w=Popup<Canvas>();
         Check(w!=null && GetForegroundWindow()==Handle(fixture),"preview preserves focus "+i);
         return w;
     }
@@ -184,10 +168,10 @@ internal static class DeliveryTest {
         editor.Close();
         Forms.Cursor.Position=Center(fixture);
         fixture.Activate();
-        Shots.Save(Frame(6),false,true,SelectionBox());
-        var flight=Flying();
-        Check(flight!=IntPtr.Zero && Shots.Hide() && !IsWindowVisible(flight) &&
-            GetForegroundWindow()==Handle(fixture),"new capture cancels flight and preserves focus");
+        Shots.Save(Frame(6),false,true);
+        var current=Handle(Popup<Canvas>());
+        Check(Shots.Hide() && !IsWindowVisible(current) &&
+            GetForegroundWindow()==Handle(fixture),"new capture cancels entry and preserves focus");
         await Until(()=>!Shots.Busy,"cancelled animation did not cancel delivery");
     }
     static async Task Retry(){

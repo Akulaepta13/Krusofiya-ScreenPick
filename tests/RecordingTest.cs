@@ -30,11 +30,16 @@ static class RecordingTest {
             try{RegionVideo.Area(screen,bad);throw new Exception("invalid selection");}
             catch(ArgumentException){}
         }
-        string exe;
-        try {exe=RegionVideo.Encoder();}
-        catch(FileNotFoundException){Console.WriteLine("Recording geometry passed, FFmpeg missing, encoding skipped");return;}
         var root=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"rec3")).FullName;
-        foreach(var fps in new[]{30,60})Encode(exe,root,area,fps);
+        var exe=RegionVideo.FindEncoder();
+        if(exe!=null)foreach(var fps in new[]{30,60})Encode(exe,root,area,fps);
+        if(!RegionVideo.MediaAvailable()){Console.WriteLine("Windows media unavailable, native test skipped");return;}
+        var cancel=new System.Threading.Tasks.TaskCompletionSource<bool>();
+        var emptyPath=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
+        var cancelled=new RegionVideo(null,emptyPath,area,false,30,false,cancel.Task);
+        cancel.SetResult(false);
+        Check(cancelled.Finished.Wait(12000) && cancelled.Finished.Result==null && !File.Exists(emptyPath),"countdown cancel");
+        foreach(var fps in new[]{30,60})Encode(null,root,area,fps);
     }
     static void Encode(string exe,string root,Drawing.Rectangle area,int fps){
         var path=Path.Combine(root,"Синтетический тест "+Guid.NewGuid().ToString("N")+".mp4");
@@ -43,6 +48,7 @@ static class RecordingTest {
         Check(!File.Exists(path),"invalid settings left a file");
         var video=new RegionVideo(exe,path,area,true,fps,false);
         try {
+            Check(SpinWait.SpinUntil(()=>video.Elapsed.IsRunning || video.Finished.IsCompleted,10000),"first sample");
             Thread.Sleep(1800);
             Check(!video.Finished.IsCompleted,"encoder terminated unexpectedly");
         }finally{video.Stop();video.Stop();}
@@ -51,14 +57,23 @@ static class RecordingTest {
         try{new RegionVideo(exe,path,area);throw new Exception("file overwritten");}
         catch(IOException){}
         Check(length>1024 && new FileInfo(path).Length==length,"output file changed");
-        var probe=Path.Combine(Path.GetDirectoryName(exe),"ffprobe.exe");
+        var encoder=exe??RegionVideo.FindEncoder();
+        string probe=encoder==null?null:Path.Combine(Path.GetDirectoryName(encoder),"ffprobe.exe");
+        if(!File.Exists(probe)){
+            using(var file=File.OpenRead(path)){
+                file.Position=4;
+                using(var reader=new BinaryReader(file))Check(new string(reader.ReadChars(4))=="ftyp","invalid MP4 header");
+            }
+            Console.WriteLine("Recording OK, MP4 header only (ffprobe unavailable)");return;
+        }
         var info=new ProcessStartInfo(probe,"-v error -show_entries stream=codec_name,width,height,pix_fmt,avg_frame_rate -of csv=p=0 \""+path+"\""){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true
         };
         using(var process=Process.Start(info)){
             var result=process.StandardOutput.ReadToEnd().Trim();
             process.WaitForExit();
-            Check(process.ExitCode==0 && result=="h264,320,182,yuv420p,"+fps+"/1","invalid MP4: "+result);
+            Check(process.ExitCode==0 && result.StartsWith("h264,320,182,yuv420p,") &&
+                (exe==null || result.EndsWith(","+fps+"/1")),"invalid MP4: "+result);
             Console.WriteLine("Recording OK "+result+" "+length+" bytes, "+path);
         }
     }

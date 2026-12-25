@@ -2,11 +2,11 @@
 
 Capture a highlight, copy subtitles or look up an object without leaving the video.
 
-**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/Krusofiya-ScreenPick-1.0.8-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/Krusofiya-ScreenPick-1.0.8-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.0.8](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.0.8)　·　[Русский](README.ru.md)
+**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/Krusofiya-ScreenPick-1.1.0-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/Krusofiya-ScreenPick-1.1.0-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.1.0](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.0)　·　[Русский](README.ru.md)
 
-[![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/ScreenPick.mp4)
+[![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/ScreenPick.mp4)
 
-**[Watch all seven lessons · 1080p60 · 39 s](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/ScreenPick.mp4)**　·　[Search, translation and screen recording](docs/DEMO.md)
+**[Watch all seven lessons · 1080p60 · 39 s](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/ScreenPick.mp4)**　·　[Search, translation and screen recording](docs/DEMO.md)
 
 ## Your first screenshot
 
@@ -16,7 +16,7 @@ Capture a highlight, copy subtitles or look up an object without leaving the vid
 
 | Capture a region | Point and blur |
 | --- | --- |
-| ![The selected mountain peak shrinks into a thumbnail](docs/media/capture.webp) | ![An arrow points to the summit and a brush blurs the caption](docs/media/edit.webp) |
+| ![A screenshot thumbnail slides in from the edge](docs/media/capture.webp) | ![An arrow points to the summit and a brush blurs the caption](docs/media/edit.webp) |
 | Click the thumbnail to edit your screenshot. | Hold **Shift** as you drag to open the editor right away. |
 | **Copy subtitles** | **Search by image** |
 | ![Selecting and copying the words Northern lights](docs/media/copy.webp) | ![Practice selection of a mountain for Lens](docs/media/lens.webp) |
@@ -29,7 +29,7 @@ The lessons simulate search results offline. To disable Google search and transl
 
 **On 1.0.4?** The old channel offers 1.0.5 as a bridge. To upgrade directly from any version before 1.0.7, save your edits, finish recording, open **ScreenPick Settings** from Start, select **Выйти из ScreenPick** and run the latest Setup.
 
-Installed copies check GitHub daily. Select the gear and open **Обновления**. Choose **Проверить обновления** to check now, then **Обновить и перезапустить** to install. Turn off **Напоминать об этой версии** to mute just this release. From 1.0.7 onward, press **Ctrl + Q** in Settings to quit. Portable users can download the new ZIP.
+Installed copies check GitHub daily. Select the gear and open **Обновления**. Choose **Проверить обновления** to check now, then **Обновить и перезапустить** to install. After the restart, Settings shows the installed version and **Что нового**. Turn off **Напоминать об этой версии** to mute just this release. From 1.0.7 onward, press **Ctrl + Q** in Settings to quit. Portable users can download the new ZIP.
 
 To handle capture requests from other apps, open **ScreenPick Settings → Клавиши → Выбрать в Windows** after installation and choose ScreenPick for `MS-SCREENCLIP`. This is optional. The keyboard shortcuts work independently.
 
@@ -37,6 +37,6 @@ To go back to Snipping Tool, turn off its shortcuts in ScreenPick. If you change
 
 </details>
 
-Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. Silent MP4 recording needs [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/SHA256SUMS.txt)
+Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. Silent MP4 recording uses Windows or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.0/SHA256SUMS.txt)
 
 [Guide in Russian](GUIDE.ru.md) · [Build & test](docs/BUILD.md) · [Roadmap](PLAN.md) · [Issues](https://github.com/Akulaepta13/Krusofiya-ScreenPick/issues) · [MIT](LICENSE) · [Brand terms](BRAND.md)

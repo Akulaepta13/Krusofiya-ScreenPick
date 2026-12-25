@@ -56,7 +56,7 @@ sealed partial class Motion {
         if(PrefsOpen){preferences.Activate();return;}
         CreatePreferences().Show();
     }
-    Window CreatePreferences(){
+    Window CreatePreferences(bool updated=false){
         var screen=SystemParameters.WorkArea;
         Window view;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Preferences.xaml"))
@@ -87,6 +87,12 @@ sealed partial class Motion {
         if(host.IsVisible){
             view.Owner=host;view.WindowStartupLocation=WindowStartupLocation.CenterOwner;
             view.ShowInTaskbar=false;
+        }
+        if(host.IsVisible && Multiple){
+            screen=PanelArea;
+            view.WindowStartupLocation=WindowStartupLocation.Manual;
+            view.Left=host.Left+screen.Left+Math.Max(6,(screen.Width-view.Width)*.5);
+            view.Top=host.Top+screen.Top+Math.Max(6,(screen.Height-view.Height)*.5);
         }
         view.Width=Math.Min(view.Width,screen.Width-12);
         view.Height=Math.Min(view.Height,screen.Height-12);
@@ -160,14 +166,14 @@ sealed partial class Motion {
                 case 3: SearchOptions(rows);break;
                 case 4: PrivacyOptions(rows);break;
                 case 5: AppearanceOptions(rows,replay,play);break;
-                case UpdatesSection: UpdateOptions(rows);break;
+                case UpdatesSection: UpdateOptions(rows,updated);break;
                 case IntroSection:
                     IntroOptions(rows,view,delegate{menu.SelectedItem=keyboardItem;keyboardItem.Focus();});
                     break;
             }
             ((ScrollViewer)view.FindName("pane")).ScrollToTop();
             var page=(StackPanel)view.FindName("page");
-            if(animate.IsChecked==true){
+            if(!updated && animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
                 var move=new TranslateTransform();
                 page.RenderTransform=move;
                 move.BeginAnimation(TranslateTransform.YProperty,Glide(5,0,180));
@@ -177,9 +183,11 @@ sealed partial class Motion {
         var updatesItem=(ListBoxItem)view.FindName("updatesItem");
         ((Button)view.FindName("updateNotice")).Click+=delegate{menu.SelectedItem=updatesItem;updatesItem.Focus();};
         ShowUpdateBadge();
-        menu.SelectedItem=!lessons && updateBadge!=null && updateBadge.Visibility==Visibility.Visible?updatesItem:menu.Items[0];
+        bool showUpdates=updated || (!lessons && updateBadge!=null && updateBadge.Visibility==Visibility.Visible);
+        menu.SelectedItem=showUpdates?updatesItem:menu.Items[0];
         view.Loaded+=delegate{((ListBoxItem)menu.SelectedItem).Focus();play();};
-        if(lessons){guideVisits++;Persist();}
+        if(lessons && !updated){guideVisits++;Persist();}
+        updated=false;
         return view;
     }
 
@@ -336,7 +344,7 @@ sealed partial class Motion {
         CheckBox box=null;
         box=Switch(rows,"Запускать при входе в Windows",active,b=>{
             if(SetStartup(preferences,b))active=b;else box.IsChecked=active;
-        },accessible?"В фоне, без окна и значка в трее.":"Нет доступа к автозагрузке Windows.");
+        },accessible?"ScreenPick работает в фоне без значка в трее.":"Нет доступа к автозагрузке Windows.");
         box.IsEnabled=accessible;
     }
     static StackPanel Chord(params string[] names){
@@ -441,7 +449,7 @@ sealed partial class Motion {
         Pair(system,"Выделение области",shot);
         Pair(system,"Весь экран без панели",full);
         Pair(system,"Выделение текста",text);
-        Pair(system,RegionVideo.Available()?"Начало и остановка записи":"Запись в Windows до установки FFmpeg",video);
+        Pair(system,RegionVideo.Available()?"Начало и остановка записи":"Запись средствами Windows",video);
     }
     void FolderOption(Panel rows,string name,string current,Action<string> set){
         var path=Detail(current);
@@ -491,13 +499,17 @@ sealed partial class Motion {
         update();
     }
     void VideoOptions(Panel rows){
-        if(!RegionVideo.Available()){
+        if(windowsVideoFailed || !RegionVideo.Available()){
             var copy=new Button{Content="Копировать команду"};
             copy.Click+=delegate{
-                try{Clipboard.SetText("winget install Gyan.FFmpeg");copy.Content="Скопировано";}
+                try{Clipboard.SetText(FfmpegCommand);copy.Content="Скопировано";}
                 catch(System.Runtime.InteropServices.COMException){copy.Content="Повторить";}
             };
-            Pair(Group(rows,"Для записи нужен FFmpeg"),"winget install Gyan.FFmpeg",copy,"Выполните в терминале и перезапустите ScreenPick. Пока Win+Shift+R остаётся у Windows.");
+            var help=Group(rows,"Компоненты записи");
+            var features=new Button{Content="Открыть компоненты"};
+            features.Click+=delegate{OpenExternal("ms-settings:optionalfeatures");};
+            Pair(help,"Мультимедиа Windows",features,"В Windows N выберите Media Feature Pack и перезагрузите компьютер.");
+            Pair(help,FfmpegCommand,copy,@"Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin. После установки перезапустите ScreenPick.");
         }
         var recording=Group(rows,"Новые записи");
         Choice(recording,"Частота кадров",new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
@@ -512,24 +524,24 @@ sealed partial class Motion {
         var search=Group(rows,"Google");
         Choice(search,"Где показывать результаты",new[]{"Слева","Справа"},searchLeft?0:1,i=>searchLeft=i==0);
         Switch(search,"Загружать Google с первой буквы",preload.IsChecked==true,b=>preload.IsChecked=b,
-            "Главная страница загрузится в фоне. Текст отправится по Enter или нажатию на лупу.");
+            "Google откроется в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска.");
         RangeOption(search,"Пауза до повторного поиска",100,1500,50,editDelay,n=>n+" мс",n=>editDelay=n,
             "После изменения границ фрагмента.");
         var text=Group(rows,"Копирование текста");
         Switch(text,"Сверять похожие буквы с приложением",checkLetters,b=>checkLetters=b,
-            "После выделения проверять кириллицу и латиницу через Windows. Если исходный текст недоступен, остаётся распознавание по изображению.");
+            "Помогает отличить похожие русские и английские буквы, если приложение даёт доступ к выделенному тексту.");
         var language=Group(rows,"Перевод");
         Choice(language,"Переводить на",new[]{"Русский","Английский"},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
     }
     void PrivacyOptions(Panel rows){
         var session=Group(rows,"Доступ к Google");
         Switch(session,"Всегда работать без Google",offline,b=>{offline=b;ApplyPrivacy();},
-            "Поиск и перевод отключены, обычный снимок по-прежнему копируется. Выбор сохранится после перезапуска.");
+            "Поиск и перевод отключатся. Снимки и копирование текста останутся доступны.");
         Switch(session,"Отключить Google до выхода из ScreenPick",localSession,b=>{localSession=b;ApplyPrivacy();},
-            "Поиск и перевод станут недоступны. Снимки откроются в редакторе до копирования и сохранения. Видео по-прежнему сохраняется на диск.");
+            "Снимки откроются в редакторе. Вы сами решите, что скопировать или сохранить. Видео сохранится на диск.");
         var apps=Group(rows,"Постоянные ограничения");
         var add=new Button{Content="Выбрать .exe"};
-        var info=Caption("Приложения без Google","Если активно одно из этих приложений, ограничения выше действуют на весь экран. Правило применяется по имени файла.");
+        var info=Caption("Приложения без Google","Если вызвать панель в одном из этих приложений, поиск и перевод отключатся на всех мониторах.");
         var heading=new DockPanel{Margin=new Thickness(5,13,5,13)};
         DockPanel.SetDock(add,Dock.Right);add.Margin=new Thickness(12,0,0,0);add.VerticalAlignment=VerticalAlignment.Center;
         heading.Children.Add(add);heading.Children.Add(info);apps.Children.Add(heading);
@@ -566,7 +578,7 @@ sealed partial class Motion {
         };
         refresh();
         var google=Group(rows,"Когда Google включён");
-        var note=Detail("При поиске по фото Google получает выделенный фрагмент. Кнопка с монитором и лупой отправляет весь экран. Для перевода передаётся распознанный текст.");
+        var note=Detail("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Для перевода Google получает текст.");
         note.Margin=new Thickness(5,14,5,14);google.Children.Add(note);
     }
 }

@@ -34,7 +34,7 @@ sealed partial class Motion {
             var a=web.PointToScreen(new Point());
             var b=web.PointToScreen(new Point(web.ActualWidth,web.ActualHeight));
             var box=System.Drawing.Rectangle.FromLTRB((int)Math.Round(a.X),(int)Math.Round(a.Y),(int)Math.Round(b.X),(int)Math.Round(b.Y));
-            if(!System.Windows.Forms.Screen.FromHandle(hwnd).Bounds.Contains(box))return false;
+            if(!System.Windows.Forms.Screen.FromRectangle(box).Bounds.Contains(box))return false;
             for(int i=0;i<3;i++)for(int j=0;j<3;j++){
                 var p=new System.Drawing.Point(box.X+box.Width*(1+i*4)/10,box.Y+box.Height*(1+j*4)/10);
                 if(RootOf(SurfaceAt(p),2)!=hwnd)return false;
@@ -137,11 +137,17 @@ sealed partial class Motion {
             for(int i=0;i<pens.Length;i++)dc.DrawGeometry(i==pens.Length-1?glass:null,pens[i],Shape);
         }
     }
-    readonly EdgeLight edges=new EdgeLight();
+    readonly LightHost edges=new LightHost();
     void Edges(double peak){
         if(animate.IsChecked!=true || !color || peak<=0)edges.Stop();
         else if(peak<.5)edges.FadeOut();
         else edges.Play(peak*intensity);
+    }
+    void Dim(double opacity,int duration=0){
+        double current=veil.Opacity;
+        veil.BeginAnimation(Brush.OpacityProperty,null);
+        veil.Opacity=opacity;
+        if(duration>0)veil.BeginAnimation(Brush.OpacityProperty,Ease(current,opacity,duration));
     }
     static void Fade(UIElement element,double from,double to,int ms,int delay=0){
         element.BeginAnimation(UIElement.OpacityProperty,null);
@@ -229,7 +235,7 @@ sealed partial class Motion {
         Sweep(Btn("expand"),UIElement.OpacityProperty,0,1,320,386);
         Sweep(Btn("dismiss"),UIElement.OpacityProperty,0,1,320,386);
         Sweep(page,UIElement.OpacityProperty,0,1,282,395);
-        Sweep(veil,UIElement.OpacityProperty,veil.Opacity,.38,0,286);
+        Sweep(veil,Brush.OpacityProperty,veil.Opacity,.38,0,286);
     }
     static Point Center(FrameworkElement item,FrameworkElement root){
         return item.TranslatePoint(new Point(item.ActualWidth*.5,item.ActualHeight*.5),root);
@@ -239,15 +245,15 @@ sealed partial class Motion {
         sheet.RenderTransform=slide;
         var cut=new RectangleGeometry{RadiusX=31,RadiusY=31};
         sheet.Clip=cut;
-        double y=!region.IsEmpty?View(region).Top+View(region).Height*.5:host.Height*.5;
-        y=Clamp(y-(host.Height-sheet.Height)*.5-38,Math.Max(0,sheet.Height-76));
+        double y=!region.IsEmpty?View(region).Top+View(region).Height*.5:PanelArea.Top+PanelArea.Height*.5;
+        y=Clamp(y-PanelArea.Top-(PanelArea.Height-sheet.Height)*.5-38,Math.Max(0,sheet.Height-76));
         var expand=new RectAnimationUsingKeyFrames();
         expand.KeyFrames.Add(new DiscreteRectKeyFrame(new Rect(searchLeft?0:sheet.Width*.74,y,sheet.Width*.26,76),TimeSpan.Zero));
         expand.KeyFrames.Add(new SplineRectKeyFrame(new Rect(0,0,sheet.Width,sheet.Height),TimeSpan.FromMilliseconds(390),new KeySpline(.26,.035,.20,1)));
         expand.Completed+=delegate{FinishOpen(id);};
         cut.BeginAnimation(RectangleGeometry.RectProperty,expand);
         slide.BeginAnimation(TranslateTransform.XProperty,Ease(searchLeft?-42:42,0,302));
-        Fade(veil,veil.Opacity,.41,190);
+        Dim(.41,190);
         Fade(sheet,0,1,206);Fade(dock,dock.Opacity,0,110);
         Fade(page,0,1,204,118);
         Fade(Get<DockPanel>("header"),0,1,162,130);
@@ -280,8 +286,7 @@ sealed partial class Motion {
         page.BeginAnimation(UIElement.OpacityProperty,null);page.Opacity=1;
         if(side && animate.IsChecked==true){OpenSide(id);return;}
         if(animate.IsChecked!=true){
-            veil.BeginAnimation(UIElement.OpacityProperty,null);
-            veil.Opacity=.38;
+            Dim(.38);
             dock.BeginAnimation(UIElement.OpacityProperty,null);
             dock.Opacity=0;sheet.Opacity=1;
             FinishOpen(id);return;
@@ -293,7 +298,8 @@ sealed partial class Motion {
         transition=id;
         var move=(TranslateTransform)dock.RenderTransform;
         double y=move.Y;move.BeginAnimation(TranslateTransform.YProperty,null);move.Y=y;
-        foreach(var element in new UIElement[]{dock,actions,veil,surface}){
+        Dim(veil.Opacity);
+        foreach(var element in new UIElement[]{dock,actions,surface}){
             var a=element.Opacity;
             element.BeginAnimation(UIElement.OpacityProperty,null);element.Opacity=a;
         }

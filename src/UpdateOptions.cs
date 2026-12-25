@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Path=System.IO.Path;
 
@@ -64,14 +66,36 @@ sealed partial class Motion {
         AutomationProperties.SetName(button,title);
     }
 
-    void UpdateOptions(StackPanel rows){
+    void OpenExternal(string address){
+        RevealDesktop();
+        try{Process.Start(new ProcessStartInfo(address){UseShellExecute=true});}
+        catch(System.ComponentModel.Win32Exception){Shots.Status("ScreenPick","Не удалось открыть ссылку в браузере.");}
+    }
+    void ProjectLink(Button button,string address){
+        var icon=(FrameworkElement)button.Content;
+        var name=AutomationProperties.GetName(button);
+        button.Content=null;
+        var lines=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(14,0,0,0)};
+        var title=new TextBlock{Text=name,FontSize=16,FontWeight=FontWeights.SemiBold};
+        var arrow=new System.Windows.Shapes.Path{Data=Geometry.Parse("M1 9L9 1M2 1H9V8"),
+            StrokeThickness=1.4,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(8,2,0,0)};
+        arrow.SetResourceReference(Shape.StrokeProperty,"Muted");
+        lines.Children.Add(new StackPanel{Orientation=Orientation.Horizontal,Children={title,arrow}});
+        lines.Children.Add(Detail((string)button.Tag));
+        button.Content=new StackPanel{Orientation=Orientation.Horizontal,Children={icon,lines}};
+        button.ToolTip=address;
+        AutomationProperties.SetHelpText(button,button.Tag+". Открыть "+address+" в браузере");
+        button.Click+=delegate{OpenExternal(address);};
+    }
+    void UpdateOptions(StackPanel rows,bool updated){
         bool installed=InstalledCopy;
         Version offer=installed?Updates.Pending(updateCache):null;
         var card=FeatureCard(rows,false);
-        var primary=(Button)card.FindName("primary");
-        var link=(Button)card.FindName("secondary");
+        bool success=updated && installed && offer==null;
+        var primary=(Button)card.FindName(success?"secondary":"primary");
+        var link=(Button)card.FindName(success?"primary":"secondary");
         SetAction(link,"Что нового",OutIcon);
-        link.ToolTip="Открыть описание выпуска на GitHub";
+        link.ToolTip="Посмотреть изменения на GitHub";
         CheckBox reminders=null;
         StackPanel options=null;
         if(installed){
@@ -79,16 +103,30 @@ sealed partial class Motion {
             Switch(options,"Проверять обновления раз в сутки",automaticUpdates,value=>{
                 automaticUpdates=value;
                 if(refreshUpdates!=null)refreshUpdates();
-            },"Скачивание и установка только по вашему запросу.");
+            },"Вы сами решаете, когда установить обновление.");
             reminders=Switch(options,"Напоминать об этой версии",false,value=>{
                 if(offer==null)return;
                 skippedVersion=value?null:offer.ToString();
                 ShowUpdateBadge();
-            },"Показывать точку на шестерёнке и номер версии в настройках.");
+            },"Если отключить, уведомление появится со следующей версией.");
         }else{
-            var note=Detail("Для обновления скачайте ZIP со страницы выпуска и распакуйте его в новую папку.");
+            var note=Detail("Скачайте ZIP с GitHub и распакуйте его в новую папку.");
             note.Margin=new Thickness(5,0,8,0);
             rows.Children.Add(note);
+        }
+        Grid projects=null;
+        if(!updated){
+            var heading=new TextBlock{Text="Ещё от Krusofiya",FontSize=14,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,21,0,8)};
+            heading.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+            rows.Children.Add(heading);
+            projects=(Grid)((DataTemplate)preferences.Resources["Projects"]).LoadContent();
+            using(var stream=typeof(Motion).Assembly.GetManifestResourceStream("Happ.png")){
+                var icon=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                ((Border)projects.FindName("happ")).Background=new ImageBrush(icon);
+            }
+            ProjectLink((Button)projects.FindName("vpn"),"https://krusofiya.fun/");
+            ProjectLink((Button)projects.FindName("day"),"https://daybyday.krusofiya.fun/");
+            rows.Children.Add(projects);
         }
         string current="ScreenPick "+Updates.Current;
         Action refresh=delegate{
@@ -96,12 +134,13 @@ sealed partial class Motion {
                 SetAction(primary,"Проверить обновления",RefreshIcon);
                 var time=installed?Updates.CacheTime(updateCache).ToLocalTime():DateTime.MinValue;
                 string last=time.Date==DateTime.Today?"сегодня в "+time.ToString("HH:mm"):time.ToString("dd.MM.yyyy в HH:mm");
-                if(time>DateTime.Now.AddDays(-1) && time<=DateTime.Now)
+                if(success)SetStatus(card,"Версия "+Updates.Current+" установлена","Настройки и сочетания клавиш сохранены.",CheckIcon);
+                else if(time>DateTime.Now.AddDays(-1) && time<=DateTime.Now)
                     SetStatus(card,"Всё актуально",current+"  ·  Проверено "+last,CheckIcon);
                 else SetStatus(card,current,!installed?"Переносная версия":time.Year>2000?"Последняя проверка "+last:"Обновления ещё не проверялись.",RefreshIcon);
             }else{
-                SetAction(primary,installed?"Обновить и перезапустить":"Открыть выпуск",installed?DownloadIcon:OutIcon);
-                SetStatus(card,"Доступна версия "+offer,installed?"Установлена версия "+Updates.Current+"  ·  Настройки сохранятся.":current+"  ·  Доступен новый ZIP",DownloadIcon);
+                SetAction(primary,installed?"Обновить и перезапустить":"Открыть на GitHub",installed?DownloadIcon:OutIcon);
+                SetStatus(card,"Доступна версия "+offer,installed?"Сейчас установлена версия "+Updates.Current+". Настройки сохранятся.":current+"  ·  Доступен новый ZIP",DownloadIcon);
             }
             link.Visibility=installed || offer==null?Visibility.Visible:Visibility.Collapsed;
             if(installed){
@@ -116,24 +155,29 @@ sealed partial class Motion {
             refresh();
         };
         refresh();
+        if(success && animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
+            var check=(Viewbox)card.FindName("symbolBox");
+            check.Opacity=.5;
+            preferences.ContentRendered+=delegate{Fade(check,.5,1,190);};
+        }
         Action open=delegate{
             string page=Updates.Repository+"/releases/tag/v"+(offer??Updates.Current);
             link.IsEnabled=false;
-            RevealDesktop();
-            try{Process.Start(new ProcessStartInfo(page){UseShellExecute=true});}
-            catch(System.ComponentModel.Win32Exception){Shots.Status("ScreenPick","Не удалось открыть страницу GitHub.");}
+            OpenExternal(page);
         };
         link.Click+=delegate{open();};
         primary.Click+=async delegate{
             if(applyingUpdate)return;
             var selected=offer;
             if(selected!=null && !installed){open();return;}
-            const string busy="Завершите запись, сохранение или редактирование и повторите попытку.";
+            const string busy="Остановите запись или дождитесь сохранения снимка и закройте редактор.";
             if(selected!=null && BusyForUpdate()){SetStatus(card,"Обновление отложено",busy,WarnIcon);return;}
+            success=false;
             applyingUpdate=true;
             installingUpdate=selected!=null;
             primary.IsEnabled=link.IsEnabled=false;
             if(options!=null)options.IsEnabled=false;
+            if(projects!=null)projects.IsEnabled=false;
             var sections=(ListBox)preferences.FindName("sections");
             sections.IsEnabled=false;
             try{
@@ -145,11 +189,11 @@ sealed partial class Motion {
                 refresh();
                 if(offer==null)SetStatus(card,"Всё актуально",current+"  ·  Проверено сегодня в "+DateTime.Now.ToString("HH:mm"),CheckIcon);
                 if(selected==null || selected!=offer){
-                    if(selected!=null && offer!=null)SetStatus(card,"Доступна версия "+offer,"Выпуск изменился. Подтвердите установку новой версии.",DownloadIcon);
+                    if(selected!=null && offer!=null)SetStatus(card,"Доступна версия "+offer,"Вышла новая версия. Нажмите «Обновить и перезапустить», чтобы установить её.",DownloadIcon);
                     if(!primary.IsVisible && refreshUpdates!=null)refreshUpdates();
                     return;
                 }
-                SetStatus(card,"Скачиваем "+selected+"…","Перед установкой проверим файл.",RefreshIcon,true);
+                SetStatus(card,"Скачиваем "+selected+"…","После установки ScreenPick откроется снова.",RefreshIcon,true);
                 string dir=Path.Combine(Path.GetDirectoryName(settingsFile),"Updates");
                 var path=await Updates.DownloadAsync(file,dir);
                 if(!DefaultCapture.Installed())throw new InvalidOperationException();
@@ -166,19 +210,20 @@ sealed partial class Motion {
                     Quit();
                 }
             }catch(Exception error){
-                var reason=error is InvalidDataException?"Не удалось проверить файл выпуска.":
-                    error is System.Net.WebException?"GitHub недоступен. Повторите попытку.":
+                var reason=error is InvalidDataException?"Файл обновления не прошёл проверку. Скачайте его ещё раз.":
+                    error is System.Net.WebException?"Не удалось связаться с GitHub. Повторите попытку позже.":
                     error is System.ComponentModel.Win32Exception && ((System.ComponentModel.Win32Exception)error).NativeErrorCode==1223?
-                    "Установка отменена в Windows.":"Не удалось запустить обновление.";
+                    "Установка отменена.":"Попробуйте ещё раз или скачайте установщик с GitHub.";
                 if(primary.IsVisible){
                     refresh();
-                    SetStatus(card,installingUpdate?"Не удалось обновить":"Не удалось проверить",reason,WarnIcon);
+                    SetStatus(card,installingUpdate?"Не удалось обновить ScreenPick":"Не удалось проверить обновления",reason,WarnIcon);
                     if(!installingUpdate)SetAction(primary,"Повторить проверку",RefreshIcon);
                 }else if(installingUpdate)Shots.Status("Осталась версия "+Updates.Current,reason);
             }finally{
                 applyingUpdate=installingUpdate=false;
                 primary.IsEnabled=link.IsEnabled=sections.IsEnabled=true;
                 if(options!=null)options.IsEnabled=true;
+                if(projects!=null)projects.IsEnabled=true;
             }
         };
     }

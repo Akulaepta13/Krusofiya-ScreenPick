@@ -20,7 +20,7 @@ const lessons = [
   ['lens','Google Lens','Google Lens','ПКМ','Начни выделение правой кнопкой рядом с предметом. Отпусти её, чтобы отправить фрагмент в Google Lens.','Right-drag from an empty spot around an object. Release to send the crop to Google Lens.'],
   ['search','Поиск','Search','Enter','Открой панель и сразу печатай. Enter отправит запрос в Google. Esc вернёт к выделению.','Open the toolbar and type. Press Enter to search Google and Esc to return to the selection.'],
   ['translate','Перевод','Translate','Перевести экран','Выбери перевод на панели. ScreenPick отправит распознанный текст в Google и покажет перевод поверх кадра.','Choose screen translation on the toolbar. ScreenPick sends the recognized text to Google and overlays the translation on the frame.'],
-  ['record','Видео','Record','Win + Shift + R','Выбери область. После отсчёта начнётся запись MP4 без звука. Нажми красный квадрат, чтобы закончить. Нужен FFmpeg.','Select a region. Silent MP4 recording starts after the countdown. Press the red square to finish. Requires FFmpeg.']
+  ['record','Видео','Record','Win + Shift + R','Выбери область. После отсчёта начнётся запись MP4 без звука. Нажми красный квадрат, чтобы закончить.','Select a region. Silent MP4 recording starts after the countdown. Press the red square to finish.']
 ];
 for(const file of ['practice.jpg','cover.jpg','ScreenPick.mp4',...lessons.map(([id])=>id+'.webp')])
   copyFileSync('docs/media/'+file,out+'media/'+file);

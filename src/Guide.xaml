@@ -92,7 +92,7 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
       <CheckBox Name="offline" KeyboardNavigation.TabIndex="2" Content="Работать без Google"/>
-      <TextBlock Name="privacy" Style="{StaticResource note}" Text="При поиске по фото Google получит выделение, при переводе — текст."/>
+      <TextBlock Name="privacy" Style="{StaticResource note}" Text="При поиске по фото Google получит фрагмент снимка, при переводе — текст."/>
      </StackPanel>
      <StackPanel Grid.Column="1" VerticalAlignment="Center">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -100,7 +100,7 @@
        <Button Name="start" Content="Использовать ScreenPick по умолчанию" Padding="18,11" KeyboardNavigation.TabIndex="4"
          FontWeight="SemiBold" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
       </StackPanel>
-      <TextBlock Name="defaultHint" Style="{StaticResource note}" MaxWidth="480" HorizontalAlignment="Right" Margin="0,9,0,0" Text="Включит клавиши «Ножниц» и запуск при входе в Windows."/>
+      <TextBlock Name="defaultHint" Style="{StaticResource note}" MaxWidth="480" HorizontalAlignment="Right" Margin="0,9,0,0" Text="Включает автозапуск и сочетания клавиш «Ножниц»."/>
      </StackPanel>
     </Grid>
    </Border>
@@ -117,7 +117,7 @@
         <Path Data="M1 4L9 1L17 4V10Q17 16 9 20Q1 16 1 10ZM5 10L8 13L13 7" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
         <TextBlock Text="Учебный режим" Margin="9,0,0,0" FontWeight="SemiBold"/>
        </StackPanel>
-       <TextBlock Style="{StaticResource note}" Text="Попробуйте на фото. Без захвата экрана, копирования и отправки в сеть."/>
+       <TextBlock Style="{StaticResource note}" Text="Попробуйте на фото. Снимки и запросы никуда не отправляются."/>
       </StackPanel>
       <ListBox Name="lessons" Background="Transparent" BorderThickness="0" Padding="0" Margin="12,0" VerticalAlignment="Top"
           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"

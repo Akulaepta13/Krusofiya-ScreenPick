@@ -1,0 +1,24 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="1120" Height="296" ClipToBounds="True">
+  <Image Name="Landscape" Width="1120" Height="630" Stretch="Fill" VerticalAlignment="Top"/>
+  <Rectangle>
+    <Rectangle.Fill>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,.12">
+        <GradientStop Offset="0" Color="#29082138"/>
+        <GradientStop Offset=".26" Color="#16061D39"/>
+        <GradientStop Offset=".65" Color="#CC091B36"/>
+        <GradientStop Offset="1" Color="#F007172D"/>
+      </LinearGradientBrush>
+    </Rectangle.Fill>
+  </Rectangle>
+  <Canvas>
+    <Border Canvas.Left="111" Canvas.Top="52" Width="280" Height="192" BorderThickness="2" CornerRadius="22" BorderBrush="#55FFFFFF"/>
+    <Path Data="M111 94 V74 Q111 52 133 52 H153 M349 52 H369 Q391 52 391 74 V94 M391 202 V222 Q391 244 369 244 H349 M153 244 H133 Q111 244 111 222 V202"
+          StrokeThickness="5.5" Stroke="#F1FFFF" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+      <Path.Effect><DropShadowEffect ShadowDepth="0" Color="#71DFFF" BlurRadius="19" Opacity=".95"/></Path.Effect>
+    </Path>
+  </Canvas>
+  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,85,0">
+    <Image Name="Brand" Width="83" Height="83" Margin="0,0,17,0"/>
+    <TextBlock FontFamily="Segoe UI" FontSize="81" FontWeight="SemiBold" Foreground="White" Text="ScreenPick" Margin="0,-7,0,0"/>
+  </StackPanel>
+</Grid>

@@ -1,4 +1,4 @@
-﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.0.8-x64-Setup.exe')
+﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.0-x64-Setup.exe')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = Join-Path "$PWD\out" ('install-' + [guid]::NewGuid().ToString('N'))
@@ -30,9 +30,9 @@ $before = @(Get-StartupEntries) -join '|'
 try {
     $initial = (Resolve-Path $Installer).Path
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        $initial = "$PWD\out\upgrade-from-1.0.7.exe"
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.7/Krusofiya-ScreenPick-1.0.7-x64-Setup.exe' -OutFile $initial
-        if ((Get-FileHash $initial).Hash -ne '94357385CFC0B12A7920587B4A2B0BF7CD991EF2ECD08BC9095B804F152514E0') { throw 'Legacy installer hash mismatch' }
+        $initial = "$PWD\out\upgrade-from-1.0.8.exe"
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.0.8/Krusofiya-ScreenPick-1.0.8-x64-Setup.exe' -OutFile $initial
+        if ((Get-FileHash $initial).Hash -ne 'B544463B4BFE0CE218CDA49FEFEE404A62D1FFA35E0F8842A8AC818E0C60EDFF') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     if ((Get-ItemProperty $reg).InstallLocation.TrimEnd('\') -ne $target) { throw 'Unexpected installation path' }
@@ -48,8 +48,8 @@ try {
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
     # Simulate the old resident's lock and let Setup replace the actual test installation.
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.0.7.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed original 1.0.7 from main release channel'
+        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.0.8.0') { throw 'Legacy installation failed' }
+        Write-Output 'PASS installed original 1.0.8 from main release channel'
         $token = [Guid]::NewGuid().ToString('N')
         $running = [Threading.Mutex]::new($false, 'Local\Krusofiya.ScreenPick.Running')
         $ready = $null
@@ -63,18 +63,27 @@ try {
             $ready.Dispose()
         } finally { $running.Dispose() }
         if (!$replace.WaitForExit(60000) -or $replace.ExitCode -ne 0) { throw 'Update failed' }
-        Start-Sleep -Seconds 2
-        $resumed = @(Get-Process -Name ScreenPick -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$target\ScreenPick.exe" })
-        if ($resumed.Count -ne 1) { throw 'Setup did not resume the test installation' }
-        Stop-Process -InputObject $resumed[0] -ErrorAction Stop
-        if (!$resumed[0].WaitForExit(5000)) { throw 'Test instance still running' }
+        try {
+            for ($i=0; $i -lt 100; $i++) {
+                $resumed = @(Get-Process -Name ScreenPick -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$target\ScreenPick.exe" })
+                $settings = @($resumed | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'Настройки ScreenPick' })
+                if ($resumed.Count -eq 2 -and $settings.Count -eq 1) { break }
+                Start-Sleep -Milliseconds 150
+            }
+            if ($i -eq 100) { throw 'Setup did not resume the resident and open Settings' }
+        } finally {
+            foreach ($instance in $resumed) {
+                if (!$instance.HasExited) { $instance.Kill() }
+                if (!$instance.WaitForExit(5000)) { throw 'Test instance still running' }
+            }
+        }
         if ((Get-ItemProperty $reg).InstallLocation.TrimEnd('\') -ne $target -or (Get-CaptureEntry) -ne $caps) { throw 'Update changed registered path' }
-        Write-Output 'PASS update acknowledgement, in-place install, background restart and handler registration'
+        Write-Output 'PASS update acknowledgement, in-place install, settings restart and handler registration'
     }
     foreach ($name in 'ScreenPick.exe','WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','zxing.dll','LICENSE','LICENSE.txt','NOTICE.txt','BRAND.md','ZXing-LICENSE.txt') {
         if ((Get-FileHash "$target\$name").Hash -ne (Get-FileHash "bin\$name").Hash) { throw "Changed file: $name" }
     }
-    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.0.8.0') { throw 'Version mismatch' }
+    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.0.0') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
     if (Test-Path -LiteralPath "$target\unins000.exe") {

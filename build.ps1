@@ -26,7 +26,7 @@ Restore-PackageFile zxing.net 0.16.11 7D39234D668E558B3D374D18116ED57021D7C0DF48
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.0.8'
+$tag='v1.1.0'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -42,14 +42,34 @@ function Build-Target($name,$sources,$options) {
     & "$fx\csc.exe" @refs @options "/out:$name.exe" @sources
     if($LASTEXITCODE){throw "Compile failed $name"}
 }
-$app=@('/target:winexe','/win32icon:src\Dove.ico','/resource:src\Dove.png,Dove.png','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
+$app=@('/target:winexe','/win32icon:src\Dove.ico','/resource:src\Dove.png,Dove.png','/resource:src\Happ.png,Happ.png','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
 New-Item -ItemType Directory -Path out -Force | Out-Null
 Build-Target out\EntranceArt @('src\Palette.cs','tests\EntranceArt.cs') @('/target:exe')
 & .\out\EntranceArt.exe out
 if($LASTEXITCODE){throw 'Toolbar render failed'}
 $app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
-if(!$PartsOnly){Build-Target $bin\ScreenPick $src $app}
+function Write-SetupBanner {
+    Add-Type -AssemblyName PresentationFramework
+    $layout=[Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText("$PSScriptRoot\src\SetupBanner.xaml"))
+    $layout.FindName('Landscape').Source=[Windows.Media.Imaging.BitmapFrame]::Create([uri]"$PSScriptRoot\docs\media\practice.jpg")
+    $layout.FindName('Brand').Source=[Windows.Media.Imaging.BitmapFrame]::Create([uri]"$PSScriptRoot\src\Dove.png")
+    $size=[Windows.Size]::new($layout.Width,$layout.Height)
+    $layout.Measure($size)
+    $layout.Arrange([Windows.Rect]::new($size))
+    $layout.UpdateLayout()
+    $banner=[Windows.Media.Imaging.RenderTargetBitmap]::new($size.Width,$size.Height,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $banner.Render($layout)
+    $png=[Windows.Media.Imaging.PngBitmapEncoder]::new()
+    $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($banner))
+    $null=New-Item -Type Directory -Path "$PSScriptRoot\out" -Force
+    $output=[IO.File]::Create("$PSScriptRoot\out\SetupBanner.png")
+    try{$png.Save($output)}finally{$output.Dispose()}
+}
+if(!$PartsOnly){
+    Build-Target $bin\ScreenPick $src $app
+    Write-SetupBanner
+}
 if($PrintTest -or $Test -or $Lab){
     New-Item -Path out -ItemType Directory -Force | Out-Null
     Copy-Item $bin\*.dll -Destination out -Force
@@ -66,7 +86,7 @@ if($Test){
     Build-Target out\UpdatesTest @('src\Updates.cs','tests\UpdatesTest.cs') @('/main:UpdatesTest')
     & ".\out\UpdatesTest.exe"
     if($LASTEXITCODE){throw 'Test failed UpdatesTest'}
-    Build-Target out\RecordingTest @('src\Recording.cs','tests\RecordingTest.cs') @('/define:RECORDING_TEST','/main:RecordingTest')
+    Build-Target out\RecordingTest @('src\Recording.cs','src\WindowsVideo.cs','tests\RecordingTest.cs') @('/define:RECORDING_TEST','/main:RecordingTest')
     & ".\out\RecordingTest.exe"
     if($LASTEXITCODE){throw 'Test failed RecordingTest'}
     $parts=[ordered]@{OcrTest='Ocr';QrTest='Qr';HotkeysTest='Hotkeys';ShotsTest=@('Shots','Editor');LensCheck='Google'}
@@ -89,7 +109,7 @@ if($Lab){
         Build-Target "out\$name" ($src+"tests\$name.cs"+'tests\FixtureFocus.cs') ($app+'/define:PREVIEW')
     }
     Build-Target out\FirstRun $src ($app+'/define:PREFERENCES_TEST')
-    Build-Target out\PreferencesTest ($src+'tests\PreferencesTest.cs'+'tests\FixtureFocus.cs') @('/main:PreferencesTest','/resource:src\Dove.png,Dove.png','/define:PREFERENCES_TEST','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
+    Build-Target out\PreferencesTest ($src+'tests\PreferencesTest.cs'+'tests\FixtureFocus.cs') @('/main:PreferencesTest','/resource:src\Dove.png,Dove.png','/resource:src\Happ.png,Happ.png','/define:PREFERENCES_TEST','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
     Build-Target out\PointerTest ($src+'tests\PointerTest.cs') ($app+'/define:PREVIEW')
     Build-Target out\NativeTest ($src+'tests\NativeTest.cs'+'tests\FixtureFocus.cs') ($app+'/define:PREVIEW')
     Build-Target out\Integrated ($src+'tests\Integrated.cs') ($app+'/define:PREVIEW')

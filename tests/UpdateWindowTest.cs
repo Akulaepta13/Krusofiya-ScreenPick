@@ -26,6 +26,15 @@ sealed partial class Motion {
         }
         return null;
     }
+    static int MenuBackground(Window view){
+        var root=(FrameworkElement)view.Content;
+        root.UpdateLayout();
+        var image=new System.Windows.Media.Imaging.RenderTargetBitmap(200,160,96,96,PixelFormats.Pbgra32);
+        image.Render(root);
+        var sample=new int[1];
+        image.CopyPixels(new Int32Rect(187,150,1,1),sample,4,0);
+        return sample[0];
+    }
     static void CheckUpdateLayout(Window view,bool compact){
         var root=(FrameworkElement)view.Content;
         var size=compact?new Size(view.MinWidth,view.MinHeight):new Size(936,680);
@@ -44,6 +53,26 @@ sealed partial class Motion {
         registered=true;
         animate.IsChecked=false;
         try{
+            Updates.Remember(updateCache,Updates.Current);
+            animate.IsChecked=true;
+            var resumed=CreatePreferences(true);
+            var resumedRows=(StackPanel)resumed.FindName("rows");
+            var resumedCard=(Border)resumedRows.Children[0];
+            ExpectWindow(((ListBox)resumed.FindName("sections")).SelectedItem==resumed.FindName("updatesItem") &&
+                ((TextBlock)resumedCard.FindName("headline")).Text=="Версия "+Updates.Current+" установлена" &&
+                ((Button)resumedCard.FindName("primary")).Content as string=="Что нового","open the installed release");
+            ExpectWindow(guideVisits==0 && !host.IsVisible && boot==null && resumed.Owner==null &&
+                !((StackPanel)resumed.FindName("page")).HasAnimatedProperties,"standalone return without intro or cold animation");
+            CheckUpdateLayout(resumed,false);
+            CheckUpdateLayout(resumed,true);
+            ExpectWindow(FindAction<Button>(resumedRows,"Day by Day")==null &&
+                FindAction<Button>(resumedRows,"Krusofiya VPN")==null,"clean update confirmation");
+            var resumedMenu=(ListBox)resumed.FindName("sections");
+            resumedMenu.SelectedIndex=0;
+            resumedMenu.SelectedItem=resumed.FindName("updatesItem");
+            ExpectWindow(((TextBlock)((Border)resumedRows.Children[0]).FindName("headline")).Text=="Всё актуально","one-time confirmation");
+            ClosePrefs();
+            animate.IsChecked=false;
             var view=CreatePreferences();
             var menu=(ListBox)view.FindName("sections");
             var notice=(Button)view.FindName("updateNotice");
@@ -66,6 +95,15 @@ sealed partial class Motion {
             ExpectWindow((int)((ListBoxItem)menu.SelectedItem).Tag==UpdatesSection,"notice target");
             CheckUpdateLayout(view,true);
             CheckUpdateLayout(view,false);
+            PreferencePalette(view,false,false);
+            var background=MenuBackground(view);
+            menu.IsEnabled=false;
+            ExpectWindow(MenuBackground(view)==background,"disabled sections must keep the theme background");
+            menu.IsEnabled=true;
+            var vpn=FindAction<Button>(rows,"Krusofiya VPN");
+            var day=FindAction<Button>(rows,"Day by Day");
+            ExpectWindow(Grid.GetColumn(vpn)<Grid.GetColumn(day) && ((string)day.Tag).Contains("Android") &&
+                (string)day.ToolTip=="https://daybyday.krusofiya.fun/" && (string)vpn.ToolTip=="https://krusofiya.fun/","project order and destinations");
             var reminder=FindAction<CheckBox>(rows,"Напоминать об этой версии");
             ExpectWindow(reminder!=null && reminder.IsChecked==true,"reminder on");
             reminder.IsChecked=false;reminder.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -111,7 +149,7 @@ sealed partial class Motion {
             view=CreatePreferences();
             ExpectWindow(((ListBox)view.FindName("sections")).Items.Count==7 && !host.IsVisible,"intro retired");
             ClosePrefs();
-            Console.WriteLine("PASS compact and standard settings, update actions, badges, reminders, spinner, installed version and intro lifetime");
+            Console.WriteLine("PASS compact and standard settings, update actions, badges, reminders, spinner, themed sidebar, project links, update return and intro lifetime");
         }finally{
             File.Delete(settingsFile);File.Delete(updateCache);Directory.Delete(Path.GetDirectoryName(settingsFile));
         }

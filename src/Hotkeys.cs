@@ -144,7 +144,7 @@ internal sealed class Hotkeys : Forms.NativeWindow, IDisposable {
                 return (IntPtr)1;
             }
             if(vk==27){
-                if(!up && Cancel!=null && Cancel()){held|=flag;return (IntPtr)1;}
+                if(!up && Cancel!=null && !Down(0x11) && !Down(0x12) && !Down(0x5b) && !Down(0x5c) && Cancel()){held|=flag;return (IntPtr)1;}
             }else if(flag!=0 && !up && !Down(0x11) && !Down(0x12)){
                 bool win=Down(0x5b)||Down(0x5c),shift=Down(0x10);
                 if(vk==Print?!win&&!shift:win&&shift){
