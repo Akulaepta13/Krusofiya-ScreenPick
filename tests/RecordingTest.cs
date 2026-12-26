@@ -135,9 +135,25 @@ static class RecordingTest {
         bool longRun=Array.IndexOf(args,"--long")>=0;
         TestArea();
         TestMixer();
+        var clock=new WgcRecordingClock();
+        long qpc=Stopwatch.Frequency;
+        Check(!clock.Observe("[Parsed_showinfo_1] n:0 pts:0 pts_time:0",qpc),"reject unknown WGC time base");
+        clock.Observe("[Parsed_showinfo_1] config in time_base: 1/10000000, frame_rate: 90/1",qpc);
+        Check(clock.Observe("[Parsed_showinfo_1] n:0 pts:0 pts_time:0",qpc+qpc/4),"initial WGC observation");
+        Check(clock.Observe("[Parsed_showinfo_1] n:1 pts:5000000 pts_time:0.5",qpc+qpc/2+qpc/100),"steady WGC observation");
+        Check(clock.Origin==qpc+qpc/100,"late first message does not trim an extra quarter second");
+        var crop=RegionVideo.NvencSource(new Drawing.Rectangle(-1920,0,1920,1080),new Drawing.Rectangle(-1480,10,319,181),
+            new IntPtr(32768),false);
+        Check(crop=="gfxcapture=hmonitor=32768:max_framerate=90:capture_cursor=0:crop_left=440:crop_top=10:crop_right=1161:crop_bottom=889:width=320:height=182","NVENC monitor crop");
         var root=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"rec3")).FullName;
         var area=new Drawing.Rectangle(-1480,10,319,181);
         var exe=RegionVideo.FindEncoder();
+        if(Array.IndexOf(args,"--nvenc")>=0){
+            Check(exe!=null,"FFmpeg required for NVENC integration test");
+            VerifyAudioMode(root,area,false,false,3,"nvenc-silent",true);
+            VerifyAudioMode(root,area,true,true,4,"nvenc-sound",true);
+            return;
+        }
         if(!longRun && exe!=null)foreach(var fps in new[]{30,60})Encode(exe,root,area,fps);
         if(!RegionVideo.MediaAvailable()){Console.WriteLine("Windows media unavailable, native test skipped");return;}
 
@@ -216,17 +232,19 @@ static class RecordingTest {
         }
     }
 
-    static void VerifyAudioMode(string root,Drawing.Rectangle area,bool sys,bool mic,int seconds,string label){
+    static void VerifyAudioMode(string root,Drawing.Rectangle area,bool sys,bool mic,int seconds,string label,bool nvenc=false){
         var path=Path.Combine(root,"audio-"+label+"-"+Guid.NewGuid().ToString("N")+".mp4");
         var sound=(sys||mic)?new SoundCapture(sys,mic):null;
-        var rec=new RegionVideo(null,path,area,false,30,false,null,sound);
+        var encoder=RegionVideo.FindEncoder();
+        var rec=new RegionVideo(nvenc?encoder:null,path,area,false,nvenc?60:30,false,null,sound,
+            nvenc?area:(Drawing.Rectangle?)null);
         try{
             Check(SpinWait.SpinUntil(()=>rec.Elapsed.IsRunning || rec.Finished.IsCompleted,10000),label+" start");
             Thread.Sleep(seconds*1000);
             Check(!rec.Finished.IsCompleted,label+" running");
         }finally{rec.Stop();}
         Check(rec.Finished.Wait(15000) && rec.Finished.Result==path,label+" stop");
-        var encoder=RegionVideo.FindEncoder();
+        if(nvenc)Check(rec.SoundWarning==null,label+" warning: "+rec.SoundWarning);
         string probe=encoder==null?null:Path.Combine(Path.GetDirectoryName(encoder),"ffprobe.exe");
         if(encoder==null || !File.Exists(probe)){
             Console.WriteLine("SKIP ffprobe verification for "+label);
@@ -259,7 +277,7 @@ static class RecordingTest {
         }
 
         // Sync check: video flash frames vs 3 kHz audio bursts
-        if(sys){
+        if(sys && !nvenc){
             var vTimeLines=RunTool(probe,"-v error -select_streams v:0 -show_entries frame=best_effort_timestamp_time -of csv=p=0 \""+path+"\"")
                 .Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
             byte[] gray=RunToolBytes(encoder,"-v error -i \""+path+"\" -vf scale=16:16 -fps_mode passthrough -f rawvideo -pix_fmt gray pipe:1");

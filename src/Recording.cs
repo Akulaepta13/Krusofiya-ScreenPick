@@ -97,10 +97,16 @@ internal sealed partial class RegionVideo {
         };
         return Process.Start(start);
     }
-    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true,Task<bool> start=null,SoundCapture sound=null){
+    internal RegionVideo(string exe,string path,Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true,Task<bool> start=null,
+        SoundCapture sound=null,Drawing.Rectangle? nvencMonitor=null){
         if(fps!=30 && fps!=60)throw new ArgumentOutOfRangeException("fps");
-        if(exe!=null && sound!=null)throw new ArgumentException("sound");
         Captured=area;
+        if(nvencMonitor.HasValue){
+            if(exe==null)throw new ArgumentNullException("exe");
+            Finished=RecordNvenc(exe,path,nvencMonitor.Value,area,fps,cursor,sound);
+            return;
+        }
+        if(exe!=null && sound!=null)throw new ArgumentException("sound");
         var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read);
         if(exe==null){
             Finished=RecordWindows(file,area,fps,cursor,start,sound);
@@ -139,7 +145,10 @@ internal sealed partial class RegionVideo {
         if(encoder==null)return;
         RequestFinish();
         Task.Delay(4000).ContinueWith(delegate(Task timeout){
-            try {if(!Finished.IsCompleted && !encoder.HasExited)encoder.Kill();}
+            try {
+                var current=encoder;
+                if(!Finished.IsCompleted && current!=null && !current.HasExited)current.Kill();
+            }
             catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
         },TaskScheduler.Default);
     }
@@ -149,6 +158,7 @@ internal sealed partial class RegionVideo {
 sealed partial class Motion {
     int videoFps=60;
     bool recordCursor=true;
+    bool videoNvenc;
     bool windowsVideoFailed;
     object cameraIcon;
     void RecordingState(string label){
@@ -203,9 +213,12 @@ sealed partial class Motion {
             var area=whole==null?RegionVideo.Area(screen,region,displays):screen;
             var monitor=whole??Forms.Screen.FromRectangle(area);
             bool system=soundSystem,mic=soundMic;
-            string exe=null;
+            bool nvenc=videoNvenc;
+            string exe=nvenc?RegionVideo.FindEncoder():null;
+            if(nvenc && exe==null)throw new IOException("Для NVIDIA NVENC нужен FFmpeg с поддержкой WGC. Команда установки: "+FfmpegCommand);
+            if(nvenc && !monitor.Bounds.Contains(area))throw new IOException("Для NVIDIA NVENC выберите область на одном экране или отключите этот режим в настройках.");
             if(system || mic){
-                if(!RegionVideo.MediaAvailable()){
+                if(!nvenc && !RegionVideo.MediaAvailable()){
                     const string msg="Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».";
                     if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(msg),ActionButton("Настройки",OpenPrefsVideo));
                     else Shots.Status("Запись недоступна",msg);
@@ -213,7 +226,7 @@ sealed partial class Motion {
                 }
                 string problem=SoundCapture.Check(system,mic);
                 if(problem!=null){ShowSoundProblem(problem,mic);return;}
-            }else{
+            }else if(!nvenc){
                 exe=RegionVideo.FindEncoder();
                 if(exe==null && !RegionVideo.Available()){VideoHelp();return;}
             }
@@ -284,7 +297,9 @@ sealed partial class Motion {
             // Only a single display at the desktop origin maps unambiguously to DXGI output 0.
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
                 (area.Width%2==0 && area.Height%2==0);
-            video=prepared??new RegionVideo(exe,path,area,direct,fps,cursor);
+            video=prepared??new RegionVideo(exe,path,area,direct,fps,cursor,
+                sound:nvenc && (system||mic)?new SoundCapture(system,mic):null,
+                nvencMonitor:nvenc?(Drawing.Rectangle?)monitor.Bounds:null);
             start.SetResult(true);
             RecordingState("Остановить запись");
             var clock=video.Elapsed;

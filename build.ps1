@@ -1,4 +1,4 @@
-﻿param([switch]$PrintTest,[switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
+param([switch]$PrintTest,[switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $null=[xml][IO.File]::ReadAllText("$PSScriptRoot\src\Guide.xaml")
@@ -26,7 +26,7 @@ Restore-PackageFile zxing.net 0.16.11 7D39234D668E558B3D374D18116ED57021D7C0DF48
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.1.5'
+$tag='v1.1.6'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -89,7 +89,7 @@ if($Test){
     Build-Target out\UpdatesTest @('src\Updates.cs','tests\UpdatesTest.cs') @('/main:UpdatesTest')
     & ".\out\UpdatesTest.exe"
     if($LASTEXITCODE){throw 'Test failed UpdatesTest'}
-    Build-Target out\RecordingTest @('src\Recording.cs','src\WindowsVideo.cs','src\Sound.cs','tests\RecordingTest.cs') @('/define:RECORDING_TEST','/main:RecordingTest')
+    Build-Target out\RecordingTest @('src\Recording.cs','src\WindowsVideo.cs','src\NvencVideo.cs','src\Sound.cs','tests\RecordingTest.cs') @('/define:RECORDING_TEST','/main:RecordingTest')
     & ".\out\RecordingTest.exe"
     if($LASTEXITCODE){throw 'Test failed RecordingTest'}
     $parts=[ordered]@{OcrTest='Ocr';QrTest='Qr';HotkeysTest='Hotkeys';ShotsTest=@('Shots','Editor');LensCheck='Google'}
@@ -127,6 +127,6 @@ if($Lab){
     foreach($name in 'DragTest','DragCadence'){
         Build-Target "out\$name" ($src+"tests\$name.cs") @('/define:PREVIEW',"/main:$name",'/resource:src\Motion.xaml,Motion.xaml')
     }
-    Build-Target out\SoundProbe @('src\Recording.cs','src\WindowsVideo.cs','src\Sound.cs','tests\SoundProbe.cs') @('/define:RECORDING_TEST,REAL_SOUND','/main:SoundProbe')
+    Build-Target out\SoundProbe @('src\Recording.cs','src\WindowsVideo.cs','src\NvencVideo.cs','src\Sound.cs','tests\SoundProbe.cs') @('/define:RECORDING_TEST,REAL_SOUND','/main:SoundProbe')
     Build-Target out\MotionRace ($src+@('tests\MotionRace.cs','tests\Compare.cs','tests\Game.cs','tests\Telemetry.cs')) ($app+@('/define:LOAD','/main:SnipTiming'))
 }

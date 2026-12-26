@@ -515,6 +515,8 @@ sealed partial class Motion {
         var recording=Group(rows,"Видео");
         Choice(recording,"Частота кадров",new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
         Switch(recording,"Показывать курсор в видео",recordCursor,b=>recordCursor=b);
+        Switch(recording,"NVIDIA NVENC · экспериментально",videoNvenc,b=>videoNvenc=b,
+            "Аппаратная запись одного экрана или области на нём. Нужны NVIDIA с NVENC и FFmpeg с захватом WGC.");
         FolderOption(recording,"Папка для видео",videoFolder,p=>videoFolder=p);
         var how=Group(rows,"Быстрый запуск");
         var full=new Button{Content="Записать весь экран",IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};

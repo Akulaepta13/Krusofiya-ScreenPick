@@ -158,6 +158,7 @@ sealed partial class Motion {
                     case "editorFirst":editorFirst=on;break;
                     case "previewMs":int ms;if(int.TryParse(value,out ms))Shots.PreviewMs=Math.Max(0,Math.Min(10000,ms));break;
                     case "videoFps":videoFps=value=="30"?30:60;break;
+                    case "videoNvenc":videoNvenc=on;break;
                     case "recordCursor":recordCursor=on;break;
                     case "soundSystem":soundSystem=on;break;
                     case "soundMic":soundMic=on;break;
@@ -176,7 +177,8 @@ sealed partial class Motion {
                 "searchLeft="+Flag(searchLeft),"warm="+Flag(preload.IsChecked==true),"quiet="+Flag(quiet),"color="+Flag(color),"light="+(int)Math.Round(intensity*100),
                 "lang="+lang,"folder="+Shots.Folder,"copy="+Flag(Shots.SaveCopy),
                 "editorFirst="+Flag(editorFirst),"previewMs="+Shots.PreviewMs,
-                "videoFps="+videoFps,"recordCursor="+Flag(recordCursor),"soundSystem="+Flag(soundSystem),"soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
+                "videoFps="+videoFps,"videoNvenc="+Flag(videoNvenc),"recordCursor="+Flag(recordCursor),"soundSystem="+Flag(soundSystem),
+                "soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             if(checkLetters)lines.Add("checkLetters=1");
             if(captureInterface)lines.Add("captureInterface=1");
