@@ -1,4 +1,4 @@
-param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.6-x64-Setup.exe')
+﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.6-x64-Setup.exe')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = Join-Path "$PWD\out" ('install-' + [guid]::NewGuid().ToString('N'))

@@ -1,4 +1,4 @@
-[Setup]
+﻿[Setup]
 AppId=Krusofiya.ScreenPick
 AppName=Krusofiya ScreenPick
 AppVersion=1.1.6

@@ -1,4 +1,4 @@
-param([switch]$PrintTest,[switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
+﻿param([switch]$PrintTest,[switch]$Test,[switch]$Lab,[switch]$PartsOnly,[switch]$Next,[switch]$Alpha3,[switch]$Alpha4,[switch]$Alpha5,[switch]$Alpha6,[switch]$Alpha7)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $null=[xml][IO.File]::ReadAllText("$PSScriptRoot\src\Guide.xaml")
