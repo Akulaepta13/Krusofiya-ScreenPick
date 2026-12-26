@@ -207,10 +207,19 @@ sealed partial class Motion {
             }
             if(i==2){
                 RequirePref(!soundSystem && !soundMic,"sound defaults off");
-                soundSystem=true;soundMic=true;
+                var audio=Descendants<CheckBox>(rows).Where(c=>{
+                    var name=System.Windows.Automation.AutomationProperties.GetName(c);
+                    return name=="Звук компьютера" || name=="Микрофон";
+                }).ToArray();
+                RequirePref(audio.Length==2 && audio.All(c=>c.IsChecked==false),"video audio controls");
+                foreach(var source in audio){
+                    source.IsChecked=true;
+                    source.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                }
                 Descendants<RadioButton>(rows).First().IsChecked=true;
-                var cursor=Descendants<CheckBox>(rows).Single();cursor.IsChecked=false;cursor.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-                RequirePref(videoFps==30 && !recordCursor,"video settings");
+                var cursor=Descendants<CheckBox>(rows).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Показывать курсор в видео");
+                cursor.IsChecked=false;cursor.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                RequirePref(videoFps==30 && !recordCursor && soundSystem && soundMic,"video settings");
                 var accepting=AcceptFolder(new System.Windows.Interop.WindowInteropHelper(view).Handle,Shots.Folder);
                 Descendants<Button>(rows).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Папка для видео").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 RequirePref(await accepting && videoFolder==Shots.Folder,"video folder dialog");

@@ -116,21 +116,20 @@ sealed partial class Motion {
     }
 
     void ToggleSound(bool system){
-        if(system){
-            if(!soundSystem){
-                string problem=SoundCapture.Check(true,false);
-                if(problem!=null){ShowSoundProblem(problem,false);return;}
-            }
-            soundSystem=!soundSystem;
-        }else{
-            if(!soundMic){
-                string problem=SoundCapture.Check(false,true);
-                if(problem!=null){ShowSoundProblem(problem,true);return;}
-            }
-            soundMic=!soundMic;
+        bool enabled=!(system?soundSystem:soundMic);
+        if(enabled){
+            string problem=SoundCapture.Check(system,!system);
+            if(problem!=null){ShowSoundProblem(problem,!system);return;}
         }
-        UpdateSoundUi();
+        SetVideoSound(system,enabled);
         Persist();
+    }
+
+    void SetVideoSound(bool system,bool enabled){
+        if(system)soundSystem=enabled;
+        else soundMic=enabled;
+        UpdateSoundUi();
+        if(refreshVideoSound!=null)refreshVideoSound();
     }
 
     void ShowSoundProblem(string message,bool mic){

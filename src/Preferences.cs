@@ -16,6 +16,7 @@ using Forms=System.Windows.Forms;
 
 sealed partial class Motion {
     Window preferences;
+    Action refreshVideoSound;
     bool editorFirst;
     int guideVisits;
     const int UpdatesSection=6,IntroSection=7;
@@ -115,6 +116,7 @@ sealed partial class Motion {
         ((Button)view.FindName("close")).Click+=delegate{ExitPrefs();};
         view.Closed+=delegate{
             sample.Stop();preferences=null;refreshUpdates=null;
+            refreshVideoSound=null;
             if(host.IsVisible && !closed && !closingPanel)input.Focus();
         };
         ListBoxItem keyboardItem=null;
@@ -156,6 +158,7 @@ sealed partial class Motion {
             int index=(int)((ListBoxItem)menu.SelectedItem).Tag;
             ((TextBlock)view.FindName("heading")).Text=names[index];
             refreshUpdates=null;
+            refreshVideoSound=null;
             rows.Children.Clear();
             sample.Stop();
             preview.Visibility=index==5?Visibility.Visible:Visibility.Collapsed;
@@ -502,26 +505,36 @@ sealed partial class Motion {
         update();
     }
     void VideoOptions(Panel rows){
-        if(windowsVideoFailed || !RegionVideo.Available()){
-            var copy=new Button{Content="Копировать команду"};
-            copy.Click+=delegate{
-                try{Clipboard.SetText(FfmpegCommand);copy.Content="Скопировано";}
-                catch(System.Runtime.InteropServices.COMException){copy.Content="Повторить";}
-            };
-            var help=Group(rows,"Компоненты записи");
-            var features=new Button{Content="Открыть компоненты"};
-            features.Click+=delegate{OpenExternal("ms-settings:optionalfeatures");};
-            Pair(help,"Мультимедиа Windows",features,"В Windows N выберите Media Feature Pack и перезагрузите компьютер.");
-            Pair(help,FfmpegCommand,copy,@"Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin. После установки перезапустите ScreenPick.");
-        }
-        var recording=Group(rows,"Новые записи");
+        var sound=Group(rows,"Звук в новых записях");
+        var system=Switch(sound,"Звук компьютера",soundSystem,b=>SetVideoSound(true,b),
+            "Записывает всё, что звучит на устройстве вывода Windows по умолчанию.");
+        var mic=Switch(sound,"Микрофон",soundMic,b=>SetVideoSound(false,b),
+            "Используется микрофон Windows по умолчанию.");
+        refreshVideoSound=delegate{system.IsChecked=soundSystem;mic.IsChecked=soundMic;};
+
+        var recording=Group(rows,"Видео");
         Choice(recording,"Частота кадров",new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
         Switch(recording,"Показывать курсор в видео",recordCursor,b=>recordCursor=b);
         FolderOption(recording,"Папка для видео",videoFolder,p=>videoFolder=p);
-        var how=Group(rows,"Запись интерфейса");
+        var how=Group(rows,"Быстрый запуск");
         var full=new Button{Content="Записать весь экран",IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};
         full.Click+=delegate{if(!Recording){ClosePrefs();RecordScreen();}};
-        Pair(how,"Весь экран с ScreenPick",full,"Через 3 секунды начнётся запись монитора под курсором. Панель, поиск и редактор попадут в видео. Звук — как выбран на панели записи.");
+        Pair(how,"Монитор под курсором",full,"Запись начнётся через 3 секунды.");
+
+        if(!windowsVideoFailed && RegionVideo.MediaAvailable())return;
+        var help=Group(rows,"Компоненты записи");
+        var features=new Button{Content="Открыть компоненты"};
+        features.Click+=delegate{OpenExternal("ms-settings:optionalfeatures");};
+        Pair(help,"Мультимедиа Windows",features,
+            "Нужны для записи со звуком. В Windows N установите Media Feature Pack и перезапустите компьютер.");
+        if(RegionVideo.FindEncoder()!=null)return;
+        var copy=new Button{Content="Копировать команду"};
+        copy.Click+=delegate{
+            try{Clipboard.SetText(FfmpegCommand);copy.Content="Скопировано";}
+            catch(System.Runtime.InteropServices.COMException){copy.Content="Повторить";}
+        };
+        Pair(help,"FFmpeg для записи без звука",copy,
+            FfmpegCommand+@". Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin.");
     }
     void SearchOptions(Panel rows){
         var search=Group(rows,"Google");

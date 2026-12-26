@@ -1,4 +1,4 @@
-﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.4-x64-Setup.exe')
+﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.5-x64-Setup.exe')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $target = Join-Path "$PWD\out" ('install-' + [guid]::NewGuid().ToString('N'))
@@ -30,9 +30,9 @@ $before = @(Get-StartupEntries) -join '|'
 try {
     $initial = (Resolve-Path $Installer).Path
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        $initial = "$PWD\out\upgrade-from-1.1.3.exe"
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.3/Krusofiya-ScreenPick-1.1.3-x64-Setup.exe' -OutFile $initial
-        if ((Get-FileHash $initial).Hash -ne '7382A5EECC958B18995A8DED8503547AA6844B6E545FF273D668184B42F2C110') { throw 'Legacy installer hash mismatch' }
+        $initial = "$PWD\out\upgrade-from-1.1.4.exe"
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.4/Krusofiya-ScreenPick-1.1.4-x64-Setup.exe' -OutFile $initial
+        if ((Get-FileHash $initial).Hash -ne '49FC91BEB5D7F1449EA894FCC5E524D76230787A6FA2CDB1EEE603EFD179734F') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     if ((Get-ItemProperty $reg).InstallLocation.TrimEnd('\') -ne $target) { throw 'Unexpected installation path' }
@@ -48,8 +48,8 @@ try {
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
     # Simulate the old resident's lock and let Setup replace the actual test installation.
     if ($env:GITHUB_ACTIONS -eq 'true') {
-        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.3.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed original 1.1.3 from main release channel'
+        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.4.0') { throw 'Legacy installation failed' }
+        Write-Output 'PASS installed original 1.1.4 from main release channel'
         $token = [Guid]::NewGuid().ToString('N')
         $running = [Threading.Mutex]::new($false, 'Local\Krusofiya.ScreenPick.Running')
         $ready = $null
@@ -83,7 +83,7 @@ try {
     foreach ($name in 'ScreenPick.exe','WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','zxing.dll','LICENSE','LICENSE.txt','NOTICE.txt','BRAND.md','ZXing-LICENSE.txt') {
         if ((Get-FileHash "$target\$name").Hash -ne (Get-FileHash "bin\$name").Hash) { throw "Changed file: $name" }
     }
-    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.4.0') { throw 'Version mismatch' }
+    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.5.0') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
     if (Test-Path -LiteralPath "$target\unins000.exe") {

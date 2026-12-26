@@ -159,8 +159,31 @@ sealed partial class Motion {
                 LoadSettings();
                 ExpectWindow(captureInterface==enabled,"interface capture preference "+enabled);
             }
+            menu.SelectedIndex=2;
+            var videoRows=(StackPanel)view.FindName("rows");
+            var system=FindAction<CheckBox>(videoRows,"Звук компьютера");
+            var mic=FindAction<CheckBox>(videoRows,"Микрофон");
+            ExpectWindow(system!=null && mic!=null && system.IsChecked==false && mic.IsChecked==false,
+                "audio is off by default");
+            system.IsChecked=true;
+            system.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            ExpectWindow(soundState.Text=="Звук компьютера" && !soundMic,"settings update only system audio on toolbar");
+            mic.IsChecked=true;
+            mic.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            ExpectWindow(soundState.Text=="Компьютер + микрофон","settings enable both sources");
+            soundSystem=soundMic=false;
+            LoadSettings();
+            ExpectWindow(soundSystem && soundMic,"recording audio preferences persisted");
+            ToggleSound(true);
+            ExpectWindow(system.IsChecked==false && mic.IsChecked==true && soundState.Text=="Микрофон",
+                "toolbar changes are reflected in settings");
+            ToggleSound(false);
+            LoadSettings();
+            ExpectWindow(system.IsChecked==false && mic.IsChecked==false && !soundSystem && !soundMic &&
+                soundState.Text=="Без звука","both sources stay off after reload");
             ClosePrefs();
             Console.WriteLine("PASS interface capture defaults off and persists both states");
+            Console.WriteLine("PASS recording audio is off by default, shared with toolbar and persistent");
             Console.WriteLine("PASS compact and standard settings, update actions, badges, reminders, spinner, themed sidebar, project links, update return and intro lifetime");
         }finally{
             File.Delete(settingsFile);File.Delete(updateCache);Directory.Delete(Path.GetDirectoryName(settingsFile));
