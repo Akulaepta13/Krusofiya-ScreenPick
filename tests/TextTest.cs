@@ -83,12 +83,18 @@ sealed partial class Motion {
                 return new Rect(field.PointToScreen(first.TopLeft),field.PointToScreen(last.BottomLeft));
             };
             var partial=new[]{box(2,3),box(6,6),box(13,8),box(22,4)};
+            // The first call starts UI Automation. It may time out and leave OCR intact.
+            // Check that fallback separately from the six independent repeat samples.
+            const string visible="иск Goog1e работает Wind",expected="иск Google работает Wind";
+            string cold=ProviderRead(window,partial,visible,0);
+            Verify(cold==null || cold==expected,"incorrect cold UI Automation correction");
             int exact=0;
-            for(int i=0;i<6;i++){
-                string result=ProviderRead(window,partial,"иск Goog1e работает Wind",i);
-                if(result=="иск Google работает Wind")exact++;
+            for(int i=1;i<=6;i++){
+                string result=ProviderRead(window,partial,visible,i);
+                Verify(result==null || result==expected,"incorrect UI Automation correction");
+                if(result==expected)exact++;
             }
-            Console.WriteLine("Visible partial provider matches {0}/6",exact);
+            Console.WriteLine("Visible partial provider matches {0}/6 on repeat",exact);
             Verify(exact>=4,"source characters via Windows UI Automation");
             var ink=partial.Select(b=>Rect.Inflate(b,-1,-4)).ToArray();
             Verify(ProviderRead(window,ink,"иск Goog1e работает Wind")=="иск Google работает Wind","ink inside the character bounds");

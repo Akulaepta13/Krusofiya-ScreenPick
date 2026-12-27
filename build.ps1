@@ -8,6 +8,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 New-Item -Path $bin,"$bin\OCR",packages -ItemType Directory -Force | Out-Null
 function Restore-VerifiedFile($path,$uri,$hash){
     if(!(Test-Path -LiteralPath $path)){
+        # Avoid per-chunk Windows PowerShell progress updates on the CI runner.
+        if($env:GITHUB_ACTIONS -eq 'true'){$ProgressPreference='SilentlyContinue'}
         $staged="$path.download-$PID"
         try{
             Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $staged
