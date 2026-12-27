@@ -285,7 +285,8 @@ internal static class OcrSelection {
             result=result.Substring(word.SliceOffset,word.Text.Length);
         }
         return result==word.Text?word:new OcrWord{Text=result,Line=word.Line,Bounds=word.Bounds,
-            GlyphEdges=result.Length==word.Text.Length?word.GlyphEdges:null,Rotated=word.Rotated};
+            GlyphEdges=result.Length==word.Text.Length?word.GlyphEdges:null,Rotated=word.Rotated,
+            RasterSpaceBefore=word.RasterSpaceBefore};
     }
 
     static List<OcrWord> ConfirmLine(BitmapSource frozen,List<OcrWord> selected,Row row,CancellationToken token,Func<OcrWord,string,bool> checkedAlone){
@@ -427,24 +428,60 @@ internal static class OcrSelection {
                       2*Math.Abs(group.Key.Text.Length-group.Key.PeerText.Length) +
                       (group.Key.Text.Contains("-")?2:0) -
                       (group.Key.Text.Any(char.IsDigit)?2:0)).Take(4).ToList();
-                if(groups.Any(group=>OcrAgreement.TranslationStemPeer(group.First()) || OcrAgreement.TranslationZeroPeer(group.First())))
+                // A short caption can have several competing readings. One crop checks the whole row.
+                var captions=new List<Tuple<Row,bool>>(2);
+                foreach(var row in GetLayout(words).Rows){
+                    if(row.Words.Count<3 || row.Words.Count>6 || row.Bounds.Width>400 ||
+                        row.Bounds.Height<8 || row.Bounds.Height>32)continue;
+                    bool fused;
+                    if(CaptionCandidate(row.Words,out fused))captions.Add(Tuple.Create(row,fused));
+                    if(captions.Count==2)break;
+                }
+                if(captions.Count>0 || groups.Any(group=>OcrAgreement.TranslationStemPeer(group.First()) || OcrAgreement.TranslationZeroPeer(group.First())))
                     PaddleOcr.Warm(token);
-                budget.CancelAfter(260);
+                const int windowMs=260;
+                budget.CancelAfter(windowMs);
                 int checks=0;
+                foreach(var caption in captions){
+                    var row=caption.Item1;
+                    bool fused=caption.Item2;
+                    if(checks>=2 || fused && checks>0)break;
+                    budget.Token.ThrowIfCancellationRequested();
+                    checks++;
+                    var read=PaddleOcr.ReadLine(frame,row.Bounds,budget.Token);
+                    if(read==null || read.Confidence<.97f || read.Glyphs.Any(g=>g.Confidence<.80f))continue;
+                    var parts=CaptionWords(row.Words,read.Text,fused);
+                    if(parts==null)continue;
+                    if(fused){
+                        var bounds=row.Bounds;bounds.Inflate(2,1);
+                        checks++;
+                        var second=PaddleOcr.ReadLine(frame,bounds,budget.Token);
+                        if(second==null || second.Text!=read.Text || second.Confidence<.97f)continue;
+                    }
+                    for(int i=0;i<parts.Length;i++){
+                        var w=row.Words[i];
+                        if(w.Text!=parts[i])changes[w]=Changed(w,parts[i]);
+                    }
+                    prepared=words.Select(item=>changes.ContainsKey(item)?changes[item]:item).ToList();
+                }
                 var recheck=new List<OcrWord>();
                 foreach(var word in groups.Select(group=>group.First())
                     .Concat(groups.SelectMany(group=>group.Skip(1))).Take(4)){
                     if(checks>=5)break;
+                    if(changes.ContainsKey(word))continue;
                     budget.Token.ThrowIfCancellationRequested();
                     var bounds=word.Bounds;bounds.Inflate(2,2);
                     var reading=PaddleOcr.ReadLine(frame,bounds,budget.Token);
                     checks++;
                     bool stem=OcrAgreement.TranslationStemPeer(word);
+                    bool zero=OcrAgreement.TranslationZeroPeer(word);
+                    // A slow first inference can exhaust the budget before another ambiguous word.
+                    // Allow one more window only after the first priority crop. Keep the six-check cap.
+                    if(checks==1 && groups.Count>1 && (stem || zero))budget.CancelAfter(windowMs);
                     if(!OcrAgreement.ConfirmedTranslationPeer(word,reading)){
                         if(!stem && !word.Text.Any(char.IsDigit) && (reading==null || reading.Confidence<.91f))recheck.Add(word);
                         continue;
                     }
-                    bool zero=OcrAgreement.TranslationZeroPeer(word);
                     if(stem || zero && word.Text.Length==2){
                         checks++;
                         if(zero? !LocalOcr.VerifyTinyPeer(frame,word.Bounds,word.PeerText,budget.Token):
@@ -468,7 +505,12 @@ internal static class OcrSelection {
                 }
                 prepared=RecoverFusedProse(frame,prepared,budget.Token,ref checks);
                 int fragments=Math.Min(2,6-checks);
-                if(fragments>0)prepared=RecoverScreenFragments(frame,prepared,budget.Token,fragments);
+                if(fragments>0){
+                    int attempts;
+                    prepared=RecoverScreenFragments(frame,prepared,budget.Token,fragments,out attempts);
+                    if(checks>0 && attempts<fragments)
+                        prepared=RecoverTinyLabels(frame,prepared,budget.Token,fragments-attempts);
+                }
                 if(checks+fragments<6)prepared=Confirm(frame,prepared,budget.Token,6-checks-fragments);
             }catch(OperationCanceledException){
                 token.ThrowIfCancellationRequested();
@@ -477,6 +519,63 @@ internal static class OcrSelection {
         }
         token.ThrowIfCancellationRequested();
         return prepared;
+    }
+
+    // Reuse the fragment budget on Latin pages with isolated, misread Cyrillic labels.
+    // Leave mixed-language prose, acronyms and technical tokens alone.
+    internal static List<OcrWord> RecoverTinyLabels(BitmapSource frame,List<OcrWord> words,CancellationToken token,int limit){
+        if(limit<=0 || !words.Any(OcrAgreement.TinyLabelPeer))return words;
+        int anchors=words.Count(w=>w.Text.Length>=3 && w.Text.All(OcrAgreement.TranslationLatin));
+        if(anchors<8 || anchors<3*words.Count(w=>script.IsMatch(w.Text)))return words;
+        List<OcrWord> result=null;
+        foreach(var row in GetLayout(words).Rows.Where(r=>r.Words.Count<=2 && r.Words.Any(OcrAgreement.TinyLabelPeer))
+            .OrderByDescending(r=>r.Words.Max(w=>w.Text.Length))){
+            foreach(var w in row.Words){
+                if(!OcrAgreement.TinyLabelPeer(w) || IsTechnical(row.Words,w) ||
+                    row.Words.Any(other=>other!=w && (other.Text.Length<3 || !other.Text.All(OcrAgreement.TranslationLatin))))continue;
+                token.ThrowIfCancellationRequested();
+                var area=w.Bounds;area.Inflate(2,2);
+                var read=PaddleOcr.ReadLine(frame,area,token);
+                if(read!=null && read.Text==w.PeerText && read.Confidence>=.98f &&
+                    read.Glyphs.Length==read.Text.Length && read.Glyphs.All(g=>g.Confidence>=.92f)){
+                    if(result==null)result=new List<OcrWord>(words);
+                    result[words.IndexOf(w)]=Changed(w,read.Text);
+                }
+                if(--limit==0)return result??words;
+            }
+        }
+        return result??words;
+    }
+
+    internal static bool CaptionCandidate(List<OcrWord> row,out bool fused){
+        var tail=row[row.Count-1];
+        fused=tail.PeerText!=null && tail.Text.Length>=9 && tail.Text!=tail.PeerText &&
+            tail.Text.Count(char.IsUpper)>=3 && tail.Text.Any(char.IsLower) &&
+            tail.Text.All(OcrAgreement.TranslationLatin);
+        if(!fused && row.Count(w=>w.PeerText!=null && script.IsMatch(w.Text))<2)return false;
+        foreach(var w in row){
+            if(w.Rotated)return false;
+            if(fused && w==tail)continue;
+            string reading=w.PeerText??w.Text;
+            if(reading.Length<2 || !reading.All(OcrAgreement.TranslationLatin) ||
+                !w.Text.All(c=>char.IsLetter(c) || c=='-' || c=='\''))return false;
+        }
+        return true;
+    }
+
+    internal static string[] CaptionWords(List<OcrWord> row,string reading,bool fused){
+        var parts=reading.Split(' ');
+        if(parts.Length<row.Count || parts.Any(p=>p.Length<2 || !p.All(OcrAgreement.TranslationLatin)))return null;
+        int count=fused?row.Count-1:row.Count;
+        for(int i=0;i<count;i++)
+            if(parts[i]!=row[i].Text && parts[i]!=row[i].PeerText)return null;
+        if(!fused)return parts.Length==row.Count?parts:null;
+        // Preserve identifiers. Require several new words, two neighbouring anchors and a stable ending.
+        var tail=row[count].Text;
+        if(parts.Length<count+3 || parts[0].Length<3 || parts[count][0]!=tail[0] ||
+            !parts.Last().EndsWith(tail.Substring(tail.Length-4),StringComparison.Ordinal) ||
+            Math.Abs(parts.Skip(count).Sum(s=>s.Length)-tail.Length)>3)return null;
+        return parts.Take(count).Concat(new[]{string.Join(" ",parts.Skip(count))}).ToArray();
     }
 
     internal static string FusedWords(string reading,string anchor,string peer,string ending,out string last){
@@ -532,9 +631,14 @@ internal static class OcrSelection {
     static readonly Regex brokenTail=new Regex(@"^\p{Ll}{1,3}•\p{Ll}{1,3}$");
 
     internal static List<OcrWord> RecoverScreenFragments(BitmapSource frame,List<OcrWord> words,CancellationToken token,int limit=2){
+        int attempts;
+        return RecoverScreenFragments(frame,words,token,limit,out attempts);
+    }
+
+    static List<OcrWord> RecoverScreenFragments(BitmapSource frame,List<OcrWord> words,CancellationToken token,int limit,out int attempts){
         var rows=GetLayout(words).Rows;
         List<OcrWord> result=null;
-        int attempts=0;
+        attempts=0;
         for(int i=0;i<rows.Count && attempts<limit;i++){
             token.ThrowIfCancellationRequested();
             var left=rows[i];

@@ -387,6 +387,13 @@ internal static class HybridOcrTest {
 
     static void TranslationPeerRules(){
         foreach(var example in new[]{
+            new[]{"СОРТ","Sort"},new[]{"сорт","SORT"},new[]{"Лист1","Lists"},new[]{"Лист","Lis1"},
+            new[]{"Лист","List.exe"},new[]{"Тест","TestFile"},new[]{"Лист","LiSt"},new[]{"Лист","Li-st"}
+        }){
+            var word=Word(example[0]);word.PeerText=example[1];
+            Check(!OcrAgreement.TinyLabelPeer(word),"Identifier treated as a small caption "+example[0]);
+        }
+        foreach(var example in new[]{
             new[]{"Kuhlung","Kühlung"},new[]{"Strabe","Straße"},new[]{"Stral3e","Straße"},new[]{"F1uss","Fluss"},
             new[]{"Stromauftag","Stromauftrag"},new[]{"Beri-cnung","Beri-chnung"}
         }){
@@ -423,6 +430,22 @@ internal static class HybridOcrTest {
             OcrSelection.FusedWords("walk to the bay","walk","tothe","ear",out ending)==null &&
             OcrSelection.FusedWords("walk 10 the bay","walk","tothe","ay",out ending)==null,
             "Fused phrase needs alphabetic readings and matching neighbours");
+        bool fused;
+        var phrase=new List<OcrWord>{Word("Across"),Word("The"),Word("BlueSkTClear")};
+        phrase.Last().PeerText="BlueSkvClear";
+        Check(OcrSelection.CaptionCandidate(phrase,out fused) && fused &&
+            OcrSelection.CaptionWords(phrase,"Across The Blue Sky Clear",true).Last()=="Blue Sky Clear" &&
+            OcrSelection.CaptionWords(phrase,"Across One Blue Sky Clear",true)==null &&
+            OcrSelection.CaptionWords(phrase,"Across The Blue Sky Green",true)==null &&
+            OcrSelection.CaptionWords(phrase,"Across The Blue Sky 1234",true)==null,
+            "Damaged caption needs agreeing anchors, letters and a matching suffix");
+        phrase.Last().Text="Node8HostKey";
+        Check(!OcrSelection.CaptionCandidate(phrase,out fused),"Numeric identifier considered for splitting");
+        var label=new List<OcrWord>{Word("мета"),Word("от"),Word("читки")};
+        label[0].PeerText="Menu";label[1].PeerText="of";label[2].PeerText="items";
+        Check(OcrSelection.CaptionCandidate(label,out fused) && !fused &&
+            OcrSelection.CaptionWords(label,"Menu of items",false).SequenceEqual(new[]{"Menu","of","items"}) &&
+            OcrSelection.CaptionWords(label,"Menu of files",false)==null,"Mixed-script label needs a full aligned reading");
         var protectedWord=Word("F1uss");protectedWord.PeerText="Fluss";
         var plate=new[]{new PaddleGlyph("F",0,1,2,0,1,1),new PaddleGlyph("l",2,3,4,1,2,.82f),
             new PaddleGlyph("u",4,5,6,2,3,1),new PaddleGlyph("s",6,7,8,3,4,1),new PaddleGlyph("s",8,9,10,4,5,1)};
@@ -459,6 +482,14 @@ internal static class HybridOcrTest {
             Check(result[accented].Text=="Kühlung" && result[1-accented].Text=="Kuhlung" && result[2].Text=="node-7" &&
                 source[accented].Text=="Kuhlung" && result[accented].Bounds==source[accented].Bounds,
                 "Screen preparation changed a spelling unsupported by its own pixels");
+            var labels=source.Take(2).Select(w=>new OcrWord{Text="Куплунг",PeerText="Kuhlung",Line=w.Line,Bounds=w.Bounds}).ToList();
+            Check(OcrSelection.RecoverTinyLabels(frame,labels,CancellationToken.None,2)==labels,
+                "An isolated Cyrillic page was transliterated");
+            for(int i=0;i<8;i++)labels.Add(Word("Anchor",170+i%3*80,15+i/3*32));
+            var fixedLabels=OcrSelection.RecoverTinyLabels(frame,labels,CancellationToken.None,2);
+            Check(fixedLabels[1-accented].Text=="Kuhlung" && fixedLabels[accented].Text=="Куплунг" &&
+                labels[1-accented].Text=="Куплунг" && fixedLabels[1-accented].Bounds==labels[1-accented].Bounds,
+                "A short caption needs matching local pixels and Latin context");
             checkedFrames++;
         }
         Console.WriteLine(checkedFrames==0?"SKIP local model unavailable for German raster":"PASS German raster and unchanged literals in both themes");

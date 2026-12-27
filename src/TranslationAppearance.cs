@@ -52,13 +52,19 @@ sealed partial class Motion {
     static Rect FindTranslationContainer(BitmapSource frame,Rect source,double rowHeight,int[] pixels,int? paper=null){
         var bounds=new Rect(0,0,frame.PixelWidth,frame.PixelHeight);
         if(rowHeight<5 || !bounds.Contains(source))return Rect.Empty;
-        int horizontal=(int)Math.Max(38,Math.Min(176,rowHeight*8));
+        bool tinted=paper.HasValue && Saturated(paper.Value);
+        int horizontal=(int)Math.Max(38,Math.Min(176,rowHeight*(tinted?12:8)));
         int vertical=(int)Math.Max(24,Math.Min(96,rowHeight*4));
         int? l,r,t,b;
         int? left=TranslationPaperEdge(frame,source,true,false,horizontal,pixels,paper,out l);
         int? right=TranslationPaperEdge(frame,source,true,true,horizontal,pixels,paper,out r);
         int? top=TranslationPaperEdge(frame,source,false,false,vertical,pixels,paper,out t);
         int? bottom=TranslationPaperEdge(frame,source,false,true,vertical,pixels,paper,out b);
+        // A coloured menu often uses a single-pixel separator between centred rows.
+        if(tinted && left.HasValue && right.HasValue && t.HasValue && b.HasValue &&
+            Math.Abs(left.Value+right.Value-source.Left-source.Right)<rowHeight &&
+            Math.Abs(t.Value+b.Value-source.Top-source.Bottom)<rowHeight && b-t<=4*rowHeight)
+            return new Rect(new Point(left.Value,t.Value),new Point(right.Value,b.Value));
         // A single rule can be a divider. Four close, centred edges bound an outlined button.
         if(source.Height<=rowHeight*1.4 && l.HasValue && r.HasValue && t.HasValue && b.HasValue &&
             left!=l && right!=r && top!=t && bottom!=b &&

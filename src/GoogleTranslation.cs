@@ -44,6 +44,8 @@ sealed partial class Motion {
         request.AllowAutoRedirect=false;
         request.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);
         request.Timeout=request.ReadWriteTimeout=3900;
+        // Send this small, bounded POST without waiting for an interim HTTP 100 response.
+        request.ContinueTimeout=0;
         var body=Encoding.UTF8.GetBytes("q="+TranslationQuery(phrase));
         request.ContentLength=body.Length;
         using(token.Register(request.Abort)){

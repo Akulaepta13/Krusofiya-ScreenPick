@@ -12,8 +12,9 @@ using System.Windows.Automation.Text;
 internal static class ScreenText {
     const string Cyrillic="АВЕКМНОРСТХаеорсухіІ";
     const string Latin="ABEKMHOPCTXaeopcyxiI";
-    const int Budget=120;
+    internal const int Budget=120;
     static int busy;
+    internal static bool IsReading {get{return Volatile.Read(ref busy)!=0;}}
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
 
     static char Fold(char c){

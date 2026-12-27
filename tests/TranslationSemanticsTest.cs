@@ -114,6 +114,19 @@ sealed partial class Motion {
         check("browser tabs on a right-hand monitor stay local",
             !sent.Any(s=>s.Contains("tab") || s.Contains("example.org")) &&
             sent.Contains("Public heading") && sent.Contains("Read the guide before closing."));
+        var code=new[]{Evidence("result",10,10,44),Evidence("\"an example\"",84,10,114),
+            Evidence("height",10,50,44),Evidence("120",84,50,32),
+            Evidence("Price",10,90,44),Evidence("240",84,90,32)}.ToList();
+        foreach(bool dark in new[]{true,false}){
+            var sample=Enumerable.Repeat(dark?0:0xffffff,220*130).ToArray();
+            foreach(int y in new[]{17,22,57,62,97})
+                for(int x=64;x<74;x++)sample[y*220+x]=dark?0xffffff:0;
+            var image=BitmapSource.Create(220,130,96,96,PixelFormats.Bgr32,null,sample,220*4);
+            image.Freeze();
+            var preserved=PrivateScreenBlocks(code,image);
+            check("assignment with missing operator retains identifier and literal, price row stays eligible",
+                  preserved.SetEquals(code.Take(4)));
+        }
         if(!report && failed!=0)throw new Exception("Translation semantics regressions");
         return failed;
     }

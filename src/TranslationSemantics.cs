@@ -139,8 +139,43 @@ sealed partial class Motion {
         return latin+cyrillic+other>=2;
     }
 
+    // OCR often drops a small '=' and returns the variable and literal as independent labels.
+    static bool AssignmentGap(BitmapSource frame,OcrSelection.Block left,OcrSelection.Block right){
+        var a=left.Bounds;var b=right.Bounds;
+        int h=(int)Math.Max(a.Height,b.Height);
+        double gap=b.Left-a.Right;
+        if(h<7 || h>40 || gap<h || gap>4*h || Math.Abs(a.Bottom-b.Bottom)>.42*h)return false;
+        int x=(int)Math.Ceiling(a.Right),y=(int)Math.Min(a.Top,b.Top),w=(int)b.Left-x;
+        if(x<0 || w<6 || x+w>frame.PixelWidth || y<0 || y+h>frame.PixelHeight)return false;
+        var pixels=new int[w*h];
+        frame.CopyPixels(new System.Windows.Int32Rect(x,y,w,h),pixels,w*4,0);
+        int stripes=0,last=-2;
+        for(int i=0;i<h;i++){
+            int start=i*w,ink=0;
+            for(int j=w/3;j<w-w/3;j++)
+                if(PixelDistance(pixels[start],pixels[start+j])>105)ink++;
+            if(ink<Math.Max(2,w/6))continue;
+            if(i!=last+1)stripes++;
+            last=i;
+        }
+        return stripes==2;
+    }
+
     static HashSet<OcrSelection.Block> PrivateScreenBlocks(List<OcrSelection.Block> blocks,BitmapSource frame){
         var result=new HashSet<OcrSelection.Block>();
+        if(CanSampleTranslation(frame)){
+            foreach(var right in blocks){
+                if(right.Rows!=1 || !Regex.IsMatch(right.Text,@"^(?:[0-9]+(?:[.,][0-9]+)?|[""'“‘].*[""'”’“])$"))continue;
+                foreach(var left in blocks){
+                    if(left.Rows!=1 || left.Bounds.Right>=right.Bounds.Left ||
+                        Math.Abs(left.Bounds.Bottom-right.Bounds.Bottom)>right.RowHeight ||
+                        !Regex.IsMatch(left.Text,@"^[a-zA-Z_]\w*$") || !AssignmentGap(frame,left,right))continue;
+                    result.Add(left);
+                    result.Add(right);
+                    break;
+                }
+            }
+        }
         if(frame!=null && blocks.Count>=5){
             double top=blocks.Min(b=>b.Bounds.Top);
             double left=blocks.Min(b=>b.Bounds.Left);

@@ -121,7 +121,7 @@ sealed partial class Motion {
         internal Border Card;
         internal Rect Source,Available,Bounds;
         internal string Text;
-        internal double Font;
+        internal double Font,CoveredEdge;
         internal TranslationStyle Style;
         internal List<Tuple<int,int,Color>> Colors;
     }
@@ -763,7 +763,8 @@ sealed partial class Motion {
         foreach(var control in TranslationControls()){
             var reserved=control;
             reserved.Offset(-x,-y);
-            clip=new CombinedGeometry(GeometryCombineMode.Exclude,clip,new RectangleGeometry(reserved));
+            double radius=reserved.Height*.5;
+            clip=new CombinedGeometry(GeometryCombineMode.Exclude,clip,new RectangleGeometry(reserved,radius,radius));
         }
         ink.Clip=clip;
         ink.RenderTransform=x==0 && y==0?Transform.Identity:new TranslateTransform(x,y);
@@ -794,7 +795,7 @@ sealed partial class Motion {
         TextOptions.SetTextFormattingMode(line,TextOptions.GetTextFormattingMode(host));
         return line;
     }
-    Border TranslationCard(Rect source,Rect panel,IList<Rect> obstacles,string text,double font,bool prose,bool list,TranslationStyle style,out Rect frame){
+    Border TranslationCard(Rect source,Rect panel,IList<Rect> obstacles,string text,double font,bool prose,bool list,TranslationStyle style,out Rect frame,double coveredEdge=0){
         frame=Rect.Empty;
         if(source.IsEmpty || source.Width<1 || source.Height<1 || obstacles.Any(r=>Cover(r,source)))return null;
         double left=panel.Left,right=panel.Right;
@@ -808,6 +809,10 @@ sealed partial class Motion {
                 right=Math.Min(right,Math.Max(source.Right,other.Left-inset));
             }
         }
+        if(list && source.Height<font*1.3 && text.All(char.IsLetter)){
+            left=Math.Max(left,source.Left-2);
+            prose=false;
+        }
         bool single=!prose && style.Flat && !style.HighContrast && right-source.Right<font*4 &&
             text.Length<=24 && text.All(char.IsLetter);
         double pad=single?2:4;
@@ -818,7 +823,9 @@ sealed partial class Motion {
             Chroma(((SolidColorBrush)style.Paper).Color)>75;
         bool compactLabel=!prose && panel.Width<=source.Width+4*font && panel.Height<=4*font &&
             Math.Abs(source.Top+source.Bottom-panel.Top-panel.Bottom)<font;
-        if(button || Math.Abs(source.Left+source.Right-panel.Left-panel.Right)<font && (compactLabel || source.Width>font*6))
+        bool centered=Math.Abs(source.Left+source.Right-panel.Left-panel.Right)<font;
+        bool buttonRow=button && centered && panel.Height<=4*font;
+        if(button || !prose && centered && (compactLabel || source.Width>font*6))
             line.TextAlignment=TextAlignment.Center;
         double leading=list && source.Height<font*1.4?1.15:1.2;
         if(list){
@@ -831,15 +838,19 @@ sealed partial class Motion {
             line.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
             double room=line.TextAlignment==TextAlignment.Center?available:Math.Min(available,right-source.Left+pad);
             double wanted=Math.Min(Math.Max(source.Width*2.5,280),line.DesiredSize.Width+1);
-            // Borrow up to one em of clear space rather than splitting a short label.
-            if(single && !button && wanted+2*pad>room)room=Math.Min(available,room+font);
+            // Borrow a small amount of clear space rather than splitting a short label.
+            if(single && !button && wanted+2*pad>room)room=Math.Min(available,room+2.5*font);
             // Fit a coloured label around its original centre. Avoid painting over neighbouring controls.
-            double fit=button?source.Width:room-2*pad;
-            if(wanted>fit && fit>0 && (button || fit>=wanted*.78 && room<panel.Width*.45)){
+            double fit=button && !buttonRow?source.Width:room-2*pad;
+            if(wanted>fit && fit>0 && (button || compactLabel || fit>=wanted*.78 && (single || room<panel.Width*.45))){
                 line.FontSize=Math.Max(Math.Min(font,10.5),Math.Floor(2*font*fit/wanted)*.5);
                 line.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-                if(button && line.DesiredSize.Width>source.Width*1.12)return null;
+                if(button && !buttonRow && line.DesiredSize.Width>source.Width*1.12)return null;
                 wanted=line.DesiredSize.Width+.5;
+                if(!button && !style.HighContrast && wanted+2*pad>room && wanted<=available){
+                    pad=1;
+                    room=Math.Min(available,room+font*.25);
+                }
             }
             width=Math.Min(room,Math.Max(source.Width,wanted)+2*pad);
             if(width<2*pad+1)return null;
@@ -848,10 +859,12 @@ sealed partial class Motion {
         double x=Math.Max(Math.Max(left,source.Right-width),Math.Min(anchorX,right-width));
         width=Math.Min(width,right-x);
         line.Measure(new Size(width-2*pad,double.PositiveInfinity));
+        bool dense=style.Flat && !style.HighContrast && !list && font<=14 &&
+            (prose || source.Width>=font*6 || width<=source.Width+2*font || right-x-width>=font);
         double above=panel.Top,below=panel.Bottom;
         foreach(var other in obstacles){
             if(other.Left>=x+width || other.Right<=x)continue;
-            if(other.Bottom<=source.Top)above=Math.Max(above,Math.Min(source.Top,other.Bottom+1));
+            if(other.Bottom<=source.Top)above=Math.Max(above,Math.Min(source.Top,other.Bottom+(dense?0.25:1)));
             if(other.Top>=source.Bottom)below=Math.Min(below,Math.Max(source.Bottom,other.Top-1));
         }
         if(prose){
@@ -859,6 +872,8 @@ sealed partial class Motion {
             above=Math.Max(above,source.Top-font*1.25);
             below=Math.Min(below,source.Bottom+font*(list?1.75:1.25));
         }
+        if(coveredEdge>0)above=source.Top+coveredEdge;
+        if(coveredEdge<0)below=source.Bottom+coveredEdge;
         double space=below-above;
         double extra=list?1:4;
         while(line.FontSize>12 && (line.DesiredSize.Height+extra>space || !prose && line.DesiredSize.Height>source.Height*2)){
@@ -866,12 +881,23 @@ sealed partial class Motion {
             if(list)line.LineHeight=line.FontSize*leading;
             line.Measure(new Size(width-2*pad,double.PositiveInfinity));
         }
+        if(line.DesiredSize.Height>space && dense && space>=10.5*1.1){
+            // Keep at least 12 source pixels at normal zoom, even on compact rows.
+            pad=1;
+            TextOptions.SetTextFormattingMode(line,TextFormattingMode.Ideal);
+            line.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;
+            line.FontSize=Math.Max(10.5,Math.Min(line.FontSize,12*ScaleY));
+            line.LineHeight=line.FontSize*1.1;
+            line.Measure(new Size(width-2*pad,double.PositiveInfinity));
+        }
         if(line.DesiredSize.Height>space)return null;
-        double height=Math.Min(space,Math.Max(source.Height,line.DesiredSize.Height)+extra);
+        double height=Math.Min(space,Math.Max(source.Height-Math.Abs(coveredEdge),line.DesiredSize.Height)+extra);
         double top=list?source.Top-1:source.Top+(source.Height-height)/2;
         double y=Math.Max(above,Math.Min(top,below-height));
-        frame=new Rect(x,y,width,Math.Min(height,below-y));
-        return new Border{ToolTip=text,Background=style.Paper,Child=line,Padding=new Thickness(pad,0,pad,0),
+        // The ink layer clips the toolbar itself. Erase the exposed part of the old heading beside it.
+        double eraseTop=Math.Max(0,y-source.Top),eraseBottom=Math.Max(0,-coveredEdge);
+        frame=new Rect(x,y-eraseTop,width,Math.Min(height,below-y)+eraseTop+eraseBottom);
+        return new Border{ToolTip=text,Background=style.Paper,Child=line,Padding=new Thickness(pad,eraseTop,pad,eraseBottom),
             Width=frame.Width,Height=frame.Height,CornerRadius=new CornerRadius(style.Flat?0:4)};
     }
     IEnumerable<Rect> TranslationControls(){
@@ -912,6 +938,7 @@ sealed partial class Motion {
         int inline=0;
         var cards=new HashSet<Border>();
         var avoid=TranslationControls().ToList();
+        int controls=avoid.Count;
         var wordsHere=PanelWords();
         var original=wordsHere.Select(word=>View(word.Bounds)).ToArray();
         var blocks=translatedBlocks.Select(block=>View(block.Bounds)).ToArray();
@@ -923,6 +950,18 @@ sealed partial class Motion {
             var source=Rect.Intersect(blocks[i],area);
             if(source.IsEmpty)continue;
             var obstacles=new List<Rect>(avoid);
+            // Positive offsets move the text below a control, negative ones above it.
+            double coveredEdge=0;
+            for(int j=0;j<controls && block.Rows==1;j++){
+                var control=avoid[j];
+                if(!Cover(control,source))continue;
+                double middle=source.Top+source.Height*.5;
+                if(control.Top<=source.Top && control.Bottom<middle)coveredEdge=control.Bottom-source.Top;
+                else if(control.Bottom>=source.Bottom && control.Top>source.Bottom-source.Height*.25)coveredEdge=control.Top-source.Bottom;
+                else continue;
+                obstacles.RemoveAt(j);
+                break;
+            }
             var ownWords=block.Words==null?null:new HashSet<OcrWord>(block.Words);
             for(int j=0;j<wordsHere.Count;j++){
                 var word=wordsHere[j];
@@ -946,7 +985,7 @@ sealed partial class Motion {
             double font=Math.Min(56,Math.Max(12,Math.Round(pixels*ScaleY)));
             bool prose=block.Rows>1 || block.Text.Length>=44 && block.Bounds.Width>=12*block.RowHeight;
             // A long step in a stack of single-row labels can use the empty space to its right.
-            if(prose && block.Rows==1 && blocks.Count(r=>Math.Abs(r.Left-source.Left)<font*.5 &&
+            if(prose && block.Rows==1 && source.Width<area.Width*.5 && blocks.Count(r=>Math.Abs(r.Left-source.Left)<font*.5 &&
                 Math.Abs(r.Height-source.Height)<font*.4 && Math.Abs(r.Top-source.Top)<font*3.5)>=3)prose=false;
             if(block.CheckedItem){if(style.SourceFontPixels<=0)font=Math.Max(12,Math.Round(block.RowHeight*ScaleY*.94));prose=true;}
             string text=translatedLines[i];
@@ -954,13 +993,13 @@ sealed partial class Motion {
             translatedAccents.TryGetValue(block,out colors);
             PlacedTranslation placed;
             if(!translationCards.TryGetValue(block,out placed) || placed.Source!=source || placed.Available!=available ||
-                placed.Text!=text || placed.Font!=font || placed.Style!=style || placed.Colors!=colors ||
+                placed.Text!=text || placed.Font!=font || placed.Style!=style || placed.Colors!=colors || placed.CoveredEdge!=coveredEdge ||
                 obstacles.Any(r=>Cover(r,placed.Bounds))){
                 Rect bounds;
-                var card=TranslationCard(source,available,obstacles,text,font,prose,block.CheckedItem,style,out bounds);
+                var card=TranslationCard(source,available,obstacles,text,font,prose,block.CheckedItem,style,out bounds,coveredEdge);
                 if(card==null)continue;
                 placed=new PlacedTranslation{Card=card,Source=source,Available=available,Bounds=bounds,
-                    Text=text,Font=font,Style=style,Colors=colors};
+                    Text=text,Font=font,Style=style,Colors=colors,CoveredEdge=coveredEdge};
                 translationCards[block]=placed;
             }
             inline++;

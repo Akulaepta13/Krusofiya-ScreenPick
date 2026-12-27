@@ -63,6 +63,16 @@ internal static class OcrAgreement {
             original.Remove(at,1).Equals(peer.Remove(at,1),StringComparison.OrdinalIgnoreCase);
     }
 
+    internal static bool TinyLabelPeer(OcrWord word){
+        string text=word.Text,peer=word.PeerText;
+        if(peer==null || word.Rotated || word.Bounds.Height<8 || word.Bounds.Height>18 ||
+            word.Bounds.Width>200 || text.Length<4 || peer.Length<4 || Math.Abs(text.Length-peer.Length)>3 ||
+            !text.Any(char.IsLower) || !peer.All(TranslationLatin) || !peer.Skip(1).All(char.IsLower))return false;
+        // A stem in a tiny label can also be read as an apostrophe. Reject identifiers and numbers.
+        return text.All(Cyrillic) || text.Length==peer.Length && Cyrillic(text[0]) && Cyrillic(text.Last()) &&
+            text.Count(c=>c=='\'')==1 && text.All(c=>Cyrillic(c) || c=='\'');
+    }
+
     internal static bool ConfirmedTranslationPeer(OcrWord word,PaddleLine read){
         if(read==null || read.Glyphs.Length!=read.Text.Length || read.Confidence<.91f)return false;
         if(TranslationZeroPeer(word) && word.Text.Length>2){

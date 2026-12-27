@@ -49,16 +49,26 @@ sealed partial class Motion {
         if(hosted)TestTextProvider();
     }
 
-    static string ProviderRead(Window window,Rect[] boxes,string value){
+    static string ProviderRead(Window window,Rect[] boxes,string value,int sample=-1){
+        var watch=Stopwatch.StartNew();
         var task=ScreenText.Check(new WindowInteropHelper(window).Handle,boxes,value.Split(' '),value);
-        if(!task.IsCompleted){
+        long observed=task.IsCompleted?watch.ElapsedMilliseconds:-1;
+        // A timed-out read still owns the UIA worker. Pump the dispatcher until it exits
+        // so the next independent sample doesn't count a busy rejection as another read.
+        if(observed<0 || ScreenText.IsReading){
             var loop=new DispatcherFrame();
             var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(3)};
-            var watch=Stopwatch.StartNew();
-            timer.Tick+=delegate{if(task.IsCompleted || watch.ElapsedMilliseconds>2000)loop.Continue=false;};
+            timer.Tick+=delegate{
+                if(task.IsCompleted && observed<0)observed=watch.ElapsedMilliseconds;
+                if((observed>=0 && !ScreenText.IsReading) || watch.ElapsedMilliseconds>2000)loop.Continue=false;
+            };
             timer.Start();Dispatcher.PushFrame(loop);timer.Stop();
         }
         Verify(task.IsCompleted,"provider stalled the UI");
+        Verify(!ScreenText.IsReading,"UI Automation worker did not finish");
+        if(sample>=0)Console.WriteLine("UIA {0} ({1}): {2}, observed by {3} ms, idle by {4} ms, budget {5} ms",
+            sample+1,sample==0?"cold":"repeat",task.Result==null?"no correction":"source returned",
+            observed,watch.ElapsedMilliseconds,ScreenText.Budget);
         return task.Result;
     }
 
@@ -75,7 +85,7 @@ sealed partial class Motion {
             var partial=new[]{box(2,3),box(6,6),box(13,8),box(22,4)};
             int exact=0;
             for(int i=0;i<6;i++){
-                string result=ProviderRead(window,partial,"иск Goog1e работает Wind");
+                string result=ProviderRead(window,partial,"иск Goog1e работает Wind",i);
                 if(result=="иск Google работает Wind")exact++;
             }
             Console.WriteLine("Visible partial provider matches {0}/6",exact);

@@ -1,5 +1,9 @@
-﻿param([string]$Installer = 'out\Krusofiya-ScreenPick-1.1.7-x64-Setup.exe')
+﻿param(
+    [string]$Installer = 'out\Krusofiya-ScreenPick-1.1.7-x64-Setup.exe',
+    [string]$PreviousInstaller
+)
 $ErrorActionPreference = 'Stop'
+if ($PreviousInstaller) { $PreviousInstaller = (Resolve-Path -LiteralPath $PreviousInstaller).Path }
 Set-Location (Split-Path $PSScriptRoot)
 $target = Join-Path "$PWD\out" ('install-' + [guid]::NewGuid().ToString('N'))
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Krusofiya.ScreenPick_is1'
@@ -40,21 +44,26 @@ function Assert-ScreenPickRegistration {
 }
 $before = @(Get-StartupEntries) -join '|'
 try {
-    $initial = (Resolve-Path $Installer).Path
-    if ($env:GITHUB_ACTIONS -eq 'true') {
+    $initial = (Resolve-Path -LiteralPath $Installer).Path
+    $upgrade = $PreviousInstaller -or $env:GITHUB_ACTIONS -eq 'true'
+    if ($PreviousInstaller) {
+        $initial = $PreviousInstaller
+    } elseif ($env:GITHUB_ACTIONS -eq 'true') {
         $initial = "$PWD\out\upgrade-from-1.1.6.exe"
         Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.6/Krusofiya-ScreenPick-1.1.6-x64-Setup.exe' -OutFile $initial
-        if ((Get-FileHash $initial).Hash -ne '6CE8EDB0DB08BF72CB5D89B928B5157F493B2B66B624FFCB9F0427B2234A39C4') { throw 'Legacy installer hash mismatch' }
+    }
+    if ($upgrade) {
+        $profileFile = Join-Path $env:LOCALAPPDATA 'Krusofiya\CircleSnip\settings.ini'
+        if (Test-Path -LiteralPath $profileFile) { throw 'Use a disposable runner with no existing settings' }
+        if ((Get-FileHash -LiteralPath $initial).Hash -ne '6CE8EDB0DB08BF72CB5D89B928B5157F493B2B66B624FFCB9F0427B2234A39C4') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     Assert-ScreenPickRegistration
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
     # Simulate the old resident's lock and let Setup replace the actual test installation.
-    if ($env:GITHUB_ACTIONS -eq 'true') {
+    if ($upgrade) {
         if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.6.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed original 1.1.6 from main release channel'
-        $profileFile = Join-Path $env:LOCALAPPDATA 'Krusofiya\CircleSnip\settings.ini'
-        if (Test-Path -LiteralPath $profileFile) { throw 'Use a disposable runner with no existing settings' }
+        Write-Output 'PASS installed verified original 1.1.6'
         $null = New-Item -ItemType Directory -Path (Split-Path $profileFile) -Force
         $options = @('guide=1','updates=0','offline=1','snip=0','key=Ctrl+Alt+F11','theme=dark','lang=en','videoFps=30')
         [IO.File]::WriteAllLines($profileFile,[string[]]$options)

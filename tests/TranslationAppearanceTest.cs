@@ -98,6 +98,53 @@ sealed partial class Motion {
         Console.WriteLine("PASS single words and outlined labels preserve adjacent controls at two scales and in both themes");
     }
 
+    void CheckTightTranslations(){
+        var style=new TranslationStyle{Flat=true,Paper=Brushes.White,Ink=Brushes.Black};
+        var panel=new Rect(0,0,600,200);
+        var source=new Rect(60,80,170,18);
+        var next=new Rect(60,116,210,12);
+        Rect bounds;
+        var card=TranslationCard(source,panel,new[]{next},"Встреча гостей",23,false,false,style,out bounds,6);
+        RequireParagraphColor(card!=null && bounds.Contains(source) && bounds.Top+card.Padding.Top>=source.Top+6 &&
+            bounds.Bottom<next.Top,"partially obscured heading was lost or painted over the next line");
+        card=TranslationCard(source,panel,new[]{next},"Календарь",20,false,false,style,out bounds,-3);
+        RequireParagraphColor(card!=null && bounds.Contains(source) && bounds.Bottom-card.Padding.Bottom<=source.Bottom-3,
+            "lower edge of a caption intersects the toolbar");
+        var row=new Rect(24,100,410,10);
+        var neighbours=new[]{new Rect(25,87,420,10),new Rect(25,112,420,10)};
+        const string text="Короткие строки статьи и заголовки должны оставаться читаемыми.";
+        card=TranslationCard(row,panel,neighbours,text,12,true,false,style,out bounds);
+        RequireParagraphColor(card!=null && bounds.Contains(row) && neighbours.All(r=>!Cover(r,bounds)) &&
+            card.Child.DesiredSize.Height<=card.Height && ((System.Windows.Controls.TextBlock)card.Child).FontSize>=10.5,
+            "dense article lost a complete row despite sufficient room");
+        RequireParagraphColor(TranslationCard(row,panel,neighbours,text+text,12,true,false,style,out bounds)==null,
+            "oversized article clipped instead of remaining in full text");
+        Console.WriteLine("PASS partially obscured heading and compact article without clipping");
+    }
+
+    void CheckColoredMenu(){
+        var visual=new DrawingVisual();
+        using(var draw=visual.RenderOpen()){
+            draw.DrawRectangle(Brushes.White,null,new Rect(0,0,400,140));
+            draw.DrawRectangle(Brushes.DarkBlue,null,new Rect(60,10,280,120));
+            foreach(int y in new[]{50,90})draw.DrawRectangle(Brushes.White,null,new Rect(60,y,280,1));
+        }
+        var image=new RenderTargetBitmap(400,140,96,96,PixelFormats.Pbgra32);
+        image.Render(visual);image.Freeze();
+        var source=new Rect(162,64,76,12);
+        var box=FindTranslationContainer(image,source,12,new int[320*60],Colors.DarkBlue.B);
+        var style=new TranslationStyle{Flat=true,Paper=Brushes.DarkBlue,Ink=Brushes.White};
+        Rect bounds;
+        const string caption="Дополнительные инструменты для пользователей";
+        var card=TranslationCard(source,box,new Rect[0],caption,14,false,false,style,out bounds);
+        RequireParagraphColor(box==new Rect(60,51,280,39) && card!=null && box.Contains(bounds) &&
+            bounds.Width>source.Width*1.5 && card.Child.DesiredSize.Height<=bounds.Height,
+            "coloured menu ignored free space or covered a neighbouring row");
+        RequireParagraphColor(TranslationCard(source,box,new[]{new Rect(252,60,80,24)},caption+caption,14,
+            false,false,style,out bounds)==null,"long caption was clipped or covered its neighbour");
+        Console.WriteLine("PASS coloured menu rows wrap between one-pixel separators");
+    }
+
     void CheckParagraphTypography(){
         if(SystemParameters.HighContrast)return;
         var saved=frozen;
@@ -225,6 +272,8 @@ sealed partial class Motion {
                 watch.Elapsed.TotalMilliseconds);
             CheckParagraphTypography();
             CheckOutlinedControls();
+            CheckTightTranslations();
+            CheckColoredMenu();
         }finally{
             translatedAccents.Remove(block);translationStyles.Remove(block);frozen=saved;
         }
