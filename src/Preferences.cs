@@ -549,17 +549,22 @@ sealed partial class Motion {
         Switch(text,"Сверять похожие буквы с приложением",checkLetters,b=>checkLetters=b,
             "Помогает отличить похожие русские и английские буквы, если приложение даёт доступ к выделенному тексту.");
         var language=Group(rows,"Перевод");
+        if(translator!=null)Switch(language,"Переводить на этом ПК",!useGoogleTranslation,b=>{
+            useGoogleTranslation=!b;
+            if(translationWork!=null)ClearSelection();
+            UpdateTranslationHint();
+        },"Для русского и английского. Если выключить, текст получит Google. В режиме без Google перевод всегда локальный.");
         Choice(language,"Переводить на",new[]{"Русский","Английский"},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
     }
     void PrivacyOptions(Panel rows){
         var session=Group(rows,"Доступ к Google");
         Switch(session,"Всегда работать без Google",offline,b=>{offline=b;ApplyPrivacy();},
-            "Поиск и перевод отключатся. Снимки и копирование текста останутся доступны.");
+            translator==null?"Поиск и перевод отключатся. Снимки и копирование текста останутся доступны.":"Поиск отключится. Локальный перевод останется доступен.");
         Switch(session,"Отключить Google до выхода из ScreenPick",localSession,b=>{localSession=b;ApplyPrivacy();},
             "Снимки откроются в редакторе. Вы сами решите, что скопировать или сохранить. Видео сохранится на диск.");
         var apps=Group(rows,"Постоянные ограничения");
         var add=new Button{Content="Выбрать .exe"};
-        var info=Caption("Приложения без Google","Если вызвать панель в одном из этих приложений, поиск и перевод отключатся на всех мониторах.");
+        var info=Caption("Приложения без Google","Если вызвать панель в одном из этих приложений, обращения к Google отключатся на всех мониторах.");
         var heading=new DockPanel{Margin=new Thickness(5,13,5,13)};
         DockPanel.SetDock(add,Dock.Right);add.Margin=new Thickness(12,0,0,0);add.VerticalAlignment=VerticalAlignment.Center;
         heading.Children.Add(add);heading.Children.Add(info);apps.Children.Add(heading);
@@ -596,7 +601,7 @@ sealed partial class Motion {
         };
         refresh();
         var google=Group(rows,"Когда Google включён");
-        var note=Detail("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Для перевода Google получает текст.");
+        var note=Detail("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Google Переводчик получает текст только при выборе онлайн-перевода.");
         note.Margin=new Thickness(5,14,5,14);google.Children.Add(note);
     }
 }

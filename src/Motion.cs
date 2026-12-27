@@ -116,7 +116,7 @@ sealed partial class Motion {
                 field.BeginAnimation(FrameworkElement.WidthProperty,Glide(field.ActualWidth>0?field.ActualWidth:compact,end,animate.IsChecked==true?198:1));
                 field.Background.BeginAnimation(Brush.OpacityProperty,Glide(field.Background.Opacity,any?1:.04,animate.IsChecked==true?165:1));
             }
-            if(any && !settingText && translationAddress!=null)ClearSelection();
+            if(any && !settingText && (translationWork!=null || translateScreenRequested))ClearSelection();
             if(any && !showing && dock.Clip!=null)dock.Clip=null;
             if(any && !privateMode && !settingText && preload.IsChecked==true && boot==null) Prepare();
         };
@@ -129,7 +129,7 @@ sealed partial class Motion {
             if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat) Escape();}
             if(showing && e.Key==Key.F5){if(revealed && web!=null && web.Session!=null)web.Session.Reload();e.Handled=true;}
         };
-        host.Closed+=delegate {closed=true;serial++;StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
+        host.Closed+=delegate {closed=true;serial++;CancelRecognition();CancelTranslation();StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
         host.ContentRendered+=delegate {if(!desktop){EnterBar();input.Focus();}};
         Btn("whole").Click+=async delegate{
             if(frozen==null || showing || privateMode){if(privateMode)Notice("Локальный режим");return;}
@@ -275,13 +275,20 @@ sealed partial class Motion {
         s=s.Trim();return s.Length==0?Home:Home+"search?q="+Uri.EscapeDataString(s);
     }
     int generation;
-    Task<BrowserSession> Engine(){return boot??(boot=Initialize(generation));}
-    async void Prepare(){
+    Task<BrowserSession> Engine(){
+#if SCREEN_TEXT_TEST
+        ++testEngineRequests;
+        return Task.FromException<BrowserSession>(new InvalidOperationException("WebView disabled in gesture tests"));
+#else
+        return boot??(boot=Initialize(generation));
+#endif
+    }
+    async void Prepare(bool preloadHome=true){
         int id=serial;
         var attempt=Engine();
         try{
             var core=await attempt;
-            if(translationAddress!=null || privateMode || !primeHome || closed || serial!=id || pending || showing || boot!=attempt)return;
+            if(!preloadHome || translationWork!=null || privateMode || !primeHome || closed || serial!=id || pending || showing || boot!=attempt)return;
             priming=true;
             core.IsMuted=true;
             core.Navigate(Home);
@@ -461,6 +468,10 @@ sealed partial class Motion {
     async Task Search(string url,byte[] png){
         if(pending || showing || closed || closingPanel)return;
         if(privateMode){Notice("В локальном режиме сеть отключена");return;}
+#if SCREEN_TEXT_TEST
+        if(testNavigation==null)throw new InvalidOperationException("Test requires a navigation sink");
+        await testNavigation(url,png);return;
+#else
         CancelTranslation();
         if(desktop)BeforeSearch();
         int id=++serial;
@@ -497,6 +508,7 @@ sealed partial class Motion {
             MessageBox.Show(host,e.Message,"Не удалось открыть Google");
 #endif
         }
+#endif
     }
     void Open(ulong id){
         if(id!=nav || nav==0 || !pending || closed || loaded)return;

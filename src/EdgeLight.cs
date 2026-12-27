@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 internal static class LightProfile {
+    internal static double Now {get{return Stopwatch.GetTimestamp()*1000d/Stopwatch.Frequency;}}
     internal const double Meet=600, Lifetime=2400, Depth=62;
     internal static readonly int[][] Colors={
             new[]{0x79a4ff,0x68ebff,0xab96ff},new[]{0x79a4ff,0xe7a4ff,0xffbb94},
@@ -48,6 +49,25 @@ internal static class LightProfile {
         depth=.72+.28*peak;
         return peak*(1-Smooth(phase,1368+delay,Lifetime));
     }
+    // Both renderers must place the crests at the same position during the window handoff.
+    internal struct Crest {
+        internal const double Start=-57,End=510;
+        internal readonly double Light,Envelope,Spread,Height;
+        readonly double front,width;
+        internal Crest(double t){
+            Light=Smooth(t,Start,43)*(1-Smooth(t,43,273));
+            Envelope=Smooth(t,-13,82)*(1-Smooth(t,82,End));
+            double elapsed=Math.Max(0,t);
+            Spread=.85*(Math.Sqrt(elapsed*elapsed+1600)-40);
+            front=Math.Sqrt(Spread*Spread+400);
+            width=68+19*Smooth(t,70,390);
+            Height=Envelope*18;
+        }
+        internal double HeightAt(double x){
+            double u=(Math.Sqrt(x*x+400)-front)/width;
+            return 1+Height*(Math.Exp(-u*u)+.29*Math.Exp(-2.1*(u+1.87)*(u+1.87)));
+        }
+    }
     internal static double Distance(double span,double ms){
         double p=ms/Meet;
         return span*(.7*p+.3*Smooth(p,0,1));
@@ -57,11 +77,11 @@ internal static class LightProfile {
 internal sealed class EdgeLight : FrameworkElement {
     const double Meet=LightProfile.Meet,Lifetime=LightProfile.Lifetime,Depth=LightProfile.Depth;
     internal double PixelScale=1;
-    readonly Stopwatch clock=new Stopwatch();
+    double? started;
     readonly VisualCollection visuals;
     readonly DrawingVisual ripple=new DrawingVisual();
     readonly Arm[] arms;
-    double strength, fade=-1,elapsed,fadeMs=180;
+    double strength,fade=-1,fadeMs=180;
 
     // Keep mask updates confined to narrow visuals along the edges.
     sealed class Arm : DrawingVisual {
@@ -187,29 +207,32 @@ internal sealed class EdgeLight : FrameworkElement {
         arms[3].Place(m,h,new Matrix(0,-1,-1,0,w,h));
         arms[4].Place(m+h,m,new Matrix(join/m,0,0,1,0,0));
         arms[5].Place(m+h,m,new Matrix((join-w)/m,0,0,1,w,0));
-        if(clock.IsRunning)Frame(elapsed+clock.Elapsed.TotalMilliseconds);
+        if(started.HasValue)Frame(LightProfile.Now-started.Value);
     }
 
-    internal void Play(double intensity,double offset=0) {
+    internal void Play(double intensity) {PlayFrom(intensity,LightProfile.Now);}
+    internal void PlayFrom(double intensity,double start) {
         Stop();
-        if(!(intensity>0))return;
+        double offset=LightProfile.Now-start;
+        if(!(intensity>0) || offset>=Lifetime)return;
         strength=Math.Min(1,intensity);
         fade=-1;
-        elapsed=offset;
-        clock.Restart();
+        started=start;
         if(offset>0)Frame(offset);
         CompositionTarget.Rendering+=Tick;
     }
     internal void FadeOut(double duration=180) {
-        if(clock.IsRunning && fade<0){fade=elapsed+clock.Elapsed.TotalMilliseconds;fadeMs=duration;}
+        if(started.HasValue && fade<0){fade=LightProfile.Now-started.Value;fadeMs=duration;}
     }
     internal void Stop() {
-        if(clock.IsRunning)CompositionTarget.Rendering-=Tick;
-        clock.Stop();
+        if(started.HasValue)CompositionTarget.Rendering-=Tick;
+        started=null;
         foreach(var arm in arms)arm.Opacity=0;
         ripple.Opacity=0;
     }
-    void Tick(object sender,EventArgs e){Frame(elapsed+clock.Elapsed.TotalMilliseconds);}
+    void Tick(object sender,EventArgs e){
+        if(started.HasValue)Frame(LightProfile.Now-started.Value);
+    }
 
     internal void Frame(double t) {
         if(t>=Lifetime || (fade>=0 && t>=fade+fadeMs)){Stop();return;}
@@ -224,34 +247,23 @@ internal sealed class EdgeLight : FrameworkElement {
             arms[i].Draw(distance,alpha,shift,depth);
             arms[i+1].Draw(distance,alpha,shift,depth);
         }
-        if(fade<0 || fade>Meet-57)Collision(t-Meet,gain);
-    }
-
-    // A rounded centre lets the two crests separate without a kink on the axis.
-    static double HeightAt(double x,double front,double width,double amplitude) {
-        double u=(Math.Sqrt(x*x+400)-front)/width;
-        return 1+amplitude*(Math.Exp(-u*u)+.29*Math.Exp(-2.1*(u+1.87)*(u+1.87)));
+        if(fade<0 || fade>Meet+LightProfile.Crest.Start)Collision(t-Meet,gain);
     }
 
     void Collision(double t,double gain) {
-        if(t<=-57 || t>=510){ripple.Opacity=0;return;}
-        double light=LightProfile.Smooth(t,-57,43)*(1-LightProfile.Smooth(t,43,273));
-        double envelope=LightProfile.Smooth(t,-13,82)*(1-LightProfile.Smooth(t,82,510));
+        if(t<=LightProfile.Crest.Start || t>=LightProfile.Crest.End){ripple.Opacity=0;return;}
+        var crest=new LightProfile.Crest(t);
+        double light=crest.Light,envelope=crest.Envelope,spread=crest.Spread,height=crest.Height;
         double centre=ActualWidth*.5;
         double scale=Math.Min(1.4,centre/524);
-        double elapsed=Math.Max(0,t);
-        double spread=.85*(Math.Sqrt(elapsed*elapsed+1600)-40);
-        double front=Math.Sqrt(spread*spread+400);
-        double width=68+19*LightProfile.Smooth(t,70,390);
-        double height=envelope*18;
         var path=new StreamGeometry();
         using(var line=path.Open()){
             const int end=520,step=10;
-            double prev=1,y=1,next=HeightAt(-end+step,front,width,height);
+            double prev=1,y=1,next=crest.HeightAt(-end+step);
             line.BeginFigure(new Point(centre-end*scale,0),true,true);
             line.LineTo(new Point(centre-end*scale,1),false,true);
             for(int x=-end;x<end;x+=step) {
-                double after=HeightAt(x+2*step,front,width,height);
+                double after=crest.HeightAt(x+2*step);
                 double left=centre+x*scale,dx=step*scale;
                 line.BezierTo(new Point(left+dx/3,y+(next-prev)/6),
                     new Point(left+2*dx/3,next-(after-y)/6),new Point(left+dx,next),true,true);

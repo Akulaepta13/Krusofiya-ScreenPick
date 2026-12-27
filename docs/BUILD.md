@@ -7,7 +7,31 @@ Use Windows PowerShell on Windows x64 with .NET Framework 4.8. Run from the repo
 .\bin\ScreenPick.exe
 ```
 
-The build uses the system C# compiler and Windows metadata. It verifies the SHA-256 of Microsoft.Web.WebView2 1.0.4402.50 and ZXing.Net 0.16.11. Their notices ship alongside the executable. See [MIT](../LICENSE) and [brand terms](../BRAND.md).
+The build uses the system C# compiler and Windows metadata. It verifies the SHA-256 of Microsoft.Web.WebView2 1.0.4402.50, ZXing.Net 0.16.11, ONNX Runtime 1.31.1, its managed dependencies and the pinned PaddleOCR eslav recognition assets. Keep the runtime DLLs, `OCR` folder and notices with the executable. The installer and portable package include these files. See [MIT](../LICENSE) and [brand terms](../BRAND.md).
+
+Local model inference requires the [Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). If the runtime or verified model assets cannot be loaded, ScreenPick continues with Windows OCR. Model inference itself runs offline. The build fetches missing packages and model assets before compilation.
+
+## Portable English and Russian translation
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -LocalTranslation -Lab -PrintTest
+.\out\ScreenTextFlowTest.exe --local-translation .\bin-local\Translation
+.\out\ScreenTextFlowTest.exe --local-dense .\bin-local\Translation
+```
+
+The separate `bin-local` directory contains the offline build. Keep the entire directory together. This switch selects its own output even with `-Next`. The regular installer and small portable build keep the existing Google translator. The offline build fetches both model directions, tokenizer files, runtime and notices from pinned and SHA-256 checked sources in `translation-pack.ps1`. It tests both directions before compiling. The existing Visual C++ x64 runtime requirement applies. No system Python, service, localhost listener or external model server is needed at runtime.
+
+The integration test uses a hidden WPF panel, a synthetic real Windows OCR image and isolated copy and navigation sinks. It requires English Windows OCR and exercises both directions, duplicate captions, early display of completed groups, a mixed-language page, privacy, cancellation, restart, a missing pack and the rendered overlay. The second test uses 240 numbered blocks and an initially unloaded local model. For model comparison, see [the measurements](MEASUREMENTS.md) and `tests/TranslationPairs.tsv`.
+
+## Local OCR startup
+
+ONNX Runtime loads the pinned Paddle export with runtime graph optimization disabled. This removes work from session creation while using the same verified model files in the installer and portable package. Recheck first-read latency, repeated reads, and Unicode and character positions when changing the model or runtime version.
+
+The loader verifies the model and alphabet with streaming SHA-256 and holds both files open for reading until the path-based session is ready. Keep write and delete sharing disabled during this step. The capture process shares a read-only Bgr32 frame with WPF. If the mapping is unavailable, the pipe transfers the frame in 64 KiB chunks. Check fragmented input, odd frame widths, truncation and pixel equality in DisplayLayoutTest when changing the transfer.
+
+On a cold Win+Shift+T launch, the UI child starts OCR initialization in the background before receiving the frozen frame. In the regular overlay, moving the pointer over a recognized word can start initialization before the drag. The UI child owns the model and releases it when the process exits on the idle timeout.
+
+`./build.ps1 -Lab` builds `out\ColdOcrStartupTest.exe`. Run `./out/ColdOcrStartupTest.exe ordinary 175 pair` for a synthetic single right drag and `ordinary 0 pair` for an immediate drag. Pass the private replay PNG path in place of `ordinary` for the original selection. `pair` measures the first and repeated gestures and records memory after 6.2 seconds of idle. Launch a fresh process with `evicted` in place of `pair` to measure the first gesture after simulated UI process retirement. The benchmark uses a hidden panel, frozen pixels and an in-process copy sink. It excludes live capture and native window handoff.
 
 ## Recording
 
@@ -21,8 +45,41 @@ Compile [installer.iss](../installer.iss) with Inno Setup 6.7.3 after building t
 - `.\build.ps1 -Test` runs component checks (including `out\RecordingTest.exe`; pass `--long` to `out\RecordingTest.exe` for a 10-minute synthetic A/V sync run). Use an interactive non-sandboxed Windows account with FFmpeg and Russian and English OCR installed (sandboxed environments block `RegisterHotKey` in `HotkeysTest` and `PreferencesTest`).
 - `.\build.ps1 -Lab` builds integration programs. `out\FirstRun.exe` uses isolated settings and activation events. Leave login startup unchecked. `out\BrowserTest.exe` uses a separate browser profile and local responses to check startup, cancellation, preloading and repeated search. `out\SearchTransitionTest.exe`, `out\DisplayLayoutTest.exe` and `out\EdgeTest.exe` check window placement, simulated displays and animation startup. `out\PreferencesTest.exe` exercises preferences. `out\SoundProbe.exe` tests real WASAPI loopback (or `--mic`, `--none`, `--seconds=N`). Other lab programs can move the pointer, change the clipboard, capture the display or contact Google. Use a dedicated test session.
 - With one idle instance running, Snipping Tool shortcuts enabled and an English or Russian keyboard, run `out\SearchFocusTest.exe "C:\path\to\ScreenPick.exe" 50 150 800`. It opens a scratch draft, presses Win+Shift+S and types at each delay in milliseconds. It checks the exact query, the unchanged draft and focus after Esc. Allow six seconds of idle time before the first trial for a cold start. The test never presses Enter.
-- `.\tests\SetupTest.ps1` uses an isolated directory under out. On the GitHub runner it upgrades the published 1.1.0 to the current build. It verifies files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
+- `.\tests\SetupTest.ps1` uses an isolated directory under out. On the GitHub runner it upgrades the published 1.1.6 to the current build. It verifies the update handshake, restart, settings, files, protocol registration and Start shortcuts, then runs the uninstaller. Use an account without ScreenPick installed.
 - See the [Russian guide](../GUIDE.ru.md) for additional checks and [Alpha 7 results](ALPHA7.md) for historical timings.
+
+### OCR, selection and screen translation
+
+Build the local app and the test programs with `powershell.exe -NoProfile -File .\build.ps1 -Next -PrintTest -Lab`. Run these programs from the repository root.
+
+```powershell
+.\out\OcrTest.exe
+.\out\SelectionTest.exe
+.\out\SelectionTest.exe --ocr
+.\out\DisplayLayoutTest.exe
+.\out\ScreenTextFlowTest.exe
+.\out\ScreenTextFlowTest.exe --single-ocr
+.\out\ScreenTextFlowTest.exe --line-quality
+.\out\ScreenTextFlowTest.exe --gesture-quality
+.\out\ScreenTextFlowTest.exe --gesture-quality extra
+.\out\ScreenTextFlowTest.exe --gesture-quality holdout
+.\out\ScreenTextFlowTest.exe --raster-flow
+.\out\GesturePriorityTest.exe
+.\out\HybridOcrTest.exe --raster
+.\out\HybridOcrTest.exe --tiny --edges
+.\out\PaddleLineTest.exe
+.\out\RasterTextTest.exe
+.\out\RasterTextLayoutTest.exe --raster-only
+.\out\BrowserTest.exe --translation-offline --translation-ocr
+```
+
+The three gesture suites exercise 32, 32 and 48 synthetic labels. Each label appears in two themes with forward right drag and reverse text mode. The first two gestures test the search parameter before page OCR is ready. The last two copy after page OCR. Each miss prints the exact expected and observed strings. Check the count even when the process exits successfully. The exit code covers dispatch, cancellation, and highlight invariants. The holdout uses a different set of fonts. Do not use it to tune recognition.
+
+These tests use synthetic images and simulated monitor layouts. The gesture test keeps its WPF window hidden and intercepts copy and navigation in the test executable. With `--translation-offline`, the translation checks intercept both transports before a network request and exercise the production masking and response handling. The OCR tests that use the Windows engine require the relevant OCR language packs. Test runs with missing packs report the unavailable cases separately. Pass a path to `ScreenTextFlowTest.exe` to save its synthetic selection PNG. Pass `--sample <path>` or `--sample-hold <path>` to replay the original 1197 × 1079 regression fixture locally, with or without a 175 ms hold before mouse-up. Keep private fixtures outside the repository. `BrowserTest.exe` accepts a path for the translation PNG and creates a second image of the full-text panel beside it.
+
+For a separate opt-in network check, run `.\out\BrowserTest.exe --translation-live` by itself. It submits 65 fixed English captions with apostrophes and distinct chapter numbers to Google Translate over HTTPS and verifies that WebView2 has not started. Use `--translation-web` instead to exercise the browser path in an isolated profile. Both checks require Cyrillic text and the original chapter number in each result. They translate the same page again in memory and check all 65 captions against the first response. Neither test captures the screen or accesses the clipboard. Network latency and service availability affect the result.
+
+To measure dense scenes, run `GesturePriorityTest.exe --measure 1080 region`, `--measure 1080 full`, `--measure 2160 region` and `--measure 2160 full` in separate processes. Each route measures the first action and eight repeats on the same synthetic scene. The timings start at the frozen frame and exclude desktop capture.
 
 ## Update checks
 
@@ -42,4 +99,4 @@ Build both languages with `node site/build.mjs`. Serve `out/site` as the web roo
 
 ## Privacy
 
-The GitHub release check sends the application version in the User-Agent header. It can be turned off independently of Google features. Windows OCR, QR and editing work locally. Search loads the Google homepage on the first typed character by default. The query is sent on submit. Translation sends recognized text. Lens sends a PNG. A missed word can trigger an image search. The monitor button sends only the display containing the toolbar. Dragging across displays can include parts of both. You can disable Google persistently or exclude individual applications. Settings and WebView2 data continue to use `%LOCALAPPDATA%\Krusofiya\CircleSnip` for compatibility. Uninstalling keeps this data, screenshots and videos.
+The GitHub release check sends the application version in the User-Agent header. It can be turned off independently of Google features. Windows OCR, QR and editing work locally. Search loads the Google homepage on the first typed character by default. The query is sent on submit. Local translation uses an isolated child process and anonymous pipes. Online translation sends recognized text to Google. Lens sends a PNG. A missed word can trigger an image search. The monitor button sends only the display containing the toolbar. Dragging across displays can include parts of both. You can disable Google persistently or exclude individual applications. Settings and WebView2 data continue to use `%LOCALAPPDATA%\Krusofiya\CircleSnip` for compatibility. Uninstalling keeps this data, screenshots and videos.

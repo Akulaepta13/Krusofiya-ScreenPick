@@ -15,6 +15,15 @@ sealed partial class Motion {
         Verify(ScreenText.Match("cСa","сCа")=="сCа","Latin/Cyrillic correction");
         Verify(ScreenText.Match("copу text","copy\r\ntext")=="copy text","wrap format");
         Verify(ScreenText.Match("cat","car")==null && ScreenText.Match("cat","cat extra")==null,"changed content");
+        Verify(ScreenText.Match("Goog1e","Google")=="Google" && ScreenText.Match("Google","Goog1e")=="Goog1e","visible 1/l");
+        Verify(ScreenText.Match("link","lint")==null && ScreenText.Match("line","line\u200b")==null,"different text or hidden character");
+        Verify(!ScreenText.Aligned(new Rect(10,20,55,12),new Rect(6,20,77,12)) &&
+            !ScreenText.Aligned(new Rect(10,20,55,12),new Rect(10,40,55,12)),"incorrect source geometry");
+        var pending=new System.Threading.Tasks.TaskCompletionSource<string>();
+        var timeout=ScreenText.WithinBudget(pending.Task);
+        Verify(timeout.Wait(2000) && timeout.Result==null,"provider budget");
+        pending.SetResult("late");
+        Verify(timeout.Result==null,"late provider changed the output");
         var lines=new[]{Row("Короткий пример текста",0,40,20,220),Row("на второй строке",1,40,42,120),
             Row("отдельный абзац",2,40,100,130)};
         var p=new Point(41,25);var q=new Point(185,48);
@@ -22,11 +31,11 @@ sealed partial class Motion {
         Verify(selected=="Короткий пример текста на второй строке","end just past short line");
         Verify(OcrSelection.Readable(lines)==selected+Environment.NewLine+"отдельный абзац","paragraph");
         Verify(OcrSelection.Hit(lines,new Point(90,18))==0 && OcrSelection.Hit(lines,new Point(38,25))<0,"vertical hit tolerance");
-        var menu=new[]{"Pull requests","Fork 1","Issues","Go to file","README.ru.md","main","Win+Shift+S","user/project","Книга на русском","New version"};
+        var menu=new[]{"Open review","Export changes","Audit","View files","README.ru.md","Win+Shift+S","user/project","Книга на русском","New version"};
         string[] local;
         var blocks=TranslationBlocks(menu.Select((s,i)=>Row(s,i,20,i*40,132)).ToList(),"ru",out local);
-        Verify(blocks.Count==5 && local[0]=="Запросы на слияние" && local[1]=="Форк 1" && local[2]=="Задачи" &&
-            local[3]=="К файлу" && local[4]==null && blocks[4].Text=="New version","repo labels and technical text");
+        Verify(blocks.Count==5 && local.All(label=>label==null) &&
+            blocks.Select(block=>block.Text).SequenceEqual(menu.Take(4).Concat(menu.Skip(8))),"ordinary labels and technical text");
         var prose=new[]{Row("This is а Windows screenshot tool",0,20,15,288),
             Row("with Google Lens and OCR.",1,20,37,200)};
         Verify(TranslationBlocks(prose,"ru",out local).Single().Rows==2 && local[0]==null,"mixed glyph in paragraph");
@@ -40,30 +49,49 @@ sealed partial class Motion {
         if(hosted)TestTextProvider();
     }
 
-    static void TestTextProvider(){
-        var field=new TextBox{Text="cсcс",FontSize=26,IsReadOnly=true,Padding=new Thickness(8)};
-        var window=new Window{Content=field,ShowActivated=false,Width=450,Height=150,Left=20,Top=20};
-        window.Show();window.UpdateLayout();
-        var r=field.GetRectFromCharacterIndex(1);
-        var p=field.PointToScreen(new Point(r.Left+2,r.Top+r.Height*.5));
-        var handle=new WindowInteropHelper(window).Handle;
-        long before=Process.GetCurrentProcess().PrivateMemorySize64;
-        int exact=0;
-        for(int i=0;i<6;i++){
-            var watch=Stopwatch.StartNew();
-            var task=ScreenText.Check(handle,p,p,"cccc");
-            double dispatch=watch.Elapsed.TotalMilliseconds;
-            if(task==null)break;
+    static string ProviderRead(Window window,Rect[] boxes,string value){
+        var task=ScreenText.Check(new WindowInteropHelper(window).Handle,boxes,value.Split(' '),value);
+        if(!task.IsCompleted){
             var loop=new DispatcherFrame();
-            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(2)};
-            timer.Tick+=delegate{if(task.IsCompleted || watch.ElapsedMilliseconds>5000)loop.Continue=false;};
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(3)};
+            var watch=Stopwatch.StartNew();
+            timer.Tick+=delegate{if(task.IsCompleted || watch.ElapsedMilliseconds>2000)loop.Continue=false;};
             timer.Start();Dispatcher.PushFrame(loop);timer.Stop();
-            bool match=task.IsCompleted && task.Result==field.Text;
-            if(match)exact++;
-            Console.WriteLine("Provider {0}, elapsed {1} ms, match {2}, caller {3:F2} ms",i,watch.ElapsedMilliseconds,match,dispatch);
         }
-        Console.WriteLine("Provider exact {0}/6, private delta {1} KiB",exact,(Process.GetCurrentProcess().PrivateMemorySize64-before)/1024);
-        window.Close();
-        Verify(exact>=1,"source characters via Windows UI Automation");
+        Verify(task.IsCompleted,"provider stalled the UI");
+        return task.Result;
+    }
+
+    static void TestTextProvider(){
+        var field=new TextBox{Text="Поиск Google работает Windows",FontSize=22,IsReadOnly=true,Padding=new Thickness(8)};
+        var window=new Window{Content=field,ShowActivated=false,ShowInTaskbar=false,Width=520,Height=130,Left=20,Top=20};
+        window.Show();window.UpdateLayout();
+        try{
+            Func<int,int,Rect> box=(start,count)=>{
+                var first=field.GetRectFromCharacterIndex(start);
+                var last=field.GetRectFromCharacterIndex(start+count-1,true);
+                return new Rect(field.PointToScreen(first.TopLeft),field.PointToScreen(last.BottomLeft));
+            };
+            var partial=new[]{box(2,3),box(6,6),box(13,8),box(22,4)};
+            int exact=0;
+            for(int i=0;i<6;i++){
+                string result=ProviderRead(window,partial,"иск Goog1e работает Wind");
+                if(result=="иск Google работает Wind")exact++;
+            }
+            Console.WriteLine("Visible partial provider matches {0}/6",exact);
+            Verify(exact>=4,"source characters via Windows UI Automation");
+            var ink=partial.Select(b=>Rect.Inflate(b,-1,-4)).ToArray();
+            Verify(ProviderRead(window,ink,"иск Goog1e работает Wind")=="иск Google работает Wind","ink inside the character bounds");
+            Verify(ProviderRead(window,new[]{box(6,6)},"Goog1x")==null,"changed text");
+            Verify(ProviderRead(window,new[]{box(6,6)},"Goog")==null,"larger provider range");
+            Verify(ProviderRead(window,new[]{box(6,6)},"Gооgle")=="Google","Cyrillic lookalikes");
+            field.Text="Поиск Goog1e работает Windows";
+            window.UpdateLayout();
+            Verify(ProviderRead(window,new[]{box(6,6)},"Google")=="Goog1e","literal digit");
+            var hiddenArea=box(6,6);
+            window.Content=new PasswordBox{Password="Goog1e",FontSize=22,Padding=new Thickness(8)};
+            window.UpdateLayout();
+            Verify(ProviderRead(window,new[]{hiddenArea},"Google")==null,"password field");
+        }finally{window.Close();}
     }
 }

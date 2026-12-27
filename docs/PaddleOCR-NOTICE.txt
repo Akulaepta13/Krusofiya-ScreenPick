@@ -1,0 +1,6 @@
+PaddleOCR eslav_PP-OCRv5_mobile_rec, provided by the PaddlePaddle project.
+Model author and project information: https://github.com/PaddlePaddle/PaddleOCR
+
+The upstream model and its inference configuration are distributed unchanged.
+The model card declares Apache License 2.0. See PaddleOCR-LICENSE.txt.
+https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/tree/9a32171fc5718746875e1a261818884517975013

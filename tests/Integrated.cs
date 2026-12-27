@@ -105,7 +105,7 @@ sealed partial class Motion {
             }
             Check(words.Count>=2 && boot==null && web==null,"local OCR no WebView");
             anchor=new Point(words[0].Bounds.X+7,words[0].Bounds.Y+6);pointer=View(anchor);photo=true;
-            Check(IsText(),"right button begins on text");
+            Check(IsText(anchor),"right button begins on text");
             altReady=false;
             Check(!ForcePhoto(ModifierKeys.Alt),"ignore Alt left over from activation");
             ReleaseModifier(System.Windows.Input.Key.LeftAlt);
@@ -115,7 +115,7 @@ sealed partial class Motion {
             EndDrag(host,new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left));
             Check(dragging && boot==null,"release of second button ignored");
             dragging=false;
-            forced=true;Check(!IsText(),"Alt forces region");
+            forced=true;Check(!IsText(anchor),"Alt forces region");
             forced=false;
             SelectText(OcrSelection.Select(words,anchor,anchor,false));
             Check(!string.IsNullOrWhiteSpace(picked) && boot==null,"text actions stay offline");

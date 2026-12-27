@@ -55,7 +55,19 @@ sealed partial class Motion {
     string sourceApp="";
     bool privateMode {get{return offline || localSession || localApps.Contains(sourceApp);}set{localSession=value;}}
     void ApplyPrivacy(){
-        if(privateMode){CancelTranslation();++serial;Reset();}
+        UpdateTranslationHint();
+        if(privateMode){
+            recentTranslations=null;
+            bool translating=translateScreenRequested || translationWork!=null;
+            InvalidateGesture();translateScreenRequested=false;
+            if(dragging)ClearSelection();
+            CancelTranslation();++serial;Reset();
+            if(translating && frozen!=null && !closingPanel){
+                translationStatus="Перевод остановлен в локальном режиме";
+                if(translatedLines==null)RefreshTranslationPanel(pendingTranslationLanguage??lang);
+                else PaintTranslation(translatedLanguage);
+            }
+        }
         preload.IsEnabled=!privateMode && boot==null;
     }
     static string ApplicationName(IntPtr window){
@@ -66,7 +78,9 @@ sealed partial class Motion {
         return "";
     }
     void SetApplication(IntPtr window){
-        sourceApp=ApplicationName(window);
+        string app=ApplicationName(window);
+        if(sourceApp!=app)recentTranslations=null;
+        sourceApp=app;
         Shots.SourceApp=sourceApp;
         ApplyPrivacy();
     }
@@ -147,6 +161,7 @@ sealed partial class Motion {
                     case "searchLeft":searchLeft=on;break;
                     case "offline":offline=on;break;
                     case "checkLetters":checkLetters=on;break;
+                    case "googleTranslation":useGoogleTranslation=on;break;
                     case "updates":automaticUpdates=on;break;
                     case "guideVisits":guideVisits=value=="2"?2:value=="1"?1:0;break;
                     case "skipUpdate":skippedVersion=value;break;
@@ -181,6 +196,7 @@ sealed partial class Motion {
                 "soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             if(checkLetters)lines.Add("checkLetters=1");
+            if(useGoogleTranslation)lines.Add("googleTranslation=1");
             if(captureInterface)lines.Add("captureInterface=1");
             if(!automaticUpdates)lines.Add("updates=0");
             if(guideVisits>0)lines.Add("guideVisits="+guideVisits);
@@ -207,7 +223,10 @@ sealed partial class Motion {
         if(!desktop)return;
         if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
         ClearSelection();input.Focus();
-        if(mode=="type" || mode=="translate")ShowWords();
+        translateScreenRequested=mode=="translate";
+        if(translateScreenRequested && UseLocalTranslation && recognition!=null && !recognition.IsCompleted)
+            translator.Warm(lang);
+        if(mode=="type" || translateScreenRequested)ShowWords();
         if(mode=="video" && !RegionVideo.Available())VideoHelp();
         UpdateVideoBar();
     }
@@ -222,9 +241,9 @@ sealed partial class Motion {
     internal sealed class Dib:IDisposable {
         internal readonly IntPtr DC,Data;
         readonly IntPtr map,old;
-        internal Dib(int w,int h,bool topDown=true){
+        internal Dib(int w,int h,bool topDown=true,IntPtr section=default(IntPtr)){
             DC=CreateCompatibleDC(IntPtr.Zero);
-            map=CreateDIBSection(DC,new[]{40,w,topDown?-h:h,32<<16|1,0,0,0,0,0,0},0,out Data,IntPtr.Zero,0);
+            map=CreateDIBSection(DC,new[]{40,w,topDown?-h:h,32<<16|1,0,0,0,0,0,0},0,out Data,section,0);
             old=SelectObject(DC,map);
             if(old==IntPtr.Zero || Data==IntPtr.Zero){Dispose();throw new InvalidOperationException("Недостаточно ресурсов для кадра");}
         }
@@ -305,7 +324,7 @@ sealed partial class Motion {
                 dock.IsHitTestVisible=true;
                 dock.Opacity=1;
                 if(animate.IsChecked==true && color)
-                    edges.Play(.86*intensity,Immediate.Phase(Immediate.Now-firstLight));
+                    edges.PlayFrom(.86*intensity,firstLight);
             }else needsBar=true;
             host.Show();
             if(!host.ShowActivated)return;
@@ -359,6 +378,7 @@ sealed partial class Motion {
         if(!desktop || animate.IsChecked!=true || !SystemParameters.ClientAreaAnimation || dragging || !host.IsVisible){Dismiss();return;}
         int stamp=version;
         closingPanel=true;
+        InvalidateGesture();translateScreenRequested=false;CancelTranslation();CancelRecognition();
         if(!showing && !pending && freeze!=null && freeze.Opacity>=1)LiveBackdrop(false);
         int duration=showing?ReturnMs+48:ExitMs;
         if(PrefsOpen)ExitPrefs(duration);
@@ -378,6 +398,7 @@ sealed partial class Motion {
     }
     void Dismiss(bool restoreFocus=true,bool keepSettings=false,bool reuseHost=false){
         closingPanel=false;fastEntry=false;needsBar=false;
+        CancelRecognition();
         if(!desktop){host.Close();return;}
         if(showing || pending){
             restoring=true;Escape();restoring=false;
@@ -396,7 +417,8 @@ sealed partial class Motion {
 #endif
         if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
         ClearSelection();
-        frozen=null;still.Source=null;words.Clear();recognition=null;
+        frozen=null;still.Source=null;words=new System.Collections.Generic.List<OcrWord>();recognition=null;
+        displayRecognition=null;ocrDemand=null;publishedDisplays.Clear();
         LiveBackdrop(false);
         input.Clear();side=false;
         field.BeginAnimation(FrameworkElement.WidthProperty,null);field.Width=compact;target=compact;

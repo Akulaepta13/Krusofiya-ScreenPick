@@ -132,7 +132,7 @@ sealed partial class Motion {
             controller=null;
         }
         internal void Close(){
-            stopping=true;current=null;
+            stopping=true;Cancel();
             if(started.TrySetCanceled() || worker==null)return;
             worker.BeginInvoke(new Action(delegate{
                 if(controller!=null)ReleaseController();
@@ -193,18 +193,31 @@ sealed partial class Motion {
             internal bool HomeOnly,Translate,Committed;
             internal ulong Navigation;
             internal string Address;
+            internal TaskCompletionSource<bool> TranslationLoaded;
         }
         volatile Request current;
         Request active;
         Request Active {get{return active==current?active:null;}}
-        internal void Cancel(){current=null;}
+        internal void Cancel(){
+            var r=current;
+            current=null;
+            if(r!=null && r.TranslationLoaded!=null)r.TranslationLoaded.TrySetResult(false);
+        }
         internal void UseHome(ulong id){
             var r=new Request{Id=owner.serial,Address=Home,Navigation=id,Committed=true};
             current=r;
             Post(()=>active=r);
         }
-        internal void Navigate(string uri,byte[] png=null){
-            var r=new Request{Id=owner.serial,Address=uri,HomeOnly=!owner.showing && uri==Home,Translate=!owner.showing && owner.translationAddress!=null};
+        internal void Navigate(string uri,byte[] png=null){Navigate(uri,png,null);}
+        internal Task<bool> NavigateTranslation(string uri){
+            var loaded=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Navigate(uri,null,loaded);
+            return loaded.Task;
+        }
+        void Navigate(string uri,byte[] png,TaskCompletionSource<bool> translationLoaded){
+            Cancel();
+            var r=new Request{Id=owner.serial,Address=uri,HomeOnly=!owner.showing && uri==Home,
+                Translate=translationLoaded!=null,TranslationLoaded=translationLoaded};
             current=r;
             Post(delegate{
                 if(current!=r)return;
@@ -264,7 +277,13 @@ sealed partial class Motion {
                 if(stopping || r==null){e.Cancel=true;return;}
                 if(uri=="about:blank"){e.Cancel=r.Address!=uri;return;}
                 if(!Http(uri) || r.Address=="about:blank"){e.Cancel=true;return;}
-                if(r.Translate){e.Cancel=!new Uri(uri).Equals(new Uri(r.Address));return;}
+                if(r.Translate){
+                    bool exact=string.Equals(uri,r.Address,StringComparison.Ordinal);
+                    if(exact && r.Navigation==0)r.Navigation=id;
+                    e.Cancel=!exact || r.Navigation!=id;
+                    if(e.Cancel && r.Navigation==id)r.TranslationLoaded.TrySetResult(false);
+                    return;
+                }
                 if(r.HomeOnly || !r.Committed){
                     if(r.Navigation==0 && new Uri(uri).Equals(new Uri(r.Address)))r.Navigation=id;
                     e.Cancel=id!=r.Navigation || (r.HomeOnly && uri!=Home) || (r.Address==GoogleLens.Upload && !GoogleLens.Allowed(uri));
@@ -288,12 +307,17 @@ sealed partial class Motion {
             core.DOMContentLoaded+=(s,e)=>{
                 ulong id=e.NavigationId;
                 var r=Active;if(r!=null && id==r.Navigation)r.Committed=true;
+                if(r!=null && r.Translate)return;
                 if(r!=null)Report(delegate{if(r==current)owner.Open(id);});
             };
             core.NavigationCompleted+=(s,e)=>{
                 ulong id=e.NavigationId;
                 var success=e.IsSuccess;var status=e.HttpStatusCode;var error=e.WebErrorStatus;string url=core.Source;
                 var r=Active;if(r!=null && id==r.Navigation && error!=CoreWebView2WebErrorStatus.OperationCanceled)r.Committed=true;
+                if(r!=null && r.Translate){
+                    if(id==r.Navigation)r.TranslationLoaded.TrySetResult(success && status>=200 && status<300 && r.Address==url);
+                    return;
+                }
                 if(r!=null)Report(delegate{if(r==current)owner.Completed(id,success,status,error,url);});
             };
         }

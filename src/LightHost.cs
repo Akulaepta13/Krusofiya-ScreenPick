@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Windows;
 using System.Windows.Media;
@@ -15,7 +14,6 @@ internal sealed partial class LightHost : FrameworkElement {
     Rect[] screens;
     Action<ContainerVisual> queued;
     bool started;
-    static double Now {get{return Stopwatch.GetTimestamp()*1000d/Stopwatch.Frequency;}}
 
     internal LightHost(){
         layers=new VisualCollection(this);
@@ -94,7 +92,9 @@ internal sealed partial class LightHost : FrameworkElement {
         if(started)Resize();
     }
     internal void Play(double intensity,double offset=0){
-        double start=Now-offset;
+        PlayFrom(intensity,LightProfile.Now-offset);
+    }
+    internal void PlayFrom(double intensity,double start){
         if(!started){
             var thread=new Thread(Render){IsBackground=true,Name="ScreenPick light"};
             thread.SetApartmentState(ApartmentState.STA);
@@ -102,13 +102,13 @@ internal sealed partial class LightHost : FrameworkElement {
             started=true;
             Resize();
         }
-        Each(edge=>edge.Play(intensity,Now-start));
+        Each(edge=>edge.PlayFrom(intensity,start));
     }
     internal void FadeOut(double duration=180){
         if(!started)return;
-        double end=Now+duration;
+        double end=LightProfile.Now+duration;
         Each(edge=>{
-            double left=end-Now;
+            double left=end-LightProfile.Now;
             if(left>0)edge.FadeOut(left);else edge.Stop();
         });
     }

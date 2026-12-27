@@ -1,14 +1,17 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32.SafeHandles;
 using Forms=System.Windows.Forms;
 using Drawing=System.Drawing;
 
@@ -32,6 +35,9 @@ sealed partial class Motion {
         [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(int color);
         [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int n);
         [DllImport("msimg32.dll")] static extern bool AlphaBlend(IntPtr dc,int x,int y,int w,int h,IntPtr source,int sx,int sy,int sw,int sh,int blend);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] static extern bool DuplicateHandle(IntPtr source,SafeMemoryMappedFileHandle handle,
+            IntPtr target,out IntPtr duplicate,uint access,bool inherit,uint options);
         struct Box {internal int l,t,r,b;}
         readonly IntPtr paint=Marshal.AllocHGlobal(128);
         readonly Dispatcher owner=Dispatcher.CurrentDispatcher;
@@ -39,11 +45,15 @@ sealed partial class Motion {
         Drawing.Rectangle[] screens;
         Drawing.Point initialCursor;
         Dib raw,shade,buffer,rim;
+        MemoryMappedFile rawSection;
         IntPtr damage;
         IntPtr previous;
         int button,x0,y0,x,y;
-        bool edit,alt,ctrl,released,enter,ignoreShift,ignoreCtrl,ignoreAlt;
-        internal bool RepeatShot;
+        bool edit,alt,ctrl,released,enter,ignoreShift,ignoreCtrl,ignoreAlt,twice;
+        double firstPress;
+        readonly TaskCompletionSource<bool> interaction=new TaskCompletionSource<bool>();
+        internal bool RepeatShot {get;private set;}
+        internal void Repeat(){RepeatShot=true;interaction.TrySetResult(true);}
         volatile bool cancelled;
         readonly StringBuilder query=new StringBuilder();
         internal Immediate(string[] settings){
@@ -59,7 +69,7 @@ sealed partial class Motion {
                 screens=new[]{new Drawing.Rectangle(Drawing.Point.Empty,bounds.Size)};
                 initialCursor=bounds.Location;
                 LocatePanel("capture");
-                DrawLight(b.DC,74);
+                DrawLight(b.DC,680);
                 DrawPanel(b.DC,74);
             }
         }
@@ -71,6 +81,16 @@ sealed partial class Motion {
             if(!AlphaBlend(target.DC,0,0,w,h,source.DC,0,0,w,h,207<<16))throw new InvalidOperationException("Не удалось затемнить кадр");
         }
         internal bool Animations {get{return motion;}}
+        void AllocateRaw(int w,int h){
+            try{
+                rawSection=MemoryMappedFile.CreateNew(null,checked(w*h*4));
+                raw=new Dib(w,h,section:rawSection.SafeMemoryMappedFileHandle.DangerousGetHandle());
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(InvalidOperationException){}
+            if(raw==null){
+                if(rawSection!=null){rawSection.Dispose();rawSection=null;}
+                raw=new Dib(w,h);
+            }
+        }
         internal void Open(string request,double invoked,string shortcut){
             started=invoked-28;
             if(request=="extra"){
@@ -79,13 +99,14 @@ sealed partial class Motion {
                 ignoreAlt=shortcut.Contains("Alt+");
             }
             bool quick=request=="Win+Shift+S";
+            if(!quick || pixels==null)interaction.TrySetResult(true);
             bool free=quick && ButtonState(1)>=0;
             previous=GetForegroundWindow();
             initialCursor=Forms.Cursor.Position;
             bounds=Forms.SystemInformation.VirtualScreen;
             screens=Displays(bounds);
             int w=bounds.Width,h=bounds.Height;
-            raw=new Dib(w,h);
+            AllocateRaw(w,h);
             raw.Copy(bounds);
             shade=new Dib(w,h);
             Dim(raw,shade,w,h);
@@ -106,7 +127,7 @@ sealed partial class Motion {
         }
         internal bool Cancel(){
             if(cancelled || buffer==null)return false;
-            cancelled=true;
+            cancelled=true;interaction.TrySetResult(true);
             if(motion && sprites[0]!=null){cancelTime=Now;return true;}
             owner.BeginInvoke((Action)delegate{if(Handle!=IntPtr.Zero)ShowWindow(Handle,0);});
             return true;
@@ -155,9 +176,15 @@ sealed partial class Motion {
         void Begin(int key,int px,int py){
             if(key==2 && colour && modes!=4 && sprites[0]!=null && rim==null)PrepareRim();
             button=key;x=x0=px;y=y0=py;
+            interaction.TrySetResult(true);
+            firstPress=Now;
             fading=Now-started;
             ctrl=!ignoreCtrl && ButtonState(17)<0;alt=!ignoreAlt && ButtonState(18)<0;
             SetCapture(Handle);
+        }
+        internal static bool RepeatClick(int x0,int y0,int x,int y,int px,int py,double elapsed,Drawing.Size area,int timeout){
+            return elapsed>=0 && elapsed<=timeout && Math.Abs(x-x0)<3 && Math.Abs(y-y0)<3 &&
+                Math.Abs(px-x0)<=area.Width/2 && Math.Abs(py-y0)<=area.Height/2;
         }
         void MoveTo(int px,int py){
             // The unchanged centre of a large selection need not be copied again.
@@ -183,6 +210,7 @@ sealed partial class Motion {
         }
         protected override void WndProc(ref Forms.Message m){
             int msg=m.Msg;
+            if(msg==515 || msg==518)msg-=2;
             if(msg==15){Draw();return;}
             if(msg==20){m.Result=(IntPtr)1;return;}
             if(msg==32){SetCursor(Forms.Cursors.Cross.Handle);m.Result=(IntPtr)1;return;}
@@ -198,11 +226,19 @@ sealed partial class Motion {
                 if(ch=='\b' && query.Length>0)query.Length--;
                 else if(ch=='\r')enter=query.Length>0;
                 else if(!char.IsControl(ch) && query.Length<4096)query.Append(ch);
+                interaction.TrySetResult(true);
                 return;
             }
-            if(!released && !cancelled && (pressed>=0 && (msg==514 || msg==512) || msg==513 || msg==516 || (button!=0 && (msg==512 || msg==514 || msg==517)))){
+            if(!cancelled && (msg==513 || msg==516 || !released &&
+                (pressed>=0 && (msg==514 || msg==512) || button!=0 && (msg==512 || msg==514 || msg==517)))){
                 int data=m.LParam.ToInt32();
                 int px=(short)data,py=(short)(data>>16);
+                if(released){
+                    if(twice || button!=(msg==513?1:2) || Hit(px,py)>=0 || !RepeatClick(x0,y0,x,y,px,py,Now-firstPress,
+                        Forms.SystemInformation.DoubleClickSize,Forms.SystemInformation.DoubleClickTime))return;
+                    twice=true;released=false;edit=false;
+                    Begin(button,px,py);return;
+                }
                 if(PanelMouse(msg,px,py))return;
                 if(button==0)Begin(msg==513?1:2,px,py);
                 else MoveTo(px,py);
@@ -212,6 +248,27 @@ sealed partial class Motion {
             }
             base.WndProc(ref m);
         }
+        bool WriteFramePixels(BinaryWriter pipe,Process child){
+            IntPtr handle;
+            const uint SectionMapRead=4;
+            if(rawSection!=null && DuplicateHandle(GetCurrentProcess(),rawSection.SafeMemoryMappedFileHandle,
+                child.Handle,out handle,SectionMapRead,false,0)){
+                // The negative width tags a read-only section in the child handle table.
+                pipe.Write(-bounds.Width);pipe.Write(bounds.Height);pipe.Write(handle.ToInt64());
+                return true;
+            }
+            pipe.Write(bounds.Width);pipe.Write(bounds.Height);
+            WriteRawPixels(pipe);
+            return false;
+        }
+        void WriteRawPixels(BinaryWriter pipe){
+            var block=new byte[65536];
+            int bytes=checked(bounds.Width*bounds.Height*4);
+            for(int offset=0;offset<bytes;offset+=block.Length){
+                int size=Math.Min(bytes-offset,block.Length);
+                Marshal.Copy(IntPtr.Add(raw.Data,offset),block,0,size);pipe.Write(block,0,size);
+            }
+        }
         internal void Transfer(Process child){
             var gate=new DispatcherFrame();
             Task work=Task.Run(delegate{
@@ -220,24 +277,25 @@ sealed partial class Motion {
                     pipe.Write(sprites[0]==null?0:started);
                     pipe.Write(initialCursor.X);pipe.Write(initialCursor.Y);
                     pipe.Write(bounds.Left);pipe.Write(bounds.Top);
-                    pipe.Write(bounds.Width);pipe.Write(bounds.Height);
-                    var block=new byte[65536];
-                    int bytes=checked(bounds.Width*bounds.Height*4);
-                    for(int offset=0;offset<bytes;offset+=block.Length){
-                        int size=Math.Min(bytes-offset,block.Length);
-                        Marshal.Copy(IntPtr.Add(raw.Data,offset),block,0,size);pipe.Write(block,0,size);
-                    }
+                    bool shared=WriteFramePixels(pipe,child);
                     pipe.Flush();
-                    if(child.StandardOutput.ReadLine()!="ready")throw new IOException("Сеанс не запущен");
+                    string ready=child.StandardOutput.ReadLine();
+                    if(shared && ready=="pixels"){
+                        WriteRawPixels(pipe);pipe.Flush();ready=child.StandardOutput.ReadLine();
+                    }
+                    if(ready!="ready")throw new IOException("Сеанс не запущен");
                     bool proceed=!cancelled;
                     pipe.Write(proceed);pipe.Flush();
                     if(!proceed)return;
                     if(child.StandardOutput.ReadLine()!="gesture")throw new IOException("Кадр недоступен");
+                    // Cover the first WPF render stall only while idle. Input releases the transfer immediately.
+                    int left=(int)Math.Min(270,LightProfile.Meet+LightProfile.Crest.End-(Now-started));
+                    if(left>0)interaction.Task.Wait(left);
                     owner.Invoke((Action)delegate{
                         if(!cancelled)AllowSetForegroundWindow(child.Id);
                         pipe.Write(cancelled?-1:button);
                         pipe.Write(x0);pipe.Write(y0);pipe.Write(x);pipe.Write(y);
-                        pipe.Write(edit);pipe.Write(alt);pipe.Write(ctrl);pipe.Write(released);
+                        pipe.Write(edit);pipe.Write(alt);pipe.Write(ctrl);pipe.Write(released);pipe.Write(twice);
                         pipe.Write(query.ToString());pipe.Write(enter);
                         pipe.Write(chosen);pipe.Write(Handle.ToInt64());pipe.Write(RepeatShot);
                         pipe.Flush();
@@ -262,13 +320,14 @@ sealed partial class Motion {
             if(buffer!=null)buffer.Dispose();
             if(shade!=null)shade.Dispose();
             if(raw!=null)raw.Dispose();
+            if(rawSection!=null)rawSection.Dispose();
             Marshal.FreeHGlobal(paint);
         }
     }
 
     sealed class FirstGesture {
         internal int button,x0,y0,x,y,chosen;
-        internal bool edit,alt,ctrl,released,enter,repeatShot;
+        internal bool edit,alt,ctrl,released,enter,repeatShot,twice;
         string query;
         IntPtr cover;
         internal void Apply(Motion ui){
@@ -289,33 +348,70 @@ sealed partial class Motion {
             var matrix=PresentationSource.FromVisual(ui.host).CompositionTarget.TransformFromDevice;
             var start=matrix.Transform(new Point(x0,y0));
             var end=matrix.Transform(new Point(x,y));
-            ui.BeginDrag(button==1?MouseButton.Left:MouseButton.Right,start,false);
+            ui.BeginDrag(button==1?MouseButton.Left:MouseButton.Right,start,twice,alt,ctrl);
             ui.editFirst|=edit;
-            ui.forced|=alt;
-            if(button==2)ui.confirmBox|=ctrl;
             if(released || ButtonState(button)>=0)ui.ReleaseDrag(end);
             else{ui.pointer=end;ui.MarkDrag();}
+        }
+        internal static FirstGesture ReadWhileRendering(BinaryReader pipe){
+            var frame=new DispatcherFrame();
+            var read=Task.Run(()=>Read(pipe));
+            read.ContinueWith(t=>{frame.Continue=false;},TaskScheduler.Default);
+            Dispatcher.PushFrame(frame);
+            return read.GetAwaiter().GetResult();
         }
         internal static FirstGesture Read(BinaryReader pipe){
             Console.WriteLine("gesture");
             return new FirstGesture{button=pipe.ReadInt32(),x0=pipe.ReadInt32(),y0=pipe.ReadInt32(),x=pipe.ReadInt32(),y=pipe.ReadInt32(),
-                edit=pipe.ReadBoolean(),alt=pipe.ReadBoolean(),ctrl=pipe.ReadBoolean(),released=pipe.ReadBoolean(),
+                edit=pipe.ReadBoolean(),alt=pipe.ReadBoolean(),ctrl=pipe.ReadBoolean(),released=pipe.ReadBoolean(),twice=pipe.ReadBoolean(),
                 query=pipe.ReadString(),enter=pipe.ReadBoolean(),chosen=pipe.ReadInt32(),cover=new IntPtr(pipe.ReadInt64()),
                 repeatShot=pipe.ReadBoolean()};
         }
     }
-    static BitmapSource ReadPixels(BinaryReader pipe,out IntPtr source,out Drawing.Rectangle bounds,out double started,out Drawing.Point cursor){
+    static BitmapSource ReadPixels(BinaryReader pipe,out IntPtr source,out Drawing.Rectangle bounds,out double started,
+        out Drawing.Point cursor,Action requestPixels=null){
         source=new IntPtr(pipe.ReadInt64());
         started=pipe.ReadDouble();
         cursor=new Drawing.Point(pipe.ReadInt32(),pipe.ReadInt32());
         bounds=Forms.SystemInformation.VirtualScreen;
         if(pipe.ReadInt32()!=bounds.X || pipe.ReadInt32()!=bounds.Y)throw new IOException("Изменилось расположение экранов");
         int w=pipe.ReadInt32(),h=pipe.ReadInt32();
+        if(w==-bounds.Width && h==bounds.Height)return ReadSectionFrame(pipe,bounds.Width,h,requestPixels);
         if(w!=bounds.Width || h!=bounds.Height)throw new IOException("Изменился размер экрана");
+        return ReadFramePixels(pipe,w,h);
+    }
+
+    static BitmapSource ReadSectionFrame(BinaryReader pipe,int w,int h,Action requestPixels){
+        using(var section=new SafeFileHandle(new IntPtr(pipe.ReadInt64()),true)){
+            if(!section.IsInvalid){
+                try{return SectionFrame(section.DangerousGetHandle(),w,h);}
+                catch(COMException){}catch(ArgumentException){}catch(InvalidOperationException){}
+            }
+        }
+        if(requestPixels==null)throw new IOException("Недоступен кадр");
+        requestPixels();return ReadFramePixels(pipe,w,h);
+    }
+
+    static BitmapSource SectionFrame(IntPtr section,int w,int h){
+        var image=Imaging.CreateBitmapSourceFromMemorySection(section,w,h,PixelFormats.Bgr32,checked(w*4),0);
+        image.Freeze();return image;
+    }
+
+    static BitmapSource ReadFramePixels(BinaryReader pipe,int w,int h){
         int bytes=checked(w*h*4);
-        var pixels=pipe.ReadBytes(bytes);
-        if(pixels.Length!=bytes)throw new EndOfStreamException();
-        var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,pixels,checked(w*4));
+        var image=new WriteableBitmap(w,h,96,96,PixelFormats.Bgr32,null);
+        var chunk=new byte[65536];
+        image.Lock();
+        try{
+            IntPtr target=image.BackBuffer;
+            for(int offset=0;offset<bytes;){
+                int n=pipe.Read(chunk,0,Math.Min(chunk.Length,bytes-offset));
+                if(n==0)throw new EndOfStreamException();
+                Marshal.Copy(chunk,0,IntPtr.Add(target,offset),n);
+                offset+=n;
+            }
+            image.AddDirtyRect(new Int32Rect(0,0,w,h));
+        }finally{image.Unlock();}
         image.Freeze();return image;
     }
 }

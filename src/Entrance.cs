@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -12,7 +11,7 @@ sealed partial class Motion {
         [DllImport("gdi32.dll")] static extern bool RestoreDC(IntPtr dc,int state);
         [DllImport("gdi32.dll")] static extern int ExtSelectClipRgn(IntPtr dc,IntPtr clip,int mode);
         [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action,int param,out int value,int update);
-        internal static double Now {get{return Stopwatch.GetTimestamp()*1000.0/Stopwatch.Frequency;}}
+        internal static double Now {get{return LightProfile.Now;}}
         internal static readonly string[] Buttons={"frame","video","lens","whole","type","translate","query","settings","exit"};
         sealed class Sprite : IDisposable {
             internal readonly int w,h;
@@ -110,7 +109,7 @@ sealed partial class Motion {
                     else if(hit==6){if(px/dpi-left<328)enter=true;}
                     else chosen=hit;
                 }
-                pressed=-1;ReleaseCapture();
+                pressed=-1;ReleaseCapture();interaction.TrySetResult(true);
             }
             return true;
         }
@@ -157,10 +156,9 @@ sealed partial class Motion {
             if(pixels==null)return;
             foreach(var screen in screens)DrawLight(dc,ms,screen);
         }
-        void DrawLight(IntPtr dc,double ms,System.Drawing.Rectangle bounds){
-            double t=Phase(ms);
+        void DrawLight(IntPtr dc,double t,System.Drawing.Rectangle bounds){
             double distance=LightProfile.Distance((bounds.Width+bounds.Height)/dpi,t);
-            double fade=fading<0?1:1-LightProfile.Smooth(ms,fading,fading+180);
+            double fade=fading<0?1:1-LightProfile.Smooth(t,fading,fading+180);
             if(cancelTime>0)fade*=1-LightProfile.Smooth(Now-cancelTime,0,ExitMs);
             for(int i=0;i<6 && fade>0;i+=2){
                 bool side=i==2;
@@ -175,9 +173,11 @@ sealed partial class Motion {
                 for(int j=i;j<=i+1;j++){
                     bool flip=j==0 || j==5;
                     var source=glow[j];
+                    Array.Clear(band,0,band.Length);
                     for(int u=0;u<Width;u++){
                         double along=(u+.5)/Width;
                         double delta=along*width/dpi-front;
+                        if(delta>=108)break;
                         double mask=1-LightProfile.Smooth(delta,-142,108);
                         int x=Math.Max(0,Math.Min(192,(int)Math.Round(((along-shift+.16)/1.32)*192)));
                         int p=x*4;
@@ -187,6 +187,11 @@ sealed partial class Motion {
                         int step=side?(j==2?1:-1):i==0?-Width:Width;
                         double head=(delta+40)/190,core=(delta+19)/78;
                         double broad=head*head,fine=core*core;
+                        if(mask==1 && broad>=1 && fine>=1){
+                            for(int v=0;v<Depth;v++,p+=772,loc+=step)
+                                band[loc]=source[p] | source[p+1]<<8 | source[p+2]<<16 | source[p+3]<<24;
+                            continue;
+                        }
                         for(int v=0;v<Depth;v++,p+=772,loc+=step){
                             double dy=v*depth;
                             double spot=broad+dy*dy/1764;
@@ -207,9 +212,50 @@ sealed partial class Motion {
                         bitmap.DC,0,0,side?Depth:Width,side?Width:Depth,alpha);
                 }
             }
+            if(fade>0 && (fading<0 || fading>LightProfile.Meet+LightProfile.Crest.Start))
+                DrawCrest(dc,bounds,t-LightProfile.Meet,fade);
         }
-        // Reserve the collision for the full compositor even during a slow first launch.
-        internal static double Phase(double t){return t<=440?t:440+101*(1-Math.Exp((440-t)/101));}
+        static double Shine(double radius){
+            if(radius>=1)return 0;
+            double r=Math.Sqrt(radius);
+            return r<.39?1-.62*r/.39:.38*(1-r)/.61;
+        }
+        // Reuse the edge strip for the top ripple until WPF takes over, even on a slow launch.
+        void DrawCrest(IntPtr dc,System.Drawing.Rectangle bounds,double t,double fade){
+            if(t<=LightProfile.Crest.Start || t>=LightProfile.Crest.End)return;
+            var crest=new LightProfile.Crest(t);
+            double scale=Math.Min(1.4,bounds.Width/(1048*dpi));
+            double flashWidth=200+66*crest.Envelope,flashHeight=28+30*crest.Light;
+            for(int u=0;u<Width/2;u++){
+                double x=(Width*.5-u-.5)*1040/Width;
+                double y=crest.HeightAt(x);
+                double edge=crest.Envelope*Math.Min(1,(520-x)/312);
+                double centre=x*x/(flashWidth*flashWidth);
+                double near=(x-crest.Spread)*scale,far=(x+crest.Spread)*scale;
+                near=near*near/(122*122);far=far*far/(122*122);
+                for(int v=0;v<Depth;v++){
+                    double dy=v+.5-1,h=v+.5-crest.Height*.4;
+                    double white=221*crest.Light*Shine(centre+dy*dy/(flashHeight*flashHeight));
+                    double d=Math.Abs(v+.5-y);
+                    double water=(v<y?163:0)*edge;
+                    double heads=Math.Min(255,154*crest.Envelope*(Shine(near+h*h/1764)+Shine(far+h*h/1764)));
+                    double stroke=edge*((d<11?42:0)+(d<3?119:0));
+                    double glint=255*edge*Math.Max(0,Math.Min(1,1.55-d));
+                    double baseAlpha=water+white*(1-water/255);
+                    double tint=water*(1-heads/255)*(1-stroke/255)+stroke;
+                    double alpha=baseAlpha+heads*(1-baseAlpha/255);
+                    alpha+=stroke*(1-alpha/255);
+                    alpha+=glint*(1-alpha/255);
+                    tint*=1-glint/255;
+                    band[v*Width+u]=band[(v+1)*Width-1-u]=
+                        (int)alpha<<24 | (int)(alpha-.66*tint)<<16 | (int)(alpha-.37*tint)<<8 | (int)alpha;
+                }
+            }
+            int half=D(520*scale);
+            GdiFlush();Marshal.Copy(band,0,pixels.Data,band.Length);
+            AlphaBlend(dc,bounds.X+bounds.Width/2-half,bounds.Y,2*half,D(Depth),
+                pixels.DC,0,0,Width,Depth,Blend(.86*brightness*fade));
+        }
         void PaintEntrance(IntPtr dc){
             double ms=Now-started;
             DrawLight(dc,ms);
@@ -222,7 +268,7 @@ sealed partial class Motion {
         async void AnimateEntrance(){
             if(!motion || sprites[0]==null)return;
             playing=true;
-            while(playing && (cancelTime>0?Now-cancelTime<ExitMs:Now-started<1200)){
+            while(playing && (cancelTime>0?Now-cancelTime<ExitMs:Now-started<(colour?LightProfile.Lifetime:1200))){
                 await System.Threading.Tasks.Task.Run((Action)delegate{FlushDesktop();});
                 if(!playing || Handle==IntPtr.Zero)return;
                 int d=D(63);

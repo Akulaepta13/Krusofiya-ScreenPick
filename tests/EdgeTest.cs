@@ -100,6 +100,8 @@ static class EdgeTest {
         Console.WriteLine("PASS play before first layout, delayed handoff and repeat on one and two screens");
         var edge=new EdgeLight();
         Layout(edge,Width,Height);
+        edge.PlayFrom(.86,LightProfile.Now-LightProfile.Lifetime-100);
+        Assert(Alpha(Image(edge,Width,Height),Width/2,Height-2)==0,"expired light restarted during handoff");
         edge.Play(.86);
         var board=new DrawingVisual();
         var watch=new Stopwatch();

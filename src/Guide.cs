@@ -56,7 +56,8 @@ sealed partial class Motion {
             "Проведите по словам Northern lights правой кнопкой и нажмите «Копировать». Для текста также есть Win + Shift + T.",
             "Выделите гору правой кнопкой мыши. Когда вы отпустите кнопку, фрагмент откроется в Google Lens.",
             "Введите запрос и нажмите Enter. Чтобы вернуться к выделению, нажмите Esc.",
-            "Нажмите значок перевода на панели. Google получит распознанный текст, а перевод появится поверх оригинала.",
+            UseLocalTranslation?"Нажмите значок перевода. Перевод появится поверх оригинала. Текст останется на этом ПК.":
+                "Нажмите значок перевода на панели. Google получит распознанный текст, а перевод появится поверх оригинала.",
             RegionVideo.Available()
                 ?"Выделите область. После отсчёта начнётся запись без звука. Нажмите квадрат у таймера, чтобы сохранить MP4."
                 :"Откройте «Настройки → Запись видео» и выберите способ записи."
@@ -169,10 +170,11 @@ sealed partial class Motion {
                 hint.Text="Не удалось включить автозапуск. ScreenPick можно открыть из меню «Пуск».";
             }
             AutomationProperties.SetHelpText(start,hint.Text);
-            string normal=privacy.Text;
+            string normal=UseLocalTranslation?"Поиск по фото передаёт фрагмент снимка в Google. Перевод работает на этом ПК.":privacy.Text;
             offlineBox.IsChecked=offline;
             Action notes=delegate{
-                privacy.Text=offlineBox.IsChecked==true?"Снимки и копирование текста доступны. Поиск и перевод отключены.":normal;
+                privacy.Text=offlineBox.IsChecked!=true?normal:translator!=null?"Поиск отключён. Локальный перевод доступен.":
+                    "Снимки и копирование текста доступны. Поиск и перевод отключены.";
             };
             notes();
             offlineBox.Click+=delegate{notes();};

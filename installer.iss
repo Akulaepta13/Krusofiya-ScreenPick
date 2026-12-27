@@ -1,19 +1,19 @@
 ﻿[Setup]
 AppId=Krusofiya.ScreenPick
 AppName=Krusofiya ScreenPick
-AppVersion=1.1.6
+AppVersion=1.1.7
 AppPublisher=Krusofiya
 AppPublisherURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick
 AppSupportURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/issues
 AppUpdatesURL=https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases
 AppMutex=Local\Krusofiya.ScreenPick.Running
-VersionInfoVersion=1.1.6.0
+VersionInfoVersion=1.1.7.0
 DefaultDirName={localappdata}\Programs\Krusofiya\ScreenPick
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
 OutputDir=out
-OutputBaseFilename=Krusofiya-ScreenPick-1.1.6-x64-Setup
+OutputBaseFilename=Krusofiya-ScreenPick-1.1.7-x64-Setup
 SetupIconFile=src\Dove.ico
 UninstallDisplayIcon={app}\ScreenPick.exe
 WizardStyle=modern dynamic
@@ -77,6 +77,14 @@ Source: "bin\Microsoft.Web.WebView2.Core.dll"; DestDir: "{app}"; Flags: ignoreve
 Source: "bin\Microsoft.Web.WebView2.Wpf.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\zxing.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\onnxruntime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\onnxruntime_providers_shared.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\Microsoft.ML.OnnxRuntime.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\System.Memory.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\System.Buffers.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\System.Numerics.Vectors.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\System.Runtime.CompilerServices.Unsafe.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "bin\OCR\*"; DestDir: "{app}\OCR"; Flags: ignoreversion
 Source: "bin\LICENSE"; DestDir: "{app}"
 Source: "bin\LICENSE.txt"; DestDir: "{app}"
 Source: "bin\NOTICE.txt"; DestDir: "{app}"

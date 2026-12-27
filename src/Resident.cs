@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -133,7 +134,7 @@ sealed partial class Motion {
         {
             next=value=>{
                 if(!loop.Continue){
-                    if(value=="Win+Shift+S")first.RepeatShot=true;
+                    if(value=="Win+Shift+S")first.Repeat();
                     return;
                 }
                 if(TryPrintDesktop(value,first.Animations))return;
@@ -189,7 +190,24 @@ sealed partial class Motion {
         FlushDesktop();
     }
 
+    internal static Task PrepareCaptureOcr(string request,CancellationToken token){
+        return request=="Win+Shift+T"?Task.Run(()=>PaddleOcr.Warm(token),token):Task.CompletedTask;
+    }
+
     static void RunSession(EventWaitHandle wake,string[] args,string request){
+        if(request!="Win+Shift+T"){
+            RunSessionCore(wake,args,request);
+            return;
+        }
+        using(var startup=new CancellationTokenSource()){
+            try{
+                PrepareCaptureOcr(request,startup.Token);
+                RunSessionCore(wake,args,request);
+            }finally{startup.Cancel();}
+        }
+    }
+
+    static void RunSessionCore(EventWaitHandle wake,string[] args,string request){
         double entered=0;
         bool free=ButtonState(1)>=0;
         IntPtr source=GetForegroundWindow();
@@ -198,7 +216,7 @@ sealed partial class Motion {
         System.Windows.Media.Imaging.BitmapSource early=null;
         var pipe=Array.IndexOf(args,"--frame")>=0?new BinaryReader(Console.OpenStandardInput()):null;
         if(pipe!=null){
-            try{early=ReadPixels(pipe,out source,out screen,out entered,out cursor);}
+            try{early=ReadPixels(pipe,out source,out screen,out entered,out cursor,()=>Console.WriteLine("pixels"));}
             catch(IOException){
                 Environment.ExitCode=Array.IndexOf(args,"--local")>=0?SleepLocal:SleepNormal;return;
             }
@@ -268,7 +286,8 @@ sealed partial class Motion {
             }
             if(pipe!=null){
                 WaitForFrame(2,ui.edges.Started?ui.edges:null);
-                var first=FirstGesture.Read(pipe);
+                var first=request=="Win+Shift+S" && ui.edges.Started?
+                    FirstGesture.ReadWhileRendering(pipe):FirstGesture.Read(pipe);
                 pipe.Dispose();
                 if(first.button<0 || !ui.host.IsVisible){
                     Environment.ExitCode=ui.localSession?SleepLocal:SleepNormal;

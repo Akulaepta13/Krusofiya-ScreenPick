@@ -38,6 +38,79 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="TranslationAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="FocusVisualStyle"><Setter.Value><Style>
+    <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+     <Border CornerRadius="16" BorderThickness="2" Margin="0,1" BorderBrush="{DynamicResource Soft}"/>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style></Setter.Value></Setter>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Grid Background="Transparent">
+     <Border x:Name="fill" CornerRadius="15" Margin="1,3" Background="{TemplateBinding Background}"/>
+     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="fill" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
+     <Trigger Property="Tag" Value="active">
+      <Setter TargetName="fill" Property="Background" Value="{DynamicResource Selected}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Inverse}"/>
+     </Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".68"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <ControlTemplate x:Key="TranslationMenu" TargetType="ContextMenu">
+   <Border BorderThickness="1" BorderBrush="{DynamicResource Separator}" Background="{DynamicResource Panel}" CornerRadius="16" Padding="5">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+   </Border>
+  </ControlTemplate>
+  <Style x:Key="TranslationPage" TargetType="RepeatButton">
+   <Setter Property="Focusable" Value="False"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+    <Border Background="Transparent"/>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="TranslationScroll" TargetType="ScrollBar">
+   <Setter Property="Width" Value="15"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+     <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource TranslationPage}" Command="{x:Static ScrollBar.PageUpCommand}"/></Track.DecreaseRepeatButton>
+     <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource TranslationPage}" Command="{x:Static ScrollBar.PageDownCommand}"/></Track.IncreaseRepeatButton>
+     <Track.Thumb><Thumb MinHeight="18" Focusable="False"><Thumb.Template>
+      <ControlTemplate TargetType="Thumb">
+       <Border Background="Transparent">
+        <Border Name="handle" Width="6" CornerRadius="3" Background="{DynamicResource Soft}" Opacity=".65"/>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="handle" Property="Opacity" Value="1"/></Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate>
+     </Thumb.Template></Thumb></Track.Thumb>
+    </Track>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <ControlTemplate x:Key="TranslationSeparator" TargetType="Separator">
+   <Rectangle Height="1" Margin="9,4" Fill="{DynamicResource Separator}"/>
+  </ControlTemplate>
+  <ControlTemplate x:Key="TranslationOption" TargetType="MenuItem">
+   <Border Name="row" CornerRadius="11" Background="Transparent" Padding="11,0" BorderThickness="1" BorderBrush="Transparent" MinWidth="146" MinHeight="36">
+    <DockPanel>
+     <Path x:Name="tick" DockPanel.Dock="Right" Visibility="Hidden" VerticalAlignment="Center"
+      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8" StrokeLineJoin="Round"
+      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1 6 L5 10 L14 1"/>
+     <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsChecked" Value="True">
+     <Setter TargetName="tick" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="SemiBold"/>
+    </Trigger>
+    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Soft}"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="row" Property="Opacity" Value=".48"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate>
   <Style TargetType="Path">
     <Setter Property="Stroke" Value="{DynamicResource InkColor}"/><Setter Property="StrokeThickness" Value="1.9"/><Setter Property="StrokeLineJoin" Value="Round"/>
     <Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/>
