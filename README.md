@@ -2,11 +2,11 @@
 
 Capture a highlight, copy subtitles or look up an object without leaving the video.
 
-**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.7/Krusofiya-ScreenPick-1.1.7-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.7/Krusofiya-ScreenPick-1.1.7-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.1.7](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.7)　·　[Русский](README.ru.md)
+**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/Krusofiya-ScreenPick-1.1.8-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/Krusofiya-ScreenPick-1.1.8-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.1.8](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.8)　·　[Русский](README.ru.md)
 
-[![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.7/ScreenPick.mp4)
+[![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
-**[Watch all seven lessons · 1080p60 · 39 s](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.7/ScreenPick.mp4)**　·　[Search, translation and screen recording](docs/DEMO.md)
+**[Watch all seven lessons · 1080p60 · 39 s](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)**　·　[Search, translation and screen recording](docs/DEMO.md)
 
 ## Your first screenshot
 
@@ -37,7 +37,7 @@ To go back to Snipping Tool, turn off its shortcuts in ScreenPick. If you change
 
 </details>
 
-Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.7/SHA256SUMS.txt)
+Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/SHA256SUMS.txt)
 
 An experimental NVIDIA NVENC mode is available in Settings → Video recording. It is off by default and requires FFmpeg with WGC capture support.
 
