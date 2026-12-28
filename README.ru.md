@@ -2,17 +2,21 @@
 
 Сними момент из игры, скопируй субтитры или найди предмет из видео прямо поверх плеера.
 
-**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/Krusofiya-ScreenPick-1.1.8-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/Krusofiya-ScreenPick-1.1.8-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.1.8](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.8)　·　[English](README.md)
+**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.1.9](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.9)　·　[English](README.md)
 
 [![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
-**[Смотреть все семь уроков · 1080p60 · 39 с](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)**　·　[Поиск, перевод и запись видео](docs/DEMO.md)
+**[Семь уроков для 1.1.8 · 1080p60 · 39 с](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)**　·　[Поиск, перевод и запись видео](docs/DEMO.md)
 
 ## Первый снимок
 
 1. Запусти **Setup** и нажми **Установить**. Права администратора не нужны.
-2. Попробуй жесты на учебном фото. В том же окне можно включить клавиши «Ножниц» и запуск при входе в Windows.
+2. Попробуй жесты на учебном фото. Чтобы снимать по горячим клавишам после входа в Windows, нажми **Включить клавиши и автозапуск**.
 3. Нажми **PrtSc** для снимка всего рабочего стола или **Win + Shift + S** для выбора области. Вставь снимок через **Ctrl + V**.
+
+Чтобы выделять область по **PrtSc**, открой **Настройки → Клавиши**. Нажми на сочетание рядом с «Выделить область», затем нажми **PrtSc** и выбери **Поменять местами**.
+
+В редакторе щёлкни по любой пометке, чтобы сдвинуть её или изменить свойства. Если одна пометка закрывает другую, выбери нужную в списке **Пометки**.
 
 | Снимок и миниатюра | Стрелка и размытие |
 | --- | --- |
@@ -33,11 +37,11 @@ ScreenPick проверяет GitHub раз в сутки. Нажми на ше�
 
 Для запросов на снимок из других приложений после установки открой **Настройки ScreenPick → Клавиши → Выбрать в Windows** и укажи ScreenPick для `MS-SCREENCLIP`. Для работы горячих клавиш этот шаг можно пропустить.
 
-Чтобы вернуть «Ножницы», отключи их сочетания в ScreenPick. Если менял обработчик `MS-SCREENCLIP`, верни «Ножницы» в параметрах Windows перед удалением.
+Чтобы вернуть «Ножницы», выключи **Использовать горячие клавиши** в разделе **Клавиши** и убери дополнительное сочетание, если оно задано. Если менял обработчик `MS-SCREENCLIP`, верни «Ножницы» в параметрах Windows перед удалением.
 
 </details>
 
-Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/SHA256SUMS.txt)
+Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/SHA256SUMS.txt)
 
 В «Настройки → Запись видео» можно включить экспериментальный NVIDIA NVENC. Режим выключен по умолчанию, ему нужен FFmpeg с поддержкой захвата WGC.
 
