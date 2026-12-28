@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 static class UpdateWindowTest {
@@ -17,6 +18,78 @@ static class UpdateWindowTest {
 
 sealed partial class Motion {
     static void ExpectWindow(bool ok,string label){if(!ok)throw new Exception(label);}
+    void CheckEditorThemes(Window view){
+        var image=new System.Windows.Media.Imaging.WriteableBitmap(32,24,96,96,PixelFormats.Bgra32,null);
+        theme="dark";
+        new Editor(new[]{new Shots.Shot(image)});
+        Window editor=null;
+        foreach(Window w in Application.Current.Windows)if(w.FindName("stage")!=null)editor=w;
+        ExpectWindow(editor!=null,"editor created before changing preferences");
+        new System.Windows.Interop.WindowInteropHelper(editor).EnsureHandle();
+        try{
+            ((ListBox)view.FindName("sections")).SelectedIndex=5;
+            var rows=(StackPanel)view.FindName("rows");
+            var root=(FrameworkElement)view.Content;
+            var size=new Size(936,680);
+            foreach(string name in new[]{"Светлая","Тёмная","Windows"}){
+                root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
+                FindAction<RadioButton>(rows,"Тема · "+name).IsChecked=true;
+                string expected=name=="Светлая"?"light":name=="Тёмная"?"dark":"system";
+                ExpectWindow(theme==expected && Array.IndexOf(File.ReadAllLines(settingsFile),"theme="+expected)>=0,
+                    "settings persisted "+expected);
+                ExpectWindow(((SolidColorBrush)editor.Foreground).Color==((SolidColorBrush)view.Foreground).Color &&
+                    (SystemParameters.HighContrast || ((SolidColorBrush)editor.Background).Color.R>128==lightTheme),
+                    "open editor and settings follow "+expected);
+            }
+        }finally{editor.Close();}
+        Console.WriteLine("PASS settings controls switch the existing editor through light, dark and Windows");
+    }
+    void CheckDockPalette(){
+        foreach(bool light in new[]{true,false}){
+            var stops=Palette(host,light,false).GradientStops;
+            var first=stops[0].Color;
+            var last=stops[stops.Count-1].Color;
+            ExpectWindow(first.B-first.R>=25 && last.R-last.G>=10,"visible cool to warm dock");
+            foreach(string name in new[]{"frame","video","lens","whole","type","translate"})
+                ExpectWindow(Get<Button>(name).FindResource("InkColor")==host.Resources["InkColor"],
+                    "capture tool inherits neutral ink "+name);
+        }
+        Palette(host,lightTheme,contrastTheme);
+    }
+    void CheckKeyboardCue(Window view){
+        var source=System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(host).EnsureHandle());
+        Action<Key> press=key=>view.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,source,0,key){
+            RoutedEvent=Keyboard.PreviewKeyDownEvent});
+        Func<bool> visible=()=>Equals(view.Resources["KeyboardCue"],Visibility.Visible);
+        ExpectWindow(!visible(),"no ring on open");
+        press(Key.A);
+        ExpectWindow(!visible(),"typing does not start navigation");
+        foreach(var key in new[]{Key.Tab,Key.Down}){
+            press(key);
+            ExpectWindow(visible(),"keyboard cue "+key);
+            view.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left){
+                RoutedEvent=Mouse.PreviewMouseDownEvent});
+            ExpectWindow(!visible(),"pointer clears cue without moving focus");
+        }
+        foreach(bool light in new[]{true,false}){
+            PreferencePalette(view,light,false);
+            ExpectWindow(view.Resources["Focus"] is Brush && view.Resources["SelectedInk"]==view.Resources["Ink"],
+                "neutral selection text and separate focus brush");
+            ExpectWindow(view.Resources["NavSelection"]==view.Resources["Selection"],"themed navigation");
+        }
+        PreferencePalette(view,false,true);
+        var current=(ListBoxItem)((ListBox)view.FindName("sections")).SelectedItem;
+        var root=(FrameworkElement)view.Content;
+        var size=new Size(936,680);
+        root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
+        var row=(Border)current.Template.FindName("item",current);
+        var icon=(System.Windows.Shapes.Path)((StackPanel)current.Content).Children[0];
+        ExpectWindow(row.Background==SystemColors.WindowBrush && current.Foreground==SystemColors.WindowTextBrush &&
+            icon.Stroke==SystemColors.WindowTextBrush && current.FontWeight==FontWeights.SemiBold &&
+            ((Border)current.Template.FindName("active",current)).Visibility==Visibility.Visible &&
+            view.Resources["SelectedInk"]==SystemColors.HighlightTextBrush,"legible selected section in high contrast");
+        PreferencePalette(view,lightTheme,SystemParameters.HighContrast);
+    }
     static T FindAction<T>(DependencyObject root,string text) where T:FrameworkElement {
         var b=root as T;
         if(b!=null && System.Windows.Automation.AutomationProperties.GetName(b)==text)return b;
@@ -61,6 +134,8 @@ sealed partial class Motion {
         var card=(Border)((StackPanel)view.FindName("rows")).Children[0];
         var primary=(Button)card.FindName("primary");
         var link=(Button)card.FindName("secondary");
+        ExpectWindow(primary.Background==view.Resources["WaveAction"] && primary.Foreground==view.Resources["WaveActionInk"],
+            "settings primary action uses the shared fill and ink");
         ExpectWindow(primary.MinHeight>=42 && link.MinHeight>=42 && primary.ActualHeight>=41 && link.ActualHeight>=41 &&
             primary.ActualWidth>100 && link.ActualWidth>100,"buttons "+size+" "+primary.RenderSize+" "+link.RenderSize);
         ExpectWindow(((FrameworkElement)card.FindName("picture")).Visibility==
@@ -69,6 +144,7 @@ sealed partial class Motion {
     internal void CheckUpdateWindow(){
         desktop=true;
         InitGestures();
+        CheckDockPalette();
         registered=true;
         animate.IsChecked=false;
         try{
@@ -93,6 +169,7 @@ sealed partial class Motion {
             ClosePrefs();
             animate.IsChecked=false;
             var view=CreatePreferences();
+            CheckKeyboardCue(view);
             var menu=(ListBox)view.FindName("sections");
             var notice=(Button)view.FindName("updateNotice");
             var dot=(FrameworkElement)view.FindName("updateDot");
@@ -105,7 +182,7 @@ sealed partial class Motion {
             FindAction<Button>(rows,"Настроить клавиши").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ExpectWindow((int)((ListBoxItem)menu.SelectedItem).Tag==0,"intro to keyboard");
             menu.SelectedIndex=0;
-            ExpectWindow(FindAction<Button>(rows,"Попробовать жесты")!=null,"lessons");
+            ExpectWindow(FindAction<Button>(rows,"Попробовать на фото")!=null,"lessons");
             Updates.Remember(updateCache,new Version("99.0.1"));
             ShowUpdateBadge();
             ExpectWindow(updateBadge.Visibility==Visibility.Visible && dot.Visibility==Visibility.Visible &&
@@ -201,6 +278,7 @@ sealed partial class Motion {
             LoadSettings();
             ExpectWindow(system.IsChecked==false && mic.IsChecked==false && !soundSystem && !soundMic &&
                 soundState.Text=="Без звука","both sources stay off after reload");
+            CheckEditorThemes(view);
             ClosePrefs();
             Console.WriteLine("PASS interface capture defaults off and persists both states");
             Console.WriteLine("PASS recording audio is off by default, shared with toolbar and persistent");

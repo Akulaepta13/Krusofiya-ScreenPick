@@ -21,6 +21,58 @@ sealed partial class Motion {
     }
     internal static void TestPrintScreen(bool hosted){
         var apps=ReadShotOptions(new[]{"offline=1"});
+        var empty=ShortcutMap.Read(new string[0]);
+        AssertPrint(!empty.Enabled && empty.Command("PrintScreen")==null,"missing profile");
+        var legacy=ShortcutMap.Read(new[]{"key=Ctrl+Alt+S"});
+        AssertPrint(legacy.Enabled && legacy.Command("Ctrl+Alt+S")=="extra" &&
+            legacy.Command("PrintScreen")=="PrintScreen","legacy defaults");
+        var partial=ShortcutMap.Read(new[]{"guide=1","printArea=1",""});
+        AssertPrint(!partial.Enabled && partial.Command("PrintScreen")==null,"no implicit binding");
+        var extra=ShortcutMap.Read(new[]{"snip=0","key=PrtSc","printArea=1"});
+        AssertPrint(!extra.Enabled && extra.Command("PrintScreen")=="extra" && !extra.UsesHook("PrintScreen"),
+            "assigned PrtSc works separately");
+        extra=ShortcutMap.Read(new[]{"snip=0","key=PrtSc"});
+        AssertPrint(extra.Command("PrintScreen")=="PrintScreen" && !extra.UsesHook("PrintScreen"),"legacy direct PrtSc");
+        var oldArea=ShortcutMap.Read(new[]{"snip=1","key=Ctrl+PrintScreen","printArea=1"});
+        AssertPrint(oldArea.Command("Win+Shift+S")=="Win+Shift+S" && oldArea.Command("PrintScreen")=="Win+Shift+S" &&
+            oldArea.Command("Ctrl+PrintScreen")=="extra","retain both area gestures and extra");
+        var alias=oldArea.Copy();
+        alias.Assign(ShortcutMap.Second,"Ctrl+Shift+K");
+        string aliasCommand=alias.Command("Ctrl+Shift+K");
+        AssertPrint(alias.Gesture(aliasCommand)=="Ctrl+Shift+K" && ShortcutMap.IgnoreShift(aliasCommand,alias.Gesture(aliasCommand)) &&
+            alias.Command("PrintScreen")==null,"remapped second area key keeps its own modifiers");
+        var map=ShortcutMap.Read(new[]{"snip=1","key=F21"});
+        map.Assign(ShortcutMap.Area,"PrintScreen");
+        map.Assign(ShortcutMap.Video,"Win+Shift+T");
+        AssertPrint(map.Command("PrintScreen")=="Win+Shift+S" && map.Command("Win+Shift+S")=="PrintScreen" &&
+            map.Command("Win+Shift+T")=="Win+Shift+R" && map.Command("Win+Shift+R")=="Win+Shift+T","swap both pairs");
+        map.Assign(ShortcutMap.Desktop,"Ctrl+Alt+S");
+        map.Assign(ShortcutMap.Text,"");
+        AssertPrint(map.Command("Ctrl+Alt+S")=="PrintScreen" && map.Command("Win+Shift+S")==null &&
+            map.Command("Win+Shift+R")==null && !map.UsesHook("Win+Shift+R"),"custom desktop and unbound OCR");
+        foreach(var target in new[]{map,oldArea,extra,alias}){
+            var lines=new System.Collections.Generic.List<string>();target.Save(lines);
+            var loaded=ShortcutMap.Read(lines.ToArray());
+            foreach(string gesture in target.Keys)AssertPrint(loaded.Command(gesture)==target.Command(gesture),"reload "+gesture);
+        }
+        map.Enabled=false;
+        AssertPrint(map.Command("Ctrl+Alt+S")==null && map.Command("Win+Shift+T")==null && map.Command("F21")=="extra",
+            "disabled actions never retarget another shortcut");
+        var invalid=ShortcutMap.Read(new[]{"snip=1","hotText=Ctrl+1","hotVideo=Control + D1","hotDesktop=A"});
+        AssertPrint(invalid.Keys[ShortcutMap.Desktop]=="" && invalid.Command("Ctrl+1")=="Win+Shift+T" &&
+            invalid.Keys[ShortcutMap.Video]=="","reject invalid and duplicate bindings");
+        foreach(int row in new[]{ShortcutMap.Text,ShortcutMap.Video}){
+            var moved=ShortcutMap.Read(new[]{"snip=1","key="});
+            moved.Assign(row,"Win+Shift+S");
+            moved.Assign(ShortcutMap.Area,"PrintScreen");
+            string action=moved.Command("Win+Shift+S");
+            AssertPrint(action==ShortcutMap.Defaults[row] && ShortcutMap.IgnoreShift(action,moved.Gesture(action)),
+                "holding the launch Shift must not edit a "+action+" selection");
+            AssertPrint(moved.Command("PrintScreen")=="Win+Shift+S" &&
+                !ShortcutMap.IgnoreShift("Win+Shift+S",moved.Gesture("Win+Shift+S")),"Shift after PrtSc still opens the editor");
+        }
+        AssertPrint(!ShortcutMap.IgnoreShift("Win+Shift+S","Win+Shift+S") &&
+            ShortcutMap.IgnoreShift("Win+Shift+S","Ctrl+Shift+S"),"legacy Shift gesture stays specific to Win+Shift+S");
         AssertPrint(!ReviewPrint(false,apps,"Sample",null) && ReviewPrint(true,apps,"Sample",null),
             "only temporary local mode blocks direct PrintScreen");
         foreach(string chord in new[]{"Win+Shift+S","Win+Shift+T","Win+Shift+R","Ctrl+PrintScreen","extra","capture"})
@@ -46,29 +98,45 @@ sealed partial class Motion {
         }
         AssertPrint(ScreenFlash.Alpha(45)==36 && ScreenFlash.Alpha(0)==0 && previousAlpha==0,"pulse endpoints");
         string tmp=Path.GetFullPath(Path.Combine("out","print-"+Guid.NewGuid().ToString("N")));
-        ReadShotOptions(new[]{"clip=1","sort=1","folder="+tmp});
-        AssertPrint(Shots.ClipboardOnly && Shots.Destination("Game.exe")==Path.Combine(tmp,"Game"),"shot preferences");
+        ReadShotOptions(new[]{"clip=1","sort=1","folder="+tmp,"theme=light"});
+        AssertPrint(Shots.Theme=="light" && Shots.ClipboardOnly && Shots.Destination("Game.exe")==Path.Combine(tmp,"Game"),
+            "shot and editor settings before the capture UI exists");
+        ReadShotOptions(new[]{"theme=dark"},out quiet,out editor,false);
+        AssertPrint(Shots.Theme=="light","promoting preview keeps the current theme");
+        ReadShotOptions(new[]{"theme=dark"});
+        AssertPrint(Shots.Theme=="dark","explicit dark editor");
+        ReadShotOptions(new[]{"theme=invalid"});
+        AssertPrint(Shots.Theme=="system","unknown theme follows Windows");
         apps=ReadShotOptions(new[]{"folder="+tmp});
-        AssertPrint(!Shots.ClipboardOnly && !Shots.SortByApp && Shots.Folder==tmp && apps.Count==0,"option reset");
+        AssertPrint(Shots.Theme=="system" && !Shots.ClipboardOnly && !Shots.SortByApp && Shots.Folder==tmp && apps.Count==0,"option reset");
         var ignored=ReadShotOptions(new[]{"folder="+tmp+"new","clip=1","sort=1","quiet=1","localApp=Sample"},
             out quiet,out editor,false);
         AssertPrint(quiet && ignored.Contains("Sample") && Shots.Folder==tmp && !Shots.ClipboardOnly && !Shots.SortByApp,
             "opening the panel after preview keeps current output settings");
         int corner=Shots.Corner,preview=Shots.PreviewMs;
-        bool copy=Shots.SaveCopy;
+        bool copy=Shots.SaveCopy,animate=Shots.Animate;
         try{
             AssertPrint(!ReadShotPresentation(new[]{"corner=3","previewMs=0","copy=1","anim=0"},true) &&
                 Shots.Corner==3 && Shots.PreviewMs==0 && Shots.SaveCopy,"light session honors preview and copy settings");
             AssertPrint(ReadShotPresentation(new[]{"previewMs=14000","corner=5"},true) &&
                 Shots.Corner==3 && Shots.PreviewMs==10000,"preview limits and default animations");
             AssertPrint(!ReadShotPresentation(new string[0],false),"system reduced motion disables default preview effects");
-        }finally{Shots.Corner=corner;Shots.PreviewMs=preview;Shots.SaveCopy=copy;}
+            ReadShotOptions(new[]{"anim=0","theme=dark"});
+            AssertPrint(!Shots.Animate && !Shots.MotionAllowed && Shots.Theme=="dark",
+                "first standalone editor and failure notice honor anim=0 before the capture UI");
+            ReadShotOptions(new[]{"anim=1"},out quiet,out editor,false);
+            AssertPrint(!Shots.Animate,"promoting a prepared thumbnail keeps its motion preference");
+            ReadShotOptions(new[]{"anim=1"});
+            AssertPrint(Shots.Animate && Shots.MotionAllowed==(SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast),
+                "Windows motion restrictions do not rewrite the personal preference");
+        }finally{Shots.Corner=corner;Shots.PreviewMs=preview;Shots.SaveCopy=copy;Shots.Animate=animate;}
         Console.WriteLine("PASS PrintScreen routing, privacy, pulse and shot preferences");
         if(!hosted)return;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         var dispatcher=Dispatcher.CurrentDispatcher;
         System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
         Directory.CreateDirectory(tmp);
+        Shots.Folder=tmp;
         for(int pass=0;pass<3;pass++){
             Shots.ClipboardOnly=pass!=0;
             var foreground=GetForegroundWindow();
@@ -76,7 +144,7 @@ sealed partial class Motion {
             var clock=Stopwatch.StartNew();
             AssertPrint(TryPrintDesktop("PrintScreen",pass!=2,false,apps),"PrintScreen ignored");
             long returned=clock.ElapsedMilliseconds;
-            if(pass!=1)AssertPrint(ScreenFlash.Stop()==(pass==0),"pulse switch");
+            if(pass!=1)AssertPrint(ScreenFlash.Stop()==(pass==0 && Shots.MotionAllowed),"pulse switch");
             var frame=new DispatcherFrame();
             var poll=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(10)};
             poll.Tick+=delegate{

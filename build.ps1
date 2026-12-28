@@ -58,7 +58,7 @@ Copy-Item -LiteralPath "packages\$model.onnx","packages\$model.yml",'docs\Paddle
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.1.8'
+$tag='v1.1.9'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -77,11 +77,15 @@ function Build-Target($name,$sources,$options) {
 }
 $app=@('/target:winexe','/win32icon:src\Dove.ico','/resource:src\Dove.png,Dove.png','/resource:src\Happ.png,Happ.png','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
 New-Item -ItemType Directory -Path out -Force | Out-Null
-Build-Target out\EntranceArt @('src\Palette.cs','tests\EntranceArt.cs') @('/target:exe')
+Build-Target out\EntranceArt @('src\Palette.cs','src\SmoothBorder.cs','tests\EntranceArt.cs') @('/target:exe')
 & .\out\EntranceArt.exe out
 if($LASTEXITCODE){throw 'Toolbar render failed'}
 $app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
+Build-Target out\GuideArt ($src+'tests\GuideArt.cs') @('/main:Editor','/resource:src\Dove.png,Dove.png')
+& .\out\GuideArt.exe out
+if($LASTEXITCODE){throw 'Guide artwork failed'}
+$app+=@('/resource:out\GuideLight.png,GuideLight.png','/resource:out\GuideDark.png,GuideDark.png')
 $ocr=@('src\Ocr.cs','src\OcrSelection.cs','src\OcrAgreement.cs','src\PaddleOcr.cs')
 function Write-SetupBanner {
     Add-Type -AssemblyName PresentationFramework
@@ -130,7 +134,7 @@ if($Test){
     Build-Target out\RecordingTest @('src\Recording.cs','src\WindowsVideo.cs','src\NvencVideo.cs','src\Sound.cs','tests\RecordingTest.cs') @('/define:RECORDING_TEST','/main:RecordingTest')
     & ".\out\RecordingTest.exe"
     if($LASTEXITCODE){throw 'Test failed RecordingTest'}
-    $parts=[ordered]@{OcrTest=@('Ocr','OcrSelection','OcrAgreement','PaddleOcr');QrTest='Qr';HotkeysTest='Hotkeys';ShotsTest=@('Shots','Editor');LensCheck='Google'}
+    $parts=[ordered]@{OcrTest=@('Ocr','OcrSelection','OcrAgreement','PaddleOcr');QrTest='Qr';HotkeysTest='Hotkeys';ShotsTest=@('Shots','Editor','SmoothBorder','Palette');LensCheck='Google'}
     foreach($key in $parts.Keys){
         $inputs=@($parts[$key] | ForEach-Object {"src\$_.cs"})+@("tests\$key.cs")
         Build-Target "out\$key" $inputs @('/define:SHOTS_TEST')
@@ -151,7 +155,7 @@ if($Lab){
         Build-Target "out\$name" ($src+"tests\$name.cs"+'tests\FixtureFocus.cs') ($app+'/define:PREVIEW')
     }
     Build-Target out\FirstRun $src ($app+'/define:PREFERENCES_TEST')
-    Build-Target out\PreferencesTest ($src+'tests\PreferencesTest.cs'+'tests\FixtureFocus.cs') @('/main:PreferencesTest','/resource:src\Dove.png,Dove.png','/resource:src\Happ.png,Happ.png','/define:PREFERENCES_TEST','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
+    Build-Target out\PreferencesTest ($src+'tests\PreferencesTest.cs'+'tests\FixtureFocus.cs') (($app -notlike '/target:*')+@('/main:PreferencesTest','/define:PREFERENCES_TEST'))
     Build-Target out\PointerTest ($src+'tests\PointerTest.cs') ($app+'/define:PREVIEW')
     Build-Target out\NativeTest ($src+'tests\NativeTest.cs'+'tests\FixtureFocus.cs') ($app+'/define:PREVIEW')
     Build-Target out\Integrated ($src+'tests\Integrated.cs') ($app+'/define:PREVIEW')
@@ -173,7 +177,7 @@ if($Lab){
     Build-Target out\HybridOcrTest ($ocr+'tests\HybridOcrTest.cs') @('/main:HybridOcrTest')
     if(!$Test){Build-Target out\OcrTest ($ocr+'tests\OcrTest.cs') @('/main:OcrTest')}
     Build-Target out\SearchTransitionTest ($src+'tests\SearchTransitionTest.cs') (($app -notlike '/target:*')+@('/main:SearchTransitionTest','/define:UPDATE_WINDOW_TEST'))
-    Build-Target out\DeliveryTest ($ocr+'src\Editor.cs'+'src\Shots.cs'+'tests\DeliveryTest.cs') @('/main:DeliveryTest','/r:Microsoft.CSharp.dll')
+    Build-Target out\DeliveryTest ($ocr+'src\Editor.cs'+'src\Shots.cs'+'src\SmoothBorder.cs'+'src\Palette.cs'+'tests\DeliveryTest.cs') @('/main:DeliveryTest','/r:Microsoft.CSharp.dll')
     foreach($name in 'DragTest','DragCadence'){
         Build-Target "out\$name" ($src+"tests\$name.cs") @('/define:PREVIEW',"/main:$name",'/resource:src\Motion.xaml,Motion.xaml')
     }

@@ -2,17 +2,10 @@
     WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="Manual" Background="Transparent"
     FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="{DynamicResource InkColor}" TextOptions.TextFormattingMode="Display">
  <Window.Resources>
-  <SolidColorBrush x:Key="InkColor" Color="White"/>
-  <SolidColorBrush x:Key="Soft" Color="#BBC8DE"/>
-  <SolidColorBrush x:Key="Separator" Color="#45FFFFFF"/>
-  <SolidColorBrush x:Key="Panel" Color="#172034"/>
-  <SolidColorBrush x:Key="Highlight" Color="#26FFFFFF"/>
-  <SolidColorBrush x:Key="Selected" Color="#FBFCFF"/>
-  <SolidColorBrush x:Key="Inverse" Color="#19223B"/>
-  <LinearGradientBrush x:Key="Glass" StartPoint="0,0" EndPoint="0.75,1">
-    <GradientStop Color="#ED293550" Offset="0"/>
-    <GradientStop Color="#F11B253D" Offset="0.52"/>
-    <GradientStop Color="#F2131B30" Offset="1"/>
+  <LinearGradientBrush x:Key="Glass" StartPoint="0,0" EndPoint="1,.2">
+    <GradientStop Color="#FA1B3047" Offset="0"/>
+    <GradientStop Color="#FA1B2337" Offset=".65"/>
+    <GradientStop Color="#FA302638" Offset="1"/>
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="Spectrum" StartPoint="0,0.04" EndPoint="1,0.48">
     <GradientStop Color="#387AFF" Offset="0.06"/>
@@ -23,17 +16,38 @@
     <GradientStop Color="#FFAF66" Offset="1"/>
   </LinearGradientBrush>
   <Style TargetType="Button">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Width" Value="41"/><Setter Property="Height" Value="41"/>
     <Setter Property="Foreground" Value="{DynamicResource InkColor}"/><Setter Property="Background" Value="Transparent"/>
     <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="1.5,0"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="hit" BorderThickness="1" BorderBrush="Transparent" CornerRadius="24" Background="{TemplateBinding Background}">
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Border x:Name="hit" BorderThickness="1" BorderBrush="Transparent" CornerRadius="13" Background="{TemplateBinding Background}">
+        <Grid>
+         <Path x:Name="tile" Style="{x:Null}" Data="{DynamicResource ModeShape}" Stretch="Fill" Margin="-.5,1" Fill="{DynamicResource ActiveMode}" Visibility="Collapsed"/>
+         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+         <Border x:Name="ring" Visibility="Hidden" CornerRadius="13" BorderBrush="{DynamicResource SearchFocus}" BorderThickness="2" Margin="-1" IsHitTestVisible="False">
+          <Border CornerRadius="11" BorderBrush="{DynamicResource Panel}" BorderThickness="1"/>
+         </Border>
+        </Grid>
       </Border>
       <ControlTemplate.Triggers>
+       <Trigger Property="Tag" Value="round"><Setter TargetName="hit" Property="CornerRadius" Value="24"/></Trigger>
        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hit" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
-       <Trigger Property="Tag" Value="active"><Setter TargetName="hit" Property="Background" Value="{DynamicResource Selected}"/><Setter Property="Foreground" Value="{DynamicResource Inverse}"/></Trigger>
-       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="hit" Property="BorderBrush" Value="{DynamicResource InkColor}"/></Trigger>
+       <Trigger Property="Tag" Value="primary">
+        <Setter TargetName="hit" Property="CornerRadius" Value="18"/>
+        <Setter TargetName="hit" Property="Background" Value="{DynamicResource WaveAction}"/>
+        <Setter Property="Foreground" Value="{DynamicResource WaveActionInk}"/>
+       </Trigger>
+       <MultiTrigger>
+        <MultiTrigger.Conditions><Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="primary"/></MultiTrigger.Conditions>
+        <Setter TargetName="hit" Property="Opacity" Value=".88"/>
+       </MultiTrigger>
+       <Trigger Property="Tag" Value="active">
+        <Setter TargetName="hit" Property="Background" Value="Transparent"/>
+        <Setter TargetName="tile" Property="Visibility" Value="Visible"/>
+        <Setter Property="Foreground" Value="{DynamicResource ActiveInk}"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ring" Property="Visibility" Value="{DynamicResource KeyboardCue}"/></Trigger>
        <Trigger Property="IsPressed" Value="True"><Setter TargetName="hit" Property="Opacity" Value=".62"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -41,7 +55,7 @@
   <Style x:Key="TranslationAction" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
    <Setter Property="FocusVisualStyle"><Setter.Value><Style>
     <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-     <Border CornerRadius="16" BorderThickness="2" Margin="0,1" BorderBrush="{DynamicResource Soft}"/>
+     <Border Visibility="{DynamicResource KeyboardCue}" CornerRadius="16" BorderThickness="2" Margin="0,1" BorderBrush="{DynamicResource SearchFocus}"/>
     </ControlTemplate></Setter.Value></Setter>
    </Style></Setter.Value></Setter>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -107,7 +121,6 @@
      <Setter TargetName="tick" Property="Visibility" Value="Visible"/><Setter Property="FontWeight" Value="SemiBold"/>
     </Trigger>
     <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Highlight}"/></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Soft}"/></Trigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="row" Property="Opacity" Value=".48"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate>
@@ -131,67 +144,80 @@
   <Canvas Name="ink" IsHitTestVisible="False"/>
   <Grid Name="dock" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,33,0,0" RenderTransformOrigin=".5,.5">
    <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-   <Border CornerRadius="31" Name="cast" Background="#7A101829" Margin="1,2,1,-2">
-     <Border.Effect><DropShadowEffect BlurRadius="28" ShadowDepth="6" Opacity=".33"/></Border.Effect>
-   </Border>
-   <Border Name="glass" Padding="7" Background="{DynamicResource Glass}" BorderBrush="#50EDF5FF" BorderThickness="1" CornerRadius="32">
+   <Canvas IsHitTestVisible="False">
+    <Path Name="cast" Style="{x:Null}" Data="{Binding Data,ElementName=plate}" Fill="#750F1422" Canvas.Top="1">
+     <Path.Effect><DropShadowEffect BlurRadius="19" ShadowDepth="5" Opacity=".33"/></Path.Effect>
+    </Path>
+    <Path Name="plate" Style="{x:Null}" Fill="{DynamicResource Glass}" Stroke="{DynamicResource Rim}"/>
+   </Canvas>
+   <Border Name="glass" Padding="8" Background="Transparent" CornerRadius="20">
     <Grid Name="tools">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <StackPanel Name="modes" Orientation="Horizontal">
-     <Button Name="frame" ToolTip="Снимок" AutomationProperties.Name="Снимок"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4M8 12h8m-4-4v8"/></Canvas></Viewbox></Button>
-     <Button Name="video" ToolTip="Запись видео" AutomationProperties.Name="Запись видео"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M16 10l5-3v10l-5-3"/></Canvas></Viewbox></Button>
-     <Button Name="lens" ToolTip="Google Объектив · предмет или область" AutomationProperties.Name="Google Объектив · предмет или область"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 9V7a4 4 0 0 1 4-4h2m6 0h2a4 4 0 0 1 4 4v2M9 21H7a4 4 0 0 1-4-4v-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M20.5 18.5a1.5 1.5 0 1 0 0 .1Z"/></Canvas></Viewbox></Button>
-     <Button Name="whole" ToolTip="Искать весь экран в Google Объективе" AutomationProperties.Name="Искать весь экран в Google Объективе"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M11 18H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v5 M6 21h6 M9 18v3 M20 16a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M19 19l3 3"/></Canvas></Viewbox></Button>
-     <Button Name="type" ToolTip="Выделить текст" AutomationProperties.Name="Выделить текст"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M4 7V4h16v3M12 4v16m-4 0h8"/></Canvas></Viewbox></Button>
-     <Button Name="translate" ToolTip="Перевести экран через Google" AutomationProperties.Name="Перевести экран через Google"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M2 5h12M8 3v2m4 0c-.6 5-4 9-9 11m2-8c1 3 3 5 6 6m1 7 5-12 5 12m-8-4h6"/></Canvas></Viewbox></Button>
-     <Rectangle Name="modeSeparator" Width="1" Height="22" Margin="10,0" Fill="{DynamicResource Separator}"/>
+     <Button Name="frame" ToolTip="Снимок" AutomationProperties.Name="Снимок"><Viewbox Width="22" Height="22"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2.15" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M2.5 8V5a2.5 2.5 0 0 1 2.5-2.5H8M16 2.5h3A2.5 2.5 0 0 1 21.5 5v3M21.5 16v3a2.5 2.5 0 0 1-2.5 2.5H16M8 21.5H5A2.5 2.5 0 0 1 2.5 19v-3M7.5 12h9M12 7.5v9"/></Canvas></Viewbox></Button>
+     <Button Name="video" ToolTip="Запись видео" AutomationProperties.Name="Запись видео"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M5.5 5.5H13Q16 5.5 16 8.5V15.5Q16 18.5 13 18.5H5.5Q2.5 18.5 2.5 15.5V8.5Q2.5 5.5 5.5 5.5ZM16 10L21 7Q22 6.5 22 8V16Q22 17.5 21 17L16 14M6.6 9.6H7.1"/></Canvas></Viewbox></Button>
+     <Button Name="lens" ToolTip="Google Объектив · предмет или область" AutomationProperties.Name="Google Объектив · предмет или область"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2.1" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M2.5 8V6.5a4 4 0 0 1 4-4H8M16 2.5h1.5a4 4 0 0 1 4 4V8M8 21.5H6.5a4 4 0 0 1-4-4V16 M14.5 11.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12.5 11.5a1 1 0 1 1-2 0 1 1 0 1 1 2 0 M20.5 19.5a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></Canvas></Viewbox></Button>
+     <Button Name="whole" ToolTip="Искать весь экран в Google Объективе" AutomationProperties.Name="Искать весь экран в Google Объективе"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M12 17H4.5A2.5 2.5 0 0 1 2 14.5v-9A2.5 2.5 0 0 1 4.5 3h15A2.5 2.5 0 0 1 22 5.5V10 M9 22h6 M12 17v5 M20 15a4.25 4.25 0 1 1-8.5 0 4.25 4.25 0 1 1 8.5 0 M19 18l3.5 3.5"/></Canvas></Viewbox></Button>
+     <Button Name="type" ToolTip="Выделить текст" AutomationProperties.Name="Выделить текст"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2.15" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 6V3.5h18V6 M12 3.5v17m-3.5 0h7"/></Canvas></Viewbox></Button>
+     <Button Name="translate" ToolTip="Перевести экран через Google" AutomationProperties.Name="Перевести экран через Google"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2.05" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M2 5h12M8 3v2m4 0c-.6 5-4 9-9 11m2-8c1 3 3 5 6 6m1 7 5-12 5 12m-8-4h6"/></Canvas></Viewbox></Button>
+     <Rectangle Name="modeSeparator" Width="1" Height="20" Margin="6,0" Fill="{DynamicResource Separator}"/>
      </StackPanel>
-     <Border Name="field" Grid.Column="1" Width="200" MinHeight="40" CornerRadius="21" Background="#09FFFFFF" Padding="12,7,12,7" VerticalAlignment="Center">
+     <Border Name="field" Grid.Column="1" Width="128" MinHeight="40" Background="#09FFFFFF" Padding="12,7" VerticalAlignment="Center">
+      <Border.Style>
+       <Style TargetType="Border">
+        <Style.Triggers>
+         <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SearchFocus}"/></Trigger>
+        </Style.Triggers>
+       </Style>
+      </Border.Style>
       <Grid>
        <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <Path Name="loupe" Width="17" Height="17" HorizontalAlignment="Left" Cursor="Hand" ToolTip="Найти в Google (Enter)" Data="M18 10.5a7.5 7.5 0 1 0 0 .01M16 16l5 5"/>
-       <TextBlock Name="hint" Text="Найти…" Margin="5,0,0,0" Grid.Column="1" Foreground="{DynamicResource Soft}" VerticalAlignment="Center" IsHitTestVisible="False"/>
-       <TextBox Name="query" Grid.Column="1" Background="Transparent" Foreground="{DynamicResource InkColor}" CaretBrush="{DynamicResource InkColor}" SelectionBrush="#6E9EEE" FocusVisualStyle="{x:Null}"
+       <Canvas Name="fieldOutline" Margin="-12,-7" Grid.ColumnSpan="2" IsHitTestVisible="False">
+        <Path Name="fieldRim" Visibility="{DynamicResource KeyboardCue}" Style="{x:Null}" Stroke="{Binding BorderBrush,ElementName=field}" StrokeThickness="2"/>
+       </Canvas>
+       <Path Name="loupe" Width="17" Height="17" Stroke="{DynamicResource Soft}" HorizontalAlignment="Left" Cursor="Hand" ToolTip="Найти в Google (Enter)" Data="M18 10.5a7.5 7.5 0 1 0 0 .01M16 16l5 5"/>
+       <TextBlock Name="hint" Text="Найти…" FontWeight="Medium" Margin="2,0,0,0" Grid.Column="1" Foreground="{DynamicResource Soft}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+       <TextBox Name="query" Grid.Column="1" Background="Transparent" Foreground="{DynamicResource InkColor}" CaretBrush="{DynamicResource InkColor}" SelectionBrush="{DynamicResource SearchFocus}" FocusVisualStyle="{x:Null}"
           Padding="0" BorderThickness="0" TextWrapping="Wrap" VerticalContentAlignment="Center" VerticalAlignment="Center" MaxLines="4" MaxLength="1500" AutomationProperties.Name="Запрос Google"/>
       </Grid>
      </Border>
      <StackPanel Name="options" Grid.Column="2" Orientation="Horizontal">
-     <Rectangle Name="optionSeparator" Width="1" Height="22" Margin="10,0" Fill="{DynamicResource Separator}"/>
-     <Button Name="settings" ToolTip="Настройки" AutomationProperties.Name="Настройки"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" Data="M10 2.3H14L14.7 4.85Q15.55 5.15 16.3 5.75L18.9 5.05L20.95 8.6L19 10.55Q19.3 12 19 13.45L20.95 15.4L18.9 18.95L16.3 18.25Q15.55 18.85 14.7 19.15L14 21.7H10L9.3 19.15Q8.45 18.85 7.7 18.25L5.1 18.95L3.05 15.4L5 13.45Q4.7 12 5 10.55L3.05 8.6L5.1 5.05L7.7 5.75Q8.45 5.15 9.3 4.85Z M15.3 12A3.3 3.3 0 1 1 8.7 12A3.3 3.3 0 1 1 15.3 12Z"/></Canvas></Viewbox></Button>
-     <Button Name="exit" ToolTip="Закрыть (Esc)" AutomationProperties.Name="Закрыть (Esc)"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M6 6l12 12M18 6 6 18"/></Canvas></Viewbox></Button>
+     <Rectangle Name="optionSeparator" Width="1" Height="20" Margin="6,0" Fill="{DynamicResource Separator}"/>
+     <Button Name="settings" ToolTip="Настройки" AutomationProperties.Name="Настройки"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeLineJoin="Round" Data="M10 2.3H14L14.7 4.85Q15.55 5.15 16.3 5.75L18.9 5.05L20.95 8.6L19 10.55Q19.3 12 19 13.45L20.95 15.4L18.9 18.95L16.3 18.25Q15.55 18.85 14.7 19.15L14 21.7H10L9.3 19.15Q8.45 18.85 7.7 18.25L5.1 18.95L3.05 15.4L5 13.45Q4.7 12 5 10.55L3.05 8.6L5.1 5.05L7.7 5.75Q8.45 5.15 9.3 4.85Z M15.3 12A3.3 3.3 0 1 1 8.7 12A3.3 3.3 0 1 1 15.3 12Z"/></Canvas></Viewbox></Button>
+     <Button Name="exit" ToolTip="Закрыть (Esc)" AutomationProperties.Name="Закрыть (Esc)"><Viewbox Width="21" Height="21"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="2.05" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M5.5 5.5l13 13M18.5 5.5l-13 13"/></Canvas></Viewbox></Button>
      </StackPanel>
     </Grid>
    </Border>
   </Grid>
-  <Border Name="videoBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="5" CornerRadius="26" Background="{DynamicResource Glass}" BorderBrush="#50EDF5FF" BorderThickness="1">
+  <Border Name="videoBar" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Padding="5" CornerRadius="19" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Rim}" BorderThickness="1">
    <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
    <WrapPanel>
-    <Button Name="screenVideo" Width="Auto" AutomationProperties.Name="Записать весь экран">
+    <Button Name="screenVideo" Margin="0,0,1.5,0" Width="Auto" AutomationProperties.Name="Записать весь экран">
      <StackPanel Orientation="Horizontal" Margin="11,0,14,0">
       <Viewbox Width="19" Height="19" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M8 21h8 M12 17v4"/></Canvas></Viewbox>
-      <TextBlock Text="Весь экран" Margin="8,0,0,1" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
+      <TextBlock Text="Записать весь экран" Margin="8,0,0,1" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"/>
      </StackPanel>
     </Button>
     <WrapPanel Name="monitors"/>
     <StackPanel Orientation="Horizontal">
     <Rectangle Width="1" Height="22" Margin="8,0" Fill="{DynamicResource Separator}"/>
     <Button Name="systemSound"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"/><Path Name="systemSlash" Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 3l18 18"/></Canvas></Viewbox></Button>
-    <Button Name="micSound"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8"/><Path Name="micSlash" Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 3l18 18"/></Canvas></Viewbox></Button>
+    <Button Name="micSound" Margin="1.5,0,0,0"><Viewbox Width="20" Height="20"><Canvas Width="24" Height="24"><Path Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8"/><Path Name="micSlash" Stretch="None" Width="24" Height="24" StrokeThickness="1.85" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M3 3l18 18"/></Canvas></Viewbox></Button>
     </StackPanel>
     <TextBlock Name="soundState" Foreground="{DynamicResource Soft}" Margin="8,0,14,0" VerticalAlignment="Center" FontSize="13"/>
    </WrapPanel>
   </Border>
   <Canvas Name="tips" UseLayoutRounding="True"/>
   <Grid Name="light" IsHitTestVisible="False"/>
-  <Border Name="sheet" Opacity="0" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="32" Padding="10,5,10,10" Background="{DynamicResource Glass}" BorderBrush="#53EAF2FF" BorderThickness="1">
+  <Border Name="sheet" Opacity="0" IsHitTestVisible="False" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="32" Padding="10,5,10,10" Background="{DynamicResource Glass}" BorderBrush="{DynamicResource Rim}" BorderThickness="1">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="51"/><RowDefinition/></Grid.RowDefinitions>
-    <DockPanel Name="header" Margin="4,0,0,4">
-     <Button Name="back" Visibility="Collapsed" ToolTip="Назад" AutomationProperties.Name="Назад"><Path Width="10" Height="16" Data="M15 5L8 12 15 19"/></Button>
+    <DockPanel Name="header">
+     <Button Name="back" Margin="0,0,1.5,0" Tag="round" Visibility="Collapsed" ToolTip="Назад" AutomationProperties.Name="Назад"><Path Width="10" Height="16" Data="M15 5L8 12 15 19"/></Button>
      <Path Name="symbol" Width="17" Height="17" Margin="9,0,12,0" Data="M18 10.5a7.5 7.5 0 1 0 0 .01M16 16l5 5"/>
-     <Button Name="dismiss" DockPanel.Dock="Right" ToolTip="Вернуться к строке (Esc)" AutomationProperties.Name="Вернуться к строке"><Path Width="14" Height="14" Data="M6 6l12 12M18 6 6 18"/></Button>
-     <Button Name="expand" DockPanel.Dock="Right" ToolTip="Изменить ширину" AutomationProperties.Name="Изменить ширину"><Path Width="16" Height="16" Data="M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14"/></Button>
+     <Button Name="dismiss" Margin="1.5,0,0,0" Tag="round" DockPanel.Dock="Right" ToolTip="Вернуться к строке (Esc)" AutomationProperties.Name="Вернуться к строке"><Path Width="14" Height="14" Data="M6 6l12 12M18 6 6 18"/></Button>
+     <Button Name="expand" Tag="round" DockPanel.Dock="Right" ToolTip="Изменить ширину" AutomationProperties.Name="Изменить ширину"><Path Width="16" Height="16" Data="M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14"/></Button>
      <TextBlock Name="title" Text="Поиск" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
     </DockPanel>
     <Grid Name="page" Grid.Row="1" Background="#222329">

@@ -106,35 +106,37 @@ internal static class DeliveryTest {
         var w=Popup<Canvas>();
         Check(w!=null,"thumbnail displayed "+i);
         var body=(Canvas)w.Content;
+        var facing=(Border)body.Children[body.Children.Count-1];
         if(Shots.Animate && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && Shots.PreviewMs>=400){
             double side=(Shots.Corner&1)==0?1:-1;
             double vertical=Shots.Corner<2?1:-1;
             var center=Center(w);
-            double x=side*body.RenderTransform.Value.OffsetX;
-            double y=vertical*body.RenderTransform.Value.OffsetY;
-            double scale=body.RenderTransform.Value.M11,opacity=body.Opacity;
-            Check(x>(1-scale)*body.ActualWidth*.5 && x<=body.Margin.Left &&
-                y>(1-scale)*body.ActualHeight*.5 && y<=body.Margin.Top &&
+            double x=side*facing.RenderTransform.Value.OffsetX;
+            double y=vertical*facing.RenderTransform.Value.OffsetY;
+            double scale=facing.RenderTransform.Value.M11,opacity=facing.Opacity;
+            Check(x>(1-scale)*facing.ActualWidth*.5 && x<=body.Margin.Left &&
+                y>0 && y<=body.Margin.Top &&
                 scale>0 && scale<1 && opacity>0 && opacity<1,"thumbnail starts inside corner "+i);
+            Check(body.RenderTransform.Value.IsIdentity && body.Children.Cast<Border>().Take(body.Children.Count-1)
+                .All(card=>card.RenderTransform.Value.IsIdentity && card.Opacity==1),"rear cards remain still");
             int positions=0;
             var clock=Stopwatch.StartNew();
-            while(!body.RenderTransform.Value.IsIdentity && clock.ElapsedMilliseconds<Shots.PreviewMs){
+            while(!facing.RenderTransform.Value.IsIdentity && clock.ElapsedMilliseconds<Shots.PreviewMs){
                 await Task.Delay(7);
-                var frame=body.RenderTransform.Value;
+                var frame=facing.RenderTransform.Value;
                 double next=side*frame.OffsetX,nextY=vertical*frame.OffsetY;
                 if(next<x)positions++;
                 if(next<0 || next>x || nextY<0 || nextY>y || frame.M11<scale ||
-                    frame.M22!=frame.M11 || body.Opacity<opacity || Center(w)!=center)throw new Exception("unstable entrance");
-                x=next;y=nextY;scale=frame.M11;opacity=body.Opacity;
+                    frame.M22!=frame.M11 || facing.Opacity<opacity || Center(w)!=center)throw new Exception("unstable entrance");
+                x=next;y=nextY;scale=frame.M11;opacity=facing.Opacity;
             }
-            Check(body.RenderTransform.Value.IsIdentity && opacity==1 && positions>1,
+            Check(facing.RenderTransform.Value.IsIdentity && opacity==1 && positions>1,
                 "settled at target, samples "+positions+", ms "+clock.ElapsedMilliseconds);
-        }else Check(body.RenderTransform.Value.IsIdentity && body.Opacity==1,"no motion when disabled");
+        }else Check(facing.RenderTransform.Value.IsIdentity && facing.Opacity==1,"no motion when disabled");
         await Until(()=>GetClipboardSequenceNumber()!=seq,"clipboard update "+i);
         await Task.Delay(80);
         Check(Match(Clipboard.GetImage(),i),"Bgr32 clipboard pixels "+i);
         Check(GetForegroundWindow()==Handle(fixture),"preview preserves focus "+i);
-        var facing=(Border)body.Children[body.Children.Count-1];
         Check(Math.Abs(body.ActualWidth-facing.ActualWidth)<=1,"card occupies the entire click width");
         foreach(double edge in new[]{3.0,facing.ActualWidth-3}){
             var p=facing.PointToScreen(new Point(edge,facing.ActualHeight*.5));

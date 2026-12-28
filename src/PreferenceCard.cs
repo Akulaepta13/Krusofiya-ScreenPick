@@ -38,20 +38,24 @@ sealed partial class Motion {
         rows.Children.Add(card);
         return card;
     }
-    void IntroOptions(StackPanel rows,Window view,Action shortcuts){
+    void IntroOptions(StackPanel rows,Window view,Action openShortcuts){
         var card=FeatureCard(rows,true);
         ((Viewbox)card.FindName("symbolBox")).Visibility=Visibility.Collapsed;
         ((TextBlock)card.FindName("headline")).Text="Снимки, текст и поиск";
         ((TextBlock)card.FindName("details")).Text="Семь коротких уроков на учебном фото.\nБуфер обмена останется без изменений.";
         var practice=(Button)card.FindName("primary");
         var keysButton=(Button)card.FindName("secondary");
-        SetAction(practice,"Попробовать жесты","M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z");
+        SetAction(practice,"Попробовать на фото","M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z");
         SetAction(keysButton,"Настроить клавиши",KeyboardIcon);
         practice.Click+=delegate{Guide(view);};
-        keysButton.Click+=delegate{shortcuts();};
+        keysButton.Click+=delegate{openShortcuts();};
         var help=Group(rows,"Быстрые действия");
-        if(snipKeys)Pair(help,"Открыть панель",Chord("Win","Shift","S"));
-        else if(keys!=null && !string.IsNullOrEmpty(keys.Active))Pair(help,"Открыть панель",Chord(keys.Active.Split('+')));
+        int row=shortcuts.Live(ShortcutMap.Area) && (keys==null || keys.Bound(ShortcutMap.Area))?ShortcutMap.Area:ShortcutMap.Extra;
+        if(shortcuts.Live(row) && (keys==null || keys.Bound(row))){
+            int action=row==ShortcutMap.Extra?shortcuts.ExtraAction:ShortcutMap.Area;
+            string title=new[]{"Открыть панель","Снять весь рабочий стол","Выделить текст","Запись видео"}[action];
+            Pair(help,title,Chord(shortcuts.Keys[row].Replace("PrintScreen","PrtSc").Split('+')));
+        }
         Pair(help,"Снимок области",Chord("Протянуть ЛКМ"));
         Pair(help,"Выделение текста",Chord("ПКМ на слове"));
         if(!privateMode)Pair(help,"Найти в Google Lens",Chord("Alt","Протянуть ПКМ"),"Выделенная область сразу отправится в Google.");

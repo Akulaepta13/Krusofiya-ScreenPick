@@ -21,7 +21,7 @@ sealed partial class Motion {
             bool withInterface=ui!=null && ui.captureInterface;
             if(ScreenFlash.Stop() | (!withInterface && Shots.Hide()))FlushDesktop();
             var bounds=Forms.SystemInformation.VirtualScreen;
-            var image=Grab(bounds,animateFlash,withInterface);
+            var image=Grab(bounds,animateFlash && Shots.MotionAllowed,withInterface);
             if(apps.Count!=0 && foreground!=GetForegroundWindow()){
                 if(ui==null)return false;
                 review=true;

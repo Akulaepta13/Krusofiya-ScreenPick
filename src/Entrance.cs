@@ -94,7 +94,7 @@ sealed partial class Motion {
             var focus=Array.Find(screens,r=>r.Contains(initialCursor.X-bounds.Left,initialCursor.Y-bounds.Top));
             if(focus.IsEmpty)focus=screens[0];
             double width=focus.Width/dpi;
-            fieldWidth=UseCompactDock(width)?0:Math.Min(width-DockWidthReserve,Math.Max(127,Math.Min(215,width*.13)));
+            fieldWidth=UseCompactDock(width)?0:IdleSearchWidth;
             left=focus.X/dpi+(width-fieldWidth-DockFixedWidth)*.5;
             top=focus.Y/dpi+Math.Max(15,Math.Min(46,focus.Height/dpi*.038));
             modes=request=="Win+Shift+T"?5:request=="Win+Shift+R"?4:3;
@@ -104,15 +104,15 @@ sealed partial class Motion {
             if(!paintedPanel || button!=0 || !InPanelClip(px,py))return -1;
             double u=px/dpi-left;
             if(u<0 || u>=DockFixedWidth+fieldWidth || py<D(paintedTop) || py>=D(paintedTop+57))return -1;
-            double mode=u-8,query=u-293,option=u-314-fieldWidth;
-            if(mode>=0 && mode<264){
-                int index=(int)(mode/44);
-                if(HitRow(modesRow,py,left+30+44*index))return index;
+            double mode=u-DockInset,query=u-DockFieldX,option=query-fieldWidth-DockDivider;
+            if(mode>=0 && mode<6*DockStep){
+                int index=(int)(mode/DockStep);
+                if(HitRow(modesRow,py,left+DockInset+DockStep*(index+.5)))return index;
             }
             if(query>=0 && query<fieldWidth && HitRow(searchRow,py,px/dpi))return 6;
-            if(option>=0 && option<88){
-                int index=(int)(option/44);
-                if(HitRow(optionsRow,py,left+336+fieldWidth+44*index))return 7+index;
+            if(option>=0 && option<2*DockStep){
+                int index=(int)(option/DockStep);
+                if(HitRow(optionsRow,py,left+DockFieldX+fieldWidth+DockDivider+DockStep*(index+.5)))return 7+index;
             }
             return 9;
         }
@@ -131,7 +131,7 @@ sealed partial class Motion {
                 int hit=Hit(px,py);
                 if(pressed==hit && hit<9){
                     if(hit==8)Cancel();
-                    else if(hit==6){if(px/dpi-left<328)enter=true;}
+                    else if(hit==6){if(px/dpi-left<DockFieldX+35)enter=true;}
                     else chosen=hit;
                 }
                 pressed=-1;ReleaseCapture();EndInteraction();
@@ -173,7 +173,7 @@ sealed partial class Motion {
             panelClip=IntPtr.Zero;
             if(shadow<1){
                 double trim=width*(.35*(1-opening)+.19*closing)-32*shadow;
-                int diameter=D(57+64*shadow);
+                int diameter=D(2*DockRadius+64*shadow);
                 panelClip=CreateRoundRectRgn(D(left+trim),D(y-32*shadow),D(left+width-trim),D(y+57+32*shadow),diameter,diameter);
                 if(panelClip!=IntPtr.Zero)ExtSelectClipRgn(dc,panelClip,1);
             }
@@ -182,12 +182,9 @@ sealed partial class Motion {
             modesRow=new PanelRow(y+8+5*(1-m),Blend(a*m));
             searchRow=new PanelRow(y+8+5*(1-EaseIn(k/265)),Blend(a*LightProfile.Smooth(k,20,183)));
             optionsRow=new PanelRow(y+8+5*(1-o),Blend(a*o));
-            Layer(dc,modes,left+8,modesRow.Top,285,41,modesRow.Blend);
-            var text=sprites[1];
-            int tw=D(Math.Min(200,fieldWidth));
-            AlphaBlend(dc,D(left+293),D(searchRow.Top),tw,D(searchRow.Top+41)-D(searchRow.Top),text.dib.DC,0,0,
-                Math.Min(text.w,(int)Math.Round(text.w*fieldWidth/200)),text.h,searchRow.Blend);
-            Layer(dc,2,left+293+fieldWidth,optionsRow.Top,109,41,optionsRow.Blend);
+            Layer(dc,modes,left+DockInset,modesRow.Top,ModeLayerWidth,41,modesRow.Blend);
+            Layer(dc,1,left+DockFieldX,searchRow.Top,fieldWidth,41,searchRow.Blend);
+            Layer(dc,2,left+DockFieldX+fieldWidth,optionsRow.Top,OptionLayerWidth,41,optionsRow.Blend);
             RestoreDC(dc,saved);
             paintedTop=y;paintedPanel=true;
         }

@@ -11,7 +11,7 @@ Capture a highlight, copy subtitles or look up an object without leaving the vid
 ## Your first screenshot
 
 1. Run **Setup** and click **Install**. No admin rights needed. The app interface is in Russian.
-2. Try the gestures on the sample photo. Choose **Использовать ScreenPick по умолчанию** to enable Snipping Tool shortcuts and start ScreenPick at sign-in.
+2. Try the gestures on the sample photo. Enable Snipping Tool shortcuts and start ScreenPick at sign-in from the same window.
 3. Press **PrtSc** to capture the whole desktop or **Win + Shift + S** to select a region. Paste with **Ctrl + V**.
 
 | Capture a region | Point and blur |

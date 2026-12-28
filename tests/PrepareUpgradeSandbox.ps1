@@ -5,16 +5,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell may not populate $PSScriptRoot in parameter defaults.
-if (!$Installer) { $Installer = "$PSScriptRoot\..\out\Krusofiya-ScreenPick-1.1.8-x64-Setup.exe" }
-if (!$OutputDir) { $OutputDir = "$PSScriptRoot\..\out\Upgrade-117-118" }
+if (!$Installer) { $Installer = "$PSScriptRoot\..\out\Krusofiya-ScreenPick-1.1.9-x64-Setup.exe" }
+if (!$OutputDir) { $OutputDir = "$PSScriptRoot\..\out\Upgrade-118-119" }
 if (Test-Path -LiteralPath $OutputDir) { throw 'Specify a new output folder for the offline test.' }
-if ((Get-FileHash -LiteralPath $PreviousInstaller).Hash -ne '36C1F42BCCB109CC391918E4DFD6B20EE8670B4A68345EEF8ECE4897E62F41BF') {
+if ((Get-FileHash -LiteralPath $PreviousInstaller).Hash -ne '43A9B10E368094007EFFEE07481494843874DA5C135BB64444120C02520A6F81') {
     throw 'Legacy installer hash mismatch'
 }
 $currentHash = (Get-FileHash -LiteralPath $Installer).Hash
 $bin = (Resolve-Path -LiteralPath "$PSScriptRoot\..\bin").Path
-if ((Get-Item -LiteralPath "$bin\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.8.0') {
-    throw 'Build the matching 1.1.8 application first.'
+if ((Get-Item -LiteralPath "$bin\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.9.0') {
+    throw 'Build the matching 1.1.9 application first.'
 }
 
 # Share only the test and its input files. All writes and launches happen inside the guest.
@@ -40,7 +40,7 @@ if ((Get-FileHash -LiteralPath "$work\current.exe").Hash -ne (Get-Content -Liter
     throw 'New installer hash mismatch'
 }
 & "$work\tests\SetupTest.ps1" -Installer "$work\current.exe" -PreviousInstaller "$work\previous.exe"
-Write-Host 'PASS offline upgrade from 1.1.7 to 1.1.8' -ForegroundColor Green
+Write-Host 'PASS offline upgrade from 1.1.8 to 1.1.9' -ForegroundColor Green
 '@ | Set-Content -LiteralPath "$share\Run.ps1" -Encoding UTF8
 
 @"

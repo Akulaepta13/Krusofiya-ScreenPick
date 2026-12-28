@@ -155,6 +155,8 @@ sealed partial class Motion {
         translationOriginalButton.IsEnabled=hasResult;
         translationLanguageButton.IsEnabled=translationMoreButton.IsEnabled=hasResult || CanRetryTranslation;
         SelectTranslationAction(translationOriginalButton,showOriginal);
+        TranslationHelp(translationCopyButton,translationDetails?"Копировать выделение или весь текст":
+            showOriginal?"Копировать оригинал":"Копировать перевод");
         SelectTranslationAction(translationResultButton,!showOriginal);
         string details=translationDetails?"К экрану":"Весь текст";
         if(translationDetailsLabel.Text!=details){
@@ -366,6 +368,7 @@ sealed partial class Motion {
             translationDetailsField=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,
                 FontSize=15,BorderThickness=new Thickness(0),Padding=new Thickness(10),
                 VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            translationDetailsField.SetResourceReference(TextBox.SelectionBrushProperty,"SearchFocus");
             translationDetailsField.SetResourceReference(Control.ForegroundProperty,"InkColor");
             translationDetailsField.SetResourceReference(Control.BackgroundProperty,"Panel");
             if(!SystemParameters.HighContrast)

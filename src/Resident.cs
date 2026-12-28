@@ -21,20 +21,13 @@ sealed partial class Motion {
 #endif
     const int SleepNormal=41,SleepLocal=42;
 
-    static void ReadShortcuts(string[] lines,out string key,out bool enabled){
-        // Older profiles predate the snip flag and already used the system shortcuts.
-        key="";enabled=lines.Length!=0;
-        foreach(string line in lines){
-            if(line.StartsWith("key=",StringComparison.Ordinal))key=line.Substring(4);
-            if(line.StartsWith("snip=",StringComparison.Ordinal))enabled=line=="snip=1";
-        }
-    }
     static HashSet<string> ReadShotOptions(string[] lines){
         bool quiet,editor;
         return ReadShotOptions(lines,out quiet,out editor);
     }
     static HashSet<string> ReadShotOptions(string[] lines,out bool quiet,out bool editor,bool applyOutput=true){
         var apps=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string appearance="system";
         quiet=editor=false;
         if(applyOutput){Shots.Folder=null;Shots.ClipboardOnly=Shots.SortByApp=false;}
         foreach(string line in lines){
@@ -42,12 +35,17 @@ sealed partial class Motion {
             if(line.StartsWith("editorFirst=",StringComparison.Ordinal))editor=line=="editorFirst=1";
             if(line.StartsWith("localApp=",StringComparison.Ordinal) && line.Length>9)apps.Add(line.Substring(9));
             if(!applyOutput)continue;
+            if(line.StartsWith("theme=",StringComparison.Ordinal))appearance=line.Substring(6);
             if(line.StartsWith("clip=",StringComparison.Ordinal))Shots.ClipboardOnly=line=="clip=1";
             if(line.StartsWith("sort=",StringComparison.Ordinal))Shots.SortByApp=line=="sort=1";
             if(line.StartsWith("folder=",StringComparison.Ordinal)){
                 string path=line.Substring(7);
                 if(path.IndexOfAny(Path.GetInvalidPathChars())<0 && Path.IsPathRooted(path))Shots.Folder=path;
             }
+        }
+        if(applyOutput){
+            Shots.Animate=ReadShotPresentation(lines,SystemParameters.ClientAreaAnimation);
+            Shots.Theme=appearance;
         }
         return apps;
     }
@@ -132,15 +130,14 @@ sealed partial class Motion {
     }
     static Process WaitForShortcut(EventWaitHandle wake,EventWaitHandle settingsWake,EventWaitHandle videoWake,string options,bool local){
         var settings=ReadSettings()??new string[0];
-        string key;bool enabled;
-        ReadShortcuts(settings,out key,out enabled);
+        var map=ShortcutMap.Read(settings);
         double invoked=0;
         string request=null;
         var loop=new DispatcherFrame();
         var apps=ReadShotOptions(settings);
         Action<string> next=null;
         using(var first=new Immediate(settings))
-        using(var bindings=new Hotkeys(null,()=>next(key=="PrintScreen"?key:"extra")))
+        using(var bindings=new Hotkeys(null,()=>next("extra")))
         {
             next=value=>{
                 if(!loop.Continue){
@@ -151,9 +148,8 @@ sealed partial class Motion {
                 invoked=Immediate.Now;request=value;loop.Continue=false;
             };
             Action capture=()=>next("capture");
-            if(bindings.Bind(key))key=bindings.Active;
             bindings.VideoKey=RegionVideo.Available();
-            if(enabled)bindings.Snipping(next);
+            bindings.Configure(map,next);
             var registration=Listen(wake,capture);
             var preferences=Listen(settingsWake,()=>next("settings"));
             var video=Listen(videoWake,()=>next("video"));
@@ -162,7 +158,7 @@ sealed partial class Motion {
                 if(!listening)return;
                 listening=false;
                 registration.Unregister(null);preferences.Unregister(null);video.Unregister(null);
-                bindings.Bind("");
+                bindings.ReleaseRegistered();
             };
             try{
                 Dispatcher.PushFrame(loop);
@@ -177,7 +173,7 @@ sealed partial class Motion {
                 if(pending)invoked=Immediate.Now;
                 if(request=="settings" || request=="video" || request=="PrintScreen")return StartSession(request,options,false);
                 bindings.Cancel=first.Cancel;
-                return OpenCaptureSession(first,request,options,invoked,key);
+                return OpenCaptureSession(first,request,options,invoked,map.Gesture(request));
             }finally{release();}
         }
     }
@@ -228,7 +224,7 @@ sealed partial class Motion {
     static void WaitForFrame(int frames,LightHost opening=null,Motion drag=null){
         // Rendering precedes composition. Multiple callbacks can share the same timestamp.
         var painted=new DispatcherFrame();
-        var fallback=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(drag==null?85:380)};
+        var fallback=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(drag==null?85:380)};
         fallback.Tick+=delegate{painted.Continue=false;};
         TimeSpan? previous=null;
         EventHandler next=(s,e)=>{
@@ -293,7 +289,7 @@ sealed partial class Motion {
                 pump.Invoke((Action)delegate{
                     cover=new Immediate(settings);
                     bindings.Cancel=cover.Cancel;
-                    cover.Open("Win+Shift+S",Immediate.Now,"",layered);
+                    cover.Open("Win+Shift+S",Immediate.Now,bindings.AreaGesture,layered);
                 });
             }catch(InvalidOperationException){return false;}
             // The temporary shortcut pump keeps the native cover live during main XAML creation.
@@ -376,7 +372,6 @@ sealed partial class Motion {
                     Shots.SourceApp=ApplicationName(source);
                     if(ReviewShot(false,editor,local,apps,Shots.SourceApp))snip=FirstGesture.ReadPayload(pipe);
                     else{
-                        Shots.Animate=ReadShotPresentation(settings,SystemParameters.ClientAreaAnimation);
                         // A completed drag can be copied before WPF competes for the CPU.
                         // While the button is still down, prepare the preview in parallel.
                         Func<FirstGesture> capture=delegate{
@@ -444,10 +439,10 @@ sealed partial class Motion {
                 if(key=="capture")ui.Capture();
                 else if(key=="settings")ui.OpenPrefs();
                 else if(key=="video"){if(!ui.Recording)ui.ActivateKey("Win+Shift+R");}
-                else ui.ActivateKey(key=="extra"?ui.shortcut:key);
+                else ui.ActivateKey(key);
             }finally{if(promote)replay();}
         };
-        bindings=new Hotkeys(null,()=>dispatch(bindings.Active));
+        bindings=new Hotkeys(null,()=>dispatch("extra"));
         var settingsWake=new EventWaitHandle(false,EventResetMode.AutoReset,SettingsSignal);
         var videoWake=new EventWaitHandle(false,EventResetMode.AutoReset,VideoSignal);
         var video=Listen(videoWake,()=>dispatch("video"));
@@ -471,12 +466,9 @@ sealed partial class Motion {
                     MessageBox.Show(ex.Message,"Не удалось показать снимок");
                 }
                 prepared=null;published=null;
-                string shortcut;bool enabled;
-                ReadShortcuts(settings,out shortcut,out enabled);
-                bindings.Bind(shortcut);
                 bindings.VideoKey=RegionVideo.Available();
 #if !PREVIEW && !LOAD
-                if(enabled && !bindings.SnippingBeforeUi(dispatch)){
+                if(!bindings.Configure(ShortcutMap.Read(settings),dispatch,true)){
                     // The resident keeps handling input if Windows rejects the temporary hook.
                     createUi();ui.Setup(bindings,dispatch);
                 }
@@ -512,7 +504,7 @@ sealed partial class Motion {
                         pixels.Freeze();ui.StartFrame(pixels);ui.Dismiss(false);break;
 #endif
                     case "welcome":
-                        if(ui.snipKeys)Shots.Status("ScreenPick готов","Win + Shift + S   ·   Сделать снимок");
+                        if(bindings.Bound(ShortcutMap.Area))Shots.Status("ScreenPick готов",bindings.AreaGesture.Replace("+"," + ")+"   ·   Сделать снимок");
                         else ui.OpenPrefs();
                         break;
                     case "updated":ui.CreatePreferences(true).Show();break;
@@ -526,17 +518,22 @@ sealed partial class Motion {
                         }catch(Exception ex){Shots.Status("Не удалось снять экран",ex.Message);}
                         break;
                     case "video":ui.ActivateKey("Win+Shift+R");break;
-                    case "extra":ui.StartKey(ui.shortcut);break;
                     default:if(!nativeSnip)ui.StartKey(request);break;
                 }
                 if(pipe!=null){
                     // A drag already owned by the cover doesn't need a second fullscreen
                     // window, a layout pass or OCR. A click can still fall back to the panel.
                     int frameVersion=ui.version;
+                    bool opening=false;
                     if(nativeSnip)ui.SetApplication(ui.previous);
-                    else WaitForFrame(2,ui.edges.Started?ui.edges:null);
-                    bool nativeWave=request=="Win+Shift+S" && ui.fastEntry && ui.animate.IsChecked==true && ui.color;
-                    var first=snip??(nativeWave?FirstGesture.WhileRendering(Task.Run(()=>FirstGesture.Read(pipe))):FirstGesture.Read(pipe));
+                    else{
+                        bool visible=FirstGesture.WhileRendering(Task.Run((Func<bool>)pipe.ReadBoolean));
+                        opening=visible && ui.version==frameVersion && ui.fastEntry && ui.animate.IsChecked==true &&
+                            ui.color && LightProfile.Now-ui.firstLight<LightProfile.Lifetime;
+                        if(opening)ui.edges.PlayFrom(.86*ui.intensity,ui.firstLight);
+                        WaitForFrame(2,opening?ui.edges:null);
+                    }
+                    var first=snip??FirstGesture.WhileRendering(Task.Run(()=>FirstGesture.Read(pipe)));
                     if(first.button<0 || (!nativeSnip && !ui.host.IsVisible)){
                         Environment.ExitCode=ui.localSession?SleepLocal:SleepNormal;
                         return;
@@ -546,7 +543,8 @@ sealed partial class Motion {
                     if(!current)first.Activate(ui);
                     else if(request!="Win+Shift+S" || !first.FinishSnip(ui,screen)){
                         if(nativeSnip && ui.earlyFrame!=null)ui.StartKey(request);
-                        if(nativeWave)first.ResumeOpening(ui);
+                        // Input could have changed while the opening frame was composing.
+                        if(opening && (first.button!=0 || first.repeatShot))ui.edges.Stop();
                         first.Apply(ui);
                     }
                     if(ui.host.IsVisible && !ui.closingPanel && !ui.closed){

@@ -30,26 +30,28 @@ sealed partial class Motion {
     bool desktop,localSession,settingText,quiet,shiftReady,color=true,side,restoring,fromShortcut;
     bool searchLeft;
     double intensity=1.15;
-    string theme="system",activationKey;
+    string activationKey;
+    string theme {get{return Shots.Theme;}set{Shots.Theme=value;}}
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
     static void DisableWindowTransition(IntPtr window){
         const int transitionsForcedDisabled=3;
         int on=1;
         DwmSetWindowAttribute(window,transitionsForcedDisabled,ref on,sizeof(int));
     }
-    bool snipKeys,offline,checkLetters,captureInterface;
-    readonly Windows.UI.ViewManagement.UISettings systemColors=new Windows.UI.ViewManagement.UISettings();
+    bool offline,checkLetters,captureInterface;
+    ShortcutMap shortcuts=new ShortcutMap();
+    bool snipKeys {get{return shortcuts.Enabled;}set{shortcuts.Enabled=value;}}
+    string shortcut {get{return shortcuts.Keys[ShortcutMap.Extra];}set{shortcuts.Keys[ShortcutMap.Extra]=value;}}
+    string activationGesture;
+    Action<string> shortcutHandler;
     bool lightTheme,contrastTheme;
-    void ReadTheme(){
-        var foreground=systemColors.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground);
-        SetTheme(SystemParameters.HighContrast || theme=="system"?foreground.G<128:theme=="light");
-    }
+    void ReadTheme(){SetTheme(Shots.LightTheme);}
     void SetTheme(bool light){
         bool high=SystemParameters.HighContrast;
         if(lightTheme==light && contrastTheme==high)return;
         lightTheme=light;contrastTheme=high;
         surface.glass=Palette(host,light,high);
-        field.Background=new SolidColorBrush(light?Color.FromArgb(22,38,67,118):Color.FromArgb(34,255,255,255)){Opacity=.04};
+        field.Background=new SolidColorBrush(light?Color.FromArgb(22,28,86,120):Color.FromArgb(34,255,255,255)){Opacity=.04};
     }
     System.Collections.Generic.HashSet<string> localApps=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
     string sourceApp="";
@@ -90,7 +92,7 @@ sealed partial class Motion {
         Shots.SourceApp=sourceApp;
         ApplyPrivacy();
     }
-    string shortcut="",lang=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";
+    string lang=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";
     int editDelay=300;
     string mode="frame";
     IntPtr previous;
@@ -119,7 +121,6 @@ sealed partial class Motion {
             },DispatcherPriority.Input);
             return true;
         };
-        if(keys.Bind(shortcut))shortcut=keys.Active;
 #if !PREVIEW && !LOAD
         SetSnipKeys(snipKeys,sessionAction);
 #endif
@@ -130,20 +131,22 @@ sealed partial class Motion {
     }
     void StartKey(string chord){
         if(TryPrintDesktop(chord,animate.IsChecked==true,localSession,localApps,this))return;
-        activationKey=chord;fromShortcut=true;
+        activationGesture=shortcuts.Gesture(chord);
+        activationKey=chord=="extra" || chord=="second"?"Win+Shift+S":chord;fromShortcut=true;
         try{if(chord=="Win+Shift+R" && Recording)StopRecording();else Capture();}
-        finally{activationKey=null;fromShortcut=false;}
+        finally{activationGesture=activationKey=null;fromShortcut=false;}
     }
-    string SnipStatus {get;set;}
     void SetSnipKeys(bool enabled,Action<string> sessionAction=null){
+        shortcuts.Enabled=enabled;
+        shortcutHandler=sessionAction??ActivateKey;
         keys.VideoKey=Recording || RegionVideo.Available();
-        snipKeys=enabled && keys.Snipping(sessionAction??ActivateKey);
-        if(!enabled)keys.Snipping(null);
-        SnipStatus=snipKeys?"Включены":enabled?"Не удалось включить":"Отключены";
+        keys.Configure(shortcuts,shortcutHandler);
     }
-    bool SetShortcut(string gesture){
-        if(!keys.Bind(gesture.Trim()))return false;
-        shortcut=keys.Active;return true;
+    bool ApplyShortcuts(ShortcutMap next){
+        if(keys==null || !keys.Configure(next,shortcutHandler,false,true))return false;
+        shortcuts=next;
+        Persist();
+        return true;
     }
     void Quit(){if(!closed)host.Close();}
     static string[] ReadSettings(){
@@ -169,17 +172,19 @@ sealed partial class Motion {
     void LoadSettings(string[] lines=null,bool outputLoaded=false){
         try{
             if(lines==null)lines=ReadSettings();
-            if(lines==null || lines.Length==0)return;
-            ReadShortcuts(lines,out shortcut,out snipKeys);
+            if(lines==null || lines.Length==0){
+                if(!outputLoaded)Shots.Animate=animate.IsChecked==true;
+                return;
+            }
+            shortcuts=ShortcutMap.Read(lines);
             localApps=ReadShotOptions(lines,out quiet,out editorFirst,!outputLoaded);
-            animate.IsChecked=outputLoaded?Shots.Animate:ReadShotPresentation(lines,animate.IsChecked==true);
+            animate.IsChecked=Shots.Animate;
             captureInterface=Array.IndexOf(lines,"captureInterface=1")>=0;
             foreach(string row in lines){
                 var pair=row.Split(new[]{'='},2);
                 if(pair.Length!=2)continue;
                 string value=pair[1];bool on=value=="1";
                 switch(pair[0]){
-                    case "theme":theme=value=="light"||value=="dark"?value:"system";break;
                     case "warm":preload.IsChecked=on;break;
                     case "color":color=on;break;
                     case "searchLeft":searchLeft=on;break;
@@ -207,13 +212,14 @@ sealed partial class Motion {
         if(!desktop)return;
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
-            var lines=new System.Collections.Generic.List<string>{"guide=1","offline="+Flag(offline),"key="+shortcut,"snip="+Flag(snipKeys),"theme="+theme,"corner="+Shots.Corner,"anim="+Flag(animate.IsChecked==true),
+            var lines=new System.Collections.Generic.List<string>{"guide=1","offline="+Flag(offline),"theme="+theme,"corner="+Shots.Corner,"anim="+Flag(animate.IsChecked==true),
                 "searchLeft="+Flag(searchLeft),"warm="+Flag(preload.IsChecked==true),"quiet="+Flag(quiet),"color="+Flag(color),"light="+(int)Math.Round(intensity*100),
                 "lang="+lang,"folder="+Shots.Folder,"copy="+Flag(Shots.SaveCopy),
                 "editorFirst="+Flag(editorFirst),"previewMs="+Shots.PreviewMs,
                 "videoFps="+videoFps,"videoNvenc="+Flag(videoNvenc),"recordCursor="+Flag(recordCursor),"soundSystem="+Flag(soundSystem),
                 "soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
+            shortcuts.Save(lines);
             if(checkLetters)lines.Add("checkLetters=1");
             if(useGoogleTranslation)lines.Add("googleTranslation=1");
             if(captureInterface)lines.Add("captureInterface=1");
@@ -224,11 +230,12 @@ sealed partial class Motion {
             File.WriteAllLines(settingsFile,lines);
         }catch(Exception){Notice("Не удалось записать настройки");}
     }
-    static Button ActionButton(string caption,Action run){
+    static Button ActionButton(string caption,Action run,bool primary=false){
         var button=new Button{Width=double.NaN,Height=36,FontSize=14,FontWeight=FontWeights.SemiBold,
             Margin=new Thickness(3,2,3,2),MinWidth=48,Background=Brushes.Transparent};
         button.Content=new TextBlock{Text=caption,Margin=new Thickness(12,0,12,1),VerticalAlignment=VerticalAlignment.Center};
         System.Windows.Automation.AutomationProperties.SetName(button,caption);
+        if(primary)button.Tag="primary";
         button.SetResourceReference(Control.BackgroundProperty,"Highlight");
         button.Click+=delegate{run();};
         return button;
@@ -345,8 +352,6 @@ sealed partial class Motion {
             else if(fastEntry){
                 dock.IsHitTestVisible=true;
                 dock.Opacity=1;
-                if(activationKey!="Win+Shift+S" && animate.IsChecked==true && color)
-                    edges.PlayFrom(.86*intensity,firstLight);
             }else needsBar=true;
             host.Show();
             if(!host.ShowActivated)return;

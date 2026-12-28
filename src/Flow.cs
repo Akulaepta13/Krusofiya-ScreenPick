@@ -158,7 +158,7 @@ sealed partial class Motion {
     const int Duration=400;
     Point source,targetIcon;
     readonly TranslateTransform captionOffset=new TranslateTransform();
-    readonly RectangleGeometry dockCut=new RectangleGeometry{RadiusX=31,RadiusY=31};
+    readonly RectangleGeometry dockCut=new RectangleGeometry{RadiusX=DockRadius,RadiusY=DockRadius};
     readonly RectangleGeometry revealCut=new RectangleGeometry{RadiusX=31,RadiusY=31};
     Grid actions;
     DockPanel pageHeader;

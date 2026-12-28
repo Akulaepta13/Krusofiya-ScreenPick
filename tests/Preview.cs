@@ -59,9 +59,9 @@ sealed partial class Motion{
             input.Text="Канатная дорога";
             var attempt=boot;
             await Task.Delay(850);
-            File.AppendAllText(LogPath," widths "+compact+" "+field.ActualWidth+" "+expanded);
+            File.AppendAllText(LogPath," widths "+compact+" "+field.ActualWidth+" "+target);
             Snap("typed",960,0,184);
-            if(Math.Abs(field.ActualWidth-expanded)>1)throw new Exception("no expansion");
+            if(target<=compact || Math.Abs(field.ActualWidth-target)>1)throw new Exception("no expansion");
             input.Clear();
             input.Text="Как называется самая длинная канатная дорога в Альпах и сколько времени занимает подъём на вершину?";
             await Task.Delay(550);Snap("long",1120,0,230);

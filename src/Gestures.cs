@@ -31,7 +31,7 @@ sealed partial class Motion {
         }
         geometry.Freeze();marks.Data=geometry;
         var fill=marks.Fill as SolidColorBrush;
-        if(fill==null || fill.Color.A!=alpha)marks.Fill=new SolidColorBrush(Color.FromArgb(alpha,141,196,255));
+        if(fill==null || fill.Color.A!=alpha)marks.Fill=new SolidColorBrush(Color.FromArgb(alpha,107,220,213));
         if(marks.Parent==null)ink.Children.Add(marks);
     }
     static void MarkRow(StreamGeometryContext c,Rect b){
@@ -44,7 +44,7 @@ sealed partial class Motion {
         c.LineTo(b.TopLeft+dy,true,false);c.QuadraticBezierTo(b.TopLeft,b.TopLeft+dx,true,true);
     }
     readonly Selection selection=new Selection();
-    readonly Border hover=new Border{Background=new SolidColorBrush(Color.FromArgb(62,154,210,255)),CornerRadius=new CornerRadius(4)};
+    readonly Border hover=new Border{Background=new SolidColorBrush(Color.FromArgb(62,132,229,223)),CornerRadius=new CornerRadius(4)};
     LinearGradientBrush rim;
     Grid freeze;
     Image still;
@@ -174,9 +174,10 @@ sealed partial class Motion {
         surface.Visibility=Visibility.Hidden;
         sheet.HorizontalAlignment=HorizontalAlignment.Center;sheet.VerticalAlignment=VerticalAlignment.Center;
         sheet.Margin=new Thickness(0);
-        ctrlReady=!fromShortcut || !(activationKey??shortcut).Contains("Ctrl+") || (Keyboard.Modifiers&ModifierKeys.Control)==0;
-        shiftReady=activationKey=="Win+Shift+S" || !fromShortcut || !(activationKey??shortcut).Contains("Shift+") || (Keyboard.Modifiers&ModifierKeys.Shift)==0;
-        altReady=!fromShortcut || !(activationKey??shortcut).Contains("Alt+") || (Keyboard.Modifiers&ModifierKeys.Alt)==0;
+        string gesture=activationGesture??activationKey??shortcut;
+        ctrlReady=!fromShortcut || !gesture.Contains("Ctrl+") || (Keyboard.Modifiers&ModifierKeys.Control)==0;
+        shiftReady=!fromShortcut || !ShortcutMap.IgnoreShift(activationKey,gesture) || (Keyboard.Modifiers&ModifierKeys.Shift)==0;
+        altReady=!fromShortcut || !gesture.Contains("Alt+") || (Keyboard.Modifiers&ModifierKeys.Alt)==0;
         zoom=1;panX=panY=0;UpdateZoom();
         videoScreen=DefaultVideoScreen();
         qr=null;
@@ -444,7 +445,7 @@ sealed partial class Motion {
             Strip(new Point(PanelCenter,PanelArea.Top+146),Label(status),ActionButton("QR-код",ReadCode));return;
         }
         var actions=new List<FrameworkElement>{ActionButton("Выделить всё",SelectAllText),
-            ActionButton("QR-код",ReadCode),ActionButton("Языки OCR",delegate{Notice("На устройстве   "+LocalOcr.Languages);})};
+            ActionButton("QR-код",ReadCode),ActionButton("Доступные языки",delegate{Notice("На устройстве   "+LocalOcr.Languages);})};
         if(incomplete)actions.Add(Label("Распознана часть текста"));
         Strip(new Point(PanelCenter,PanelArea.Top+146),actions.ToArray());
     }
@@ -469,7 +470,7 @@ sealed partial class Motion {
             panel.Children.Add(item);
         }
         var pill=new Border{Background=(Brush)host.FindResource("Panel"),Padding=new Thickness(4),
-            BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromRgb(78,93,120)),CornerRadius=new CornerRadius(22),Child=panel};
+            BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromRgb(68,96,103)),CornerRadius=new CornerRadius(22),Child=panel};
         pill.Measure(new Size(Math.Max(1,area.Width-18),area.Height));
         var size=pill.DesiredSize;
         Canvas.SetLeft(pill,Math.Max(area.Left+8,Math.Min(center.X-size.Width*.5,area.Right-size.Width-8)));
@@ -1006,7 +1007,7 @@ sealed partial class Motion {
     }
     void TextActions(Point point,string status=null){
         bool local=UseLocalTranslation;
-        var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText)};
+        var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText,true)};
         if(!privateMode)items.Add(ActionButton("Найти",()=>Lookup(false)));
         if(!privateMode || local){
             var translate=ActionButton("Перевести",Translate);

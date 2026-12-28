@@ -87,8 +87,11 @@ sealed partial class Motion {
             RequirePref(PrefsOpen && keys.Assigning==null && shortcut=="Ctrl+Alt+S","cancel shortcut without closing preferences");
             start();keys.Assigning("Win+Shift+T");
             RequirePref(PrefsOpen && keys.Assigning==null && shortcut=="Ctrl+Alt+S","reserved shortcut");
+            start();keys.Assigning("PrintScreen");
+            RequirePref(PrefsOpen && keys.Assigning==null && shortcut=="Ctrl+Alt+S","PrtSc waits for confirmation");
             start();press(Key.F21);
             RequirePref(shortcut=="F21" && keys.Active=="F21" && File.ReadAllLines(settingsFile).Contains("key=F21"),"assigned and saved");
+            CheckPrintChoice(rows);
             RequirePref(owner.Bind("F22"),"reserve test shortcut");
             start();press(Key.F22);
             RequirePref(shortcut=="F21" && keys.Active=="F21" && File.ReadAllLines(settingsFile).Contains("key=F21"),"occupied shortcut preserves previous assignment");
@@ -119,6 +122,26 @@ sealed partial class Motion {
         var start=(Button)window.FindName("start");
         var trial=(Button)window.FindName("trial");
         RequirePref(start.TranslatePoint(new Point(),trial).Y>=trial.ActualHeight-1,"narrow setup actions wrap");
+    }
+    void CheckPrintChoice(StackPanel rows){
+        var area=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить · Выделить область");
+        RequirePref(area.FocusVisualStyle!=null && area.IsEnabled,"keyboard access");
+        string key=shortcut;
+        foreach(string gesture in new[]{"PrintScreen","Win+Shift+S","PrintScreen"}){
+            area.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            keys.Assigning(gesture);
+            RequirePref(shortcuts.Keys[ShortcutMap.Area]!=gesture,"exchange requires confirmation");
+            var exchange=Descendants<Button>(rows).Single(b=>b.Content as string=="Поменять местами" &&
+                ((FrameworkElement)b.Parent).Visibility==Visibility.Visible);
+            exchange.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            string other=gesture=="PrintScreen"?"Win+Shift+S":"PrintScreen";
+            RequirePref(shortcuts.Command(gesture)=="Win+Shift+S" && shortcuts.Command(other)=="PrintScreen","swap area and desktop");
+            var saved=File.ReadAllLines(settingsFile);
+            RequirePref(saved.Contains("hotArea="+gesture) && saved.Contains("hotDesktop="+other) &&
+                saved.Contains("key="+key) && saved.Contains("snip=1"),"save assignments independently");
+            LoadSettings();
+            RequirePref(shortcuts.Keys[ShortcutMap.Area]==gesture && shortcut==key && snipKeys,"reload assignments");
+        }
     }
     static void CheckPreferenceActions(StackPanel rows,int page){
         if(page==0){
@@ -155,7 +178,7 @@ sealed partial class Motion {
                 var titles=new HashSet<string>();
                 var button=(Button)window.FindName("start");
                 RequirePref(list.Items.Count==7 && list.SelectedIndex==0,"lesson count");
-                RequirePref(button.IsVisible && button.Content.ToString()=="Использовать ScreenPick по умолчанию","one-click setup");
+                RequirePref(button.IsVisible && button.Content.ToString()=="Включить клавиши и автозапуск","one-click setup");
                 for(int i=0;i<7;i++){
                     list.SelectedIndex=i;
                     RequirePref(!list.IsKeyboardFocusWithin || ((ListBoxItem)list.SelectedItem).IsKeyboardFocused,"lesson focus");
@@ -185,13 +208,13 @@ sealed partial class Motion {
         InitGestures();
         animate.IsChecked=false;
         RequirePref(!snipKeys && shortcut=="","new profile does not register shortcuts");
-        ReadShortcuts(new string[0],out shortcut,out snipKeys);
+        shortcuts=ShortcutMap.Read(new string[0]);
         RequirePref(!snipKeys && shortcut=="","resident with no profile");
         CheckGuide();
-        ReadShortcuts(new[]{"key=Ctrl+Alt+S"},out shortcut,out snipKeys);
+        shortcuts=ShortcutMap.Read(new[]{"key=Ctrl+Alt+S"});
         RequirePref(snipKeys && shortcut=="Ctrl+Alt+S","legacy shortcuts");
         CheckGuide();
-        ReadShortcuts(new[]{"snip=0","key=Ctrl+Alt+S"},out shortcut,out snipKeys);
+        shortcuts=ShortcutMap.Read(new[]{"snip=0","key=Ctrl+Alt+S"});
         RequirePref(!snipKeys && shortcut=="Ctrl+Alt+S","explicit opt-out");
         offline=false;
         RequirePref(intensity==1.15 && Path.GetFileName(settingsFile)=="prefs-settings.ini","default brightness and isolated settings");
@@ -303,6 +326,7 @@ sealed partial class Motion {
         }
         RequirePref(!PrefsOpen && !host.IsVisible && boot==null,"closed preferences");
         var saved=File.ReadAllLines(settingsFile);
+        RequirePref(saved.Contains("printArea=1"),"print action survives later preference writes");
         foreach(var line in new[]{"light=115","key=","folder="+target,"videoFolder="+target,"videoFps=30","recordCursor=0","soundSystem=1","soundMic=1","previewMs=5000","editorFirst=1","delay=650","theme=light","corner=3","lang=en","searchLeft=1"})
             RequirePref(saved.Contains(line),"missing "+line);
         Shots.PreviewMs=3600;videoFps=60;recordCursor=true;soundSystem=false;soundMic=false;editorFirst=false;editDelay=300;LoadSettings();

@@ -29,7 +29,7 @@ sealed partial class Motion {
     bool loaded,primeHome=true,priming,homeReady,firstPage;
     ulong primeNav;
     string expected;
-    double compact,expanded,panelWidth,widePanelWidth;
+    double compact,panelWidth,widePanelWidth;
     bool compactDock;
     BrowserHost web;
     Task<BrowserSession> boot;
@@ -80,6 +80,8 @@ sealed partial class Motion {
     internal Motion(bool first) {
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Motion.xaml"))
             host=(Window)XamlReader.Load(stream);
+        ScreenPick.KeyboardCue.Track(host);
+        ShapeDock(host);
         var screen=System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds;
         host.Left=screen.Left;host.Top=screen.Top;
         backdrop=Get<Grid>("backdrop");
@@ -109,14 +111,17 @@ sealed partial class Motion {
         };
         input.TextChanged+=delegate {
             bool any=input.Text.Length>0;
-            hint.Visibility=any?Visibility.Hidden:Visibility.Visible;
-            double end=any?expanded:compact;
-            if(!compactDock && input.Text.Length>33)end=Math.Min(PanelArea.Width-DockWidthReserve,
-                expanded+Math.Min(168,Math.Ceiling((input.Text.Length-33)/10.0)*56));
+            var visibility=any?Visibility.Hidden:Visibility.Visible;
+            if(hint.Visibility!=visibility){
+                hint.Visibility=visibility;
+                field.Background.BeginAnimation(Brush.OpacityProperty,Glide(field.Background.Opacity,any?1:.04,animate.IsChecked==true?165:1));
+            }
+            double end=compact;
+            if(input.Text.Length>4 && !compactDock)end=Math.Min(PanelArea.Width-DockWidthReserve,
+                input.Text.Length<=18?228:input.Text.Length<=26?284:340);
             if(end!=target) {
                 target=end;
                 field.BeginAnimation(FrameworkElement.WidthProperty,Glide(field.ActualWidth>0?field.ActualWidth:compact,end,animate.IsChecked==true?198:1));
-                field.Background.BeginAnimation(Brush.OpacityProperty,Glide(field.Background.Opacity,any?1:.04,animate.IsChecked==true?165:1));
             }
             if(any && !settingText && (translationWork!=null || translateScreenRequested))ClearSelection();
             if(any && !showing && dock.Clip!=null)dock.Clip=null;
@@ -177,21 +182,27 @@ sealed partial class Motion {
         host.ContentRendered+=delegate { Inspect(); };
 #endif
     }
-    const int DockFixedWidth=410, DockWidthReserve=DockFixedWidth+22, MinimumSearchWidth=115;
-    static bool UseCompactDock(double width){return width<DockWidthReserve+MinimumSearchWidth;}
+    // Match the XAML columns and the six layers baked by EntranceArt.
+    const int DockInset=8,DockStep=44,DockDivider=13,IdleSearchWidth=128;
+    const int ModeLayerWidth=6*DockStep+DockDivider,OptionLayerWidth=2*DockStep+DockDivider;
+    const int DockFieldX=DockInset+ModeLayerWidth,DockFixedWidth=DockFieldX+OptionLayerWidth+DockInset;
+    const int DockWidthReserve=DockFixedWidth+22;
+    static bool UseCompactDock(double width){return width<DockWidthReserve+IdleSearchWidth;}
     void FitLayout(){
         var area=PanelArea;
         compactDock=UseCompactDock(area.Width);
-        double room=area.Width-DockWidthReserve;
-        compact=compactDock?Math.Max(1,area.Width-40):Math.Min(room,Math.Max(127,Math.Min(215,area.Width*.13)));
-        expanded=compactDock?compact:Math.Min(room,Math.Max(200,Math.Min(380,area.Width*.26)));
+        double buttonWidth=compactDock?Math.Max(23,Math.Min(41,Math.Floor((area.Width-32)/8)-3)):41;
+        compact=compactDock?Math.Max((buttonWidth+3)*8,area.Width-40):IdleSearchWidth;
+        // Fill the second row without moving the loupe or the input.
+        double pad=12+(compactDock?(compact-(area.Width-40))*.5:0);
+        field.Padding=new Thickness(pad,7,pad,7);
+        Get<Canvas>("fieldOutline").Margin=new Thickness(-pad,-7,-pad,-7);
         Grid.SetRow(field,compactDock?1:0);
         Grid.SetColumn(field,compactDock?0:1);
         Grid.SetColumnSpan(field,compactDock?3:1);
         field.Margin=new Thickness(0,compactDock?4:0,0,0);
         var separatorVisibility=compactDock?Visibility.Collapsed:Visibility.Visible;
         Get<FrameworkElement>("modeSeparator").Visibility=Get<FrameworkElement>("optionSeparator").Visibility=separatorVisibility;
-        double buttonWidth=compactDock?Math.Max(23,Math.Min(41,Math.Floor((area.Width-32)/8)-3)):41;
         foreach(string name in new[]{"frame","video","lens","whole","type","translate","settings","exit"})
             Btn(name).Width=buttonWidth;
         field.BeginAnimation(FrameworkElement.WidthProperty,null);
@@ -235,7 +246,7 @@ sealed partial class Motion {
             delay+=40;
         }
         if(returning || compactDock || animate.IsChecked!=true)return;
-        var clip=new RectangleGeometry{RadiusX=32,RadiusY=32};
+        var clip=new RectangleGeometry{RadiusX=DockRadius,RadiusY=DockRadius};
         dock.Clip=clip;
         double w=compact+DockFixedWidth;
         var open=new RectAnimationUsingKeyFrames();

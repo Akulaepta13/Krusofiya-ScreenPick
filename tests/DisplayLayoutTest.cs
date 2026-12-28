@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32.SafeHandles;
 using Drawing=System.Drawing;
 
@@ -75,6 +76,50 @@ sealed partial class Motion {
                 CheckDisplay(requests==1 && Pixels(image).SequenceEqual(expected),"section failure must request the original stream once");
             }
             Console.WriteLine("PASS read-only frame packet, exact Bgr32 after both handles close and three openings");
+        }
+
+        internal static void CheckHandoff(){
+            CheckDisplay(WaveStart(1000,1002)==972 && WaveStart(1000,1120)==1088,
+                "desktop capture time must not skip the start of the wave");
+            using(var n=new Immediate(new[]{"anim=0"})){
+                // Hold the first background operation off the queue, as with a stalled dispatcher timer.
+                DispatcherOperation paused=null;
+                DispatcherHookEventHandler pause=(s,e)=>{
+                    if(paused!=null || e.Operation.Priority!=DispatcherPriority.Background)return;
+                    paused=e.Operation;
+                    paused.Priority=DispatcherPriority.Inactive;
+                };
+                var limit=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromSeconds(3)};
+                limit.Tick+=delegate{if(paused!=null)paused.Abort();};
+                n.owner.Hooks.OperationPosted+=pause;
+                limit.Start();
+                try{
+                    int count=0;
+                    n.owner.BeginInvoke((Action)(()=>n.Shortcut("settings")),DispatcherPriority.Input);
+                    var key=n.InvokeHandoff(true,delegate{count++;return n.pendingKey;});
+                    CheckDisplay(key=="settings" && count==1 && paused!=null && paused.Status==DispatcherOperationStatus.Completed,
+                        "a stalled handoff must yield to input, then complete exactly once");
+                }finally{limit.Stop();n.owner.Hooks.OperationPosted-=pause;}
+            }
+            foreach(string status in new[]{"shown","snipped\nshown"})
+            using(var n=new Immediate(new[]{"anim=0"}))
+            using(var reply=new StringReader(status))
+            using(var bytes=new MemoryStream())
+            using(var write=new BinaryWriter(bytes))
+            using(var read=new BinaryReader(bytes)){
+                n.handedOff=true;
+                n.Shortcut("Win+Shift+T");
+                n.owner.BeginInvoke((Action)(()=>n.Shortcut("Win+Shift+S")),DispatcherPriority.Normal);
+                // A pending input turn must not delay the final reply to the waiting child.
+                var input=n.owner.BeginInvoke((Action)(()=>n.Shortcut("settings")),DispatcherPriority.Input);
+                try{
+                    n.FinishTransfer(reply,write);
+                    bytes.Position=0;
+                    CheckDisplay(read.ReadString()=="Win+Shift+S" && bytes.Position==bytes.Length,
+                        "the last queued shortcut must reach the child before the dispatcher goes idle");
+                }finally{input.Abort();}
+            }
+            Console.WriteLine("PASS delayed wave, stalled handoff, pending input and repeated shortcut");
         }
 
         internal static void CheckOpening(){
@@ -185,9 +230,15 @@ sealed partial class Motion {
                 n.ignoreShift=true;
                 CheckDisplay(n.StartMode(true)==FrameStart.Panel,"idle opening must prepare WPF");
                 n.interaction.TrySetResult(true);
-                n.Begin(1,670,452);
-                n.dragStarted=new TaskCompletionSource<bool>();
                 n.entranceClock=System.Threading.Thread.CurrentThread;
+                n.started=Immediate.Now-730;
+                CheckDisplay(n.OpeningVisible() && !n.handedOff,"prepare the active wave while the cover still accepts input");
+                n.started=Immediate.Now-LightProfile.Lifetime;
+                CheckDisplay(!n.OpeningVisible(),"idle handoff must not restart the expired light");
+                n.started=Immediate.Now-730;
+                n.Begin(1,670,452);
+                CheckDisplay(!n.OpeningVisible(),"a drag must not restore the light");
+                n.dragStarted=new TaskCompletionSource<bool>();
                 n.SendPointer(512,380,295);
                 CheckDisplay(n.StartMode(true)==FrameStart.Snip && n.StartMode(false)==FrameStart.Panel &&
                     n.HoldsForFrame(true) && !n.HoldsForFrame(false) && n.x==380 && n.y==295 &&
@@ -310,14 +361,14 @@ sealed partial class Motion {
             if(System.Windows.Forms.SystemInformation.HighContrast)return;
             using(var native=new Immediate(new[]{"anim=0","theme=dark"})){
                 double dpi=Math.Max(1,GetDpiForWindow(native.Handle)/96d);
-                foreach(int logicalWidth in new[]{450,720}){
+                foreach(int logicalWidth in new[]{450,543,544,720}){
                     int width=(int)Math.Round(logicalWidth*dpi),height=(int)Math.Ceiling(80*dpi);
                     var bounds=new Drawing.Rectangle(0,0,width,height);
                     native.bounds=bounds;
                     native.screens=new[]{bounds};
                     native.initialCursor=bounds.Location;
                     native.LocatePanel("Win+Shift+S");
-                    bool compact=logicalWidth==450;
+                    bool compact=width/dpi<544;
                     int x=native.D(native.left+29),y=native.D(native.top+29);
                     CheckDisplay(native.Hit(x,y)==-1,"an unpainted panel cannot handle input");
                     using(var bitmap=new Dib(width,height)){
@@ -326,6 +377,13 @@ sealed partial class Motion {
                         Marshal.Copy(before,0,bitmap.Data,count);
                         native.DrawPanel(bitmap.DC,500,500);
                         CheckDisplay(native.Hit(x,y)==(compact?-1:0),"cold toolbar captured a hidden button or lost a visible one");
+                        if(!compact){
+                            int[] centers={30,74,118,162,206,250,349,448,492};
+                            for(int i=0;i<centers.Length;i++)
+                                CheckDisplay(native.Hit(native.D(native.left+centers[i]),y)==i,"cold toolbar hit "+Buttons[i]);
+                            CheckDisplay(native.Hit(native.D(native.left+286),y)==6 &&
+                                native.Hit(native.D(native.left+412),y)==6,"cold search edges");
+                        }
                         GdiFlush();
                         var after=new byte[count];
                         Marshal.Copy(bitmap.Data,after,0,count);
@@ -349,7 +407,7 @@ sealed partial class Motion {
                 CheckDisplay(native.chosen<0 && !native.cancelled,"backdrop press must not launch whole");
                 native.DrawPanel(native.buffer.DC,110,110);
                 y=native.D(native.paintedTop+29);
-                int settingsX=native.D(native.left+336+native.fieldWidth);
+                int settingsX=native.D(native.left+448);
                 CheckDisplay(native.Hit(native.D(native.left+30),y)==-1 && native.Hit(settingsX,y)==-1 && native.Hit(wholeX,y)==3,
                     "an opened icon must be clickable while clipped controls stay inactive");
                 native.SendPointer(513,wholeX,y);native.SendPointer(514,wholeX,y);
@@ -404,6 +462,7 @@ sealed partial class Motion {
         CheckFrameTransfer();
         CheckInterruptedOpening();
         Immediate.CheckSectionHandoff();
+        Immediate.CheckHandoff();
         Immediate.CheckOpening();
         Immediate.CheckEarlySnip();
         Immediate.CheckCompactEntrance();
@@ -491,7 +550,24 @@ sealed partial class Motion {
         var ui=new Motion(false);
         try{
             var root=ui.Get<Grid>("root");
-            foreach(int width in new[]{1220,450,375,320}){
+            var video=ui.Get<Border>("videoBar");
+            video.Visibility=ui.back.Visibility=Visibility.Visible;
+            ui.Get<TextBlock>("soundState").Visibility=Visibility.Collapsed;
+            root.Measure(new Size(1000,720));
+            root.Arrange(new Rect(0,0,1000,720));
+            root.UpdateLayout();
+            Action<FrameworkElement,Button,bool,double> checkInset=(surface,button,left,inset)=>{
+                var origin=button.TranslatePoint(new Point(),surface);
+                double side=left?origin.X:surface.ActualWidth-origin.X-button.ActualWidth;
+                CheckDisplay(Math.Abs(origin.Y-inset)<1e-6 && Math.Abs(side-inset)<1e-6,
+                    button.Name+" inset "+side+" x "+origin.Y);
+            };
+            checkInset(video,ui.Btn("screenVideo"),true,6);
+            checkInset(video,ui.Btn("micSound"),false,6);
+            checkInset(ui.sheet,ui.back,true,11);
+            checkInset(ui.sheet,ui.Btn("dismiss"),false,11);
+            video.Visibility=ui.back.Visibility=Visibility.Collapsed;
+            foreach(int width in new[]{1220,720,544,543,450,375,320}){
                 var first=new Drawing.Rectangle(0,0,width,430);
                 var second=new Drawing.Rectangle(width,40,width,430);
                 var bounds=new Drawing.Rectangle(0,0,2*width,470);
@@ -505,11 +581,27 @@ sealed partial class Motion {
                         var box=new Rect(control.TranslatePoint(new Point(),root),control.RenderSize);
                         CheckDisplay(ui.PanelArea.Contains(box),"capture toolbar crossed the display edge: "+control.Name+" "+box);
                     }
+                    // WPF can constrain the host and transform fractional coordinates across displays.
+                    double available=ui.PanelArea.Width;
+                    const double tolerance=1e-6;
+                    CheckDisplay(ui.compactDock==(available<544),"toolbar row count");
+                    if(!ui.compactDock){
+                        double settingsX=Center(ui.Btn("settings"),ui.dock).X;
+                        CheckDisplay(Math.Abs(ui.dock.ActualWidth-522)<tolerance && Math.Abs(ui.field.ActualWidth-128)<tolerance &&
+                            Math.Abs(ui.input.ActualWidth-76)<tolerance && Math.Abs(settingsX-448)<tolerance,
+                            "WPF toolbar must match the first frame: "+ui.dock.RenderSize+", field "+ui.field.RenderSize+", settings "+settingsX);
+                        foreach(int length in new[]{1,4,5,18,19,26,27,1500,0}){
+                            ui.input.Text=new string('я',length);
+                            int wanted=length<=4?128:length<=18?228:length<=26?284:340;
+                            CheckDisplay(ui.target==Math.Min(available-416,wanted),"search width for "+length+" characters");
+                        }
+                    }
                     var expand=ui.Btn("expand");
                     double before=ui.sheet.Width;
                     expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    CheckDisplay(width>=1220?expand.Visibility==Visibility.Visible && ui.sheet.Width>before:
-                        expand.Visibility==Visibility.Collapsed && ui.sheet.Width==before,"search width toggle cannot widen the window");
+                    double expanded=Math.Min(available-48,1080);
+                    CheckDisplay(expanded>before?expand.Visibility==Visibility.Visible && ui.sheet.Width==expanded:
+                        expand.Visibility==Visibility.Collapsed && ui.sheet.Width==before,"wrong search width toggle at "+available);
                 }
             }
         }finally{ui.host.Close();}

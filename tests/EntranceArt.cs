@@ -32,6 +32,7 @@ sealed partial class Motion {
         using(var output=new BinaryWriter(new DeflateStream(file,CompressionMode.Compress))){
             Window window;
             using(var source=File.OpenRead(@"src\Motion.xaml"))window=(Window)XamlReader.Load(source);
+            ShapeDock(window);
             var root=(Grid)window.Content;
             var dock=(Grid)window.FindName("dock");
             var tools=(FrameworkElement)window.FindName("tools");
@@ -42,7 +43,9 @@ sealed partial class Motion {
             Palette(window,light,false);
             tools.Opacity=0;
             root.Measure(area);root.Arrange(new Rect(area));root.UpdateLayout();
-            if(Math.Abs(dock.ActualWidth-610)>.01 || Math.Abs(dock.ActualHeight-57)>.01)
+            if(Math.Abs(dock.ActualWidth-522)>.01 || Math.Abs(dock.ActualHeight-57)>.01 ||
+               field.ActualWidth!=128 || field.TranslatePoint(new Point(),dock).X!=285 ||
+               ((FrameworkElement)window.FindName("options")).ActualWidth!=101)
                 throw new Exception("Update early toolbar geometry for "+dock.RenderSize);
             Bake(output,dock,32);
             tools.Opacity=1;

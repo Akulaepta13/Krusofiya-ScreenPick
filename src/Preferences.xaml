@@ -1,4 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:sp="clr-namespace:ScreenPick;assembly=@assembly"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  Title="Настройки ScreenPick" Width="936" Height="680" MinWidth="768" MinHeight="408"
  WindowStyle="None" AllowsTransparency="True" WindowStartupLocation="CenterScreen" Background="{DynamicResource Paper}"
@@ -12,23 +13,31 @@
    <Setter Property="FocusVisualStyle"><Setter.Value>
     <Style TargetType="Control">
      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
-      <Border BorderBrush="{DynamicResource Focus}" BorderThickness="2" CornerRadius="11"/>
+      <Border Visibility="{DynamicResource KeyboardCue}" BorderBrush="{DynamicResource Focus}" BorderThickness="2" CornerRadius="11"/>
      </ControlTemplate></Setter.Value></Setter>
     </Style>
    </Setter.Value></Setter>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Margin" Value="0,2"/>
-   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+   <Setter Property="FontWeight" Value="Normal"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="ListBoxItem">
-     <Border Name="item" Background="Transparent" Padding="10,10" CornerRadius="11" BorderBrush="Transparent" BorderThickness="2">
-      <ContentPresenter/>
+     <Border Name="item" Background="Transparent" Padding="12,9" CornerRadius="11">
+      <Grid>
+       <Border Name="active" Background="{DynamicResource Accent}" CornerRadius="2" HorizontalAlignment="Left" Margin="-8,0,0,0" Width="2" Height="19" Visibility="Hidden"/>
+       <ContentPresenter/>
+      </Grid>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="item" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="item" Property="Background" Value="{DynamicResource Hover}"/>
+       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      </Trigger>
       <Trigger Property="IsSelected" Value="True">
-       <Setter TargetName="item" Property="Background" Value="{DynamicResource Selection}"/>
-       <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
+       <Setter TargetName="item" Property="Background" Value="{DynamicResource NavSelection}"/>
+       <Setter TargetName="active" Property="Visibility" Value="Visible"/>
+       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
        <Setter Property="FontWeight" Value="SemiBold"/>
       </Trigger>
      </ControlTemplate.Triggers>
@@ -39,38 +48,47 @@
    <Setter Property="FocusVisualStyle"><Setter.Value>
     <Style TargetType="Control">
      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
-      <Border BorderBrush="{DynamicResource Focus}" BorderThickness="2" CornerRadius="9">
-       <Border BorderBrush="{DynamicResource OnAccent}" BorderThickness="1" CornerRadius="7"/>
-      </Border>
+      <sp:SmoothBorder Visibility="{DynamicResource KeyboardCue}" BorderBrush="{DynamicResource Focus}" BorderThickness="2" CornerRadius="9">
+       <sp:SmoothBorder BorderBrush="{DynamicResource OnAccent}" BorderThickness="1" CornerRadius="7"/>
+      </sp:SmoothBorder>
      </ControlTemplate></Setter.Value></Setter>
     </Style>
    </Setter.Value></Setter>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="MinHeight" Value="36"/>
    <Setter Property="HorizontalContentAlignment" Value="Center"/>
-   <Setter Property="Padding" Value="13,5"/>
+   <Setter Property="Padding" Value="14,5"/>
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="Background" Value="{DynamicResource Hover}"/>
-   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Outline}"/>
    <Setter Property="FontSize" Value="14"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="ButtonBase">
-     <Border Name="bg" CornerRadius="9" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <sp:SmoothBorder Name="bg" CornerRadius="9" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
-     </Border>
+     </sp:SmoothBorder>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Background" Value="{DynamicResource Selection}"/><Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="bg" Property="Background" Value="{DynamicResource Selection}"/>
+       <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
+      </Trigger>
       <Trigger Property="ToggleButton.IsChecked" Value="True">
-       <Setter TargetName="bg" Property="Background" Value="{DynamicResource Accent}"/>
-       <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
-       <Setter Property="FontWeight" Value="SemiBold"/>
+       <Setter TargetName="bg" Property="Background" Value="{DynamicResource WaveAction}"/>
+       <Setter Property="Foreground" Value="{DynamicResource WaveActionInk}"/>
       </Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="bg" Property="Opacity" Value=".78"/></Trigger>
+      <MultiTrigger>
+       <MultiTrigger.Conditions>
+        <Condition Property="IsEnabled" Value="False"/>
+        <Condition Property="ToggleButton.IsChecked" Value="True"/>
+       </MultiTrigger.Conditions>
+       <Setter TargetName="bg" Property="Background" Value="{DynamicResource Hover}"/>
+       <Setter TargetName="bg" Property="BorderBrush" Value="{DynamicResource DisabledInk}"/>
+       <Setter Property="Foreground" Value="{DynamicResource DisabledInk}"/>
+      </MultiTrigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
-  </Style>
-  <Style TargetType="Button" BasedOn="{StaticResource Action}">
    <Style.Triggers>
     <Trigger Property="IsEnabled" Value="False">
      <Setter Property="Cursor" Value="Arrow"/>
@@ -80,18 +98,41 @@
     </Trigger>
    </Style.Triggers>
   </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource Action}"/>
   <Style x:Key="Shortcut" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-   <Setter Property="Background" Value="{DynamicResource Accent}"/>
-   <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+   <Setter Property="Background" Value="{DynamicResource WaveAction}"/>
+   <Setter Property="Foreground" Value="{DynamicResource WaveActionInk}"/>
+   <Setter Property="MaxWidth" Value="214"/>
+   <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+    <DockPanel>
+     <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Width="18" Height="14" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M1 1H17V13H1Z M4 5H4.1M7.3 5H7.4M10.6 5H10.7M14 5H14.1M6 9H12" Margin="0,0,9,0" VerticalAlignment="Center"/>
+     <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/>
+    </DockPanel>
+   </DataTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="RadioButton" BasedOn="{StaticResource Action}"><Setter Property="Background" Value="Transparent"/></Style>
+  <Style x:Key="AssignShortcut" TargetType="Button" BasedOn="{StaticResource Shortcut}">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style TargetType="RadioButton" BasedOn="{StaticResource Action}">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="MinHeight" Value="34"/>
+   <Setter Property="FontWeight" Value="Normal"/>
+   <Style.Triggers>
+    <Trigger Property="IsEnabled" Value="False">
+     <Setter Property="BorderBrush" Value="Transparent"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
   <Style TargetType="CheckBox">
    <!-- Extend the hit target into the group's side padding. Keyboard focus follows the full row. -->
-   <Setter Property="Margin" Value="-12,0"/>
+   <Setter Property="Margin" Value="-8,0"/>
    <Setter Property="FocusVisualStyle"><Setter.Value>
     <Style TargetType="Control">
      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
-      <Border BorderBrush="{DynamicResource Focus}" BorderThickness="2" Margin="4" CornerRadius="11"/>
+      <sp:SmoothBorder Visibility="{DynamicResource KeyboardCue}" BorderBrush="{DynamicResource Focus}" BorderThickness="2" Margin="4" CornerRadius="16"/>
      </ControlTemplate></Setter.Value></Setter>
     </Style>
    </Setter.Value></Setter>
@@ -99,10 +140,10 @@
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="CheckBox">
-     <Border Background="Transparent" Padding="17,11" MinHeight="54">
+     <Border Background="Transparent" Padding="17,11,15,11" MinHeight="52">
       <DockPanel>
-       <Border Name="track" DockPanel.Dock="Right" Height="24" Width="43" VerticalAlignment="Center" Margin="14,0,0,0" Background="{DynamicResource Hover}" BorderThickness="1" BorderBrush="{DynamicResource Muted}" CornerRadius="12">
-        <Ellipse Name="thumb" Fill="{DynamicResource Muted}" Width="16" Height="16" Margin="3,0" HorizontalAlignment="Left"/>
+       <Border Name="track" DockPanel.Dock="Right" Height="23" Width="42" UseLayoutRounding="False" VerticalAlignment="Center" Margin="14,0,0,0" Background="{DynamicResource Hover}" BorderThickness="1" BorderBrush="{DynamicResource Muted}" CornerRadius="11.5">
+        <Ellipse Name="thumb" Fill="{DynamicResource Muted}" Width="15" Height="15" Margin="3" HorizontalAlignment="Left"/>
        </Border>
        <ContentPresenter VerticalAlignment="Center"/>
       </DockPanel>
@@ -115,6 +156,7 @@
        <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/>
       </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="track" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
@@ -125,94 +167,89 @@
    <Setter Property="Padding" Value="15,8"/>
    <Setter Property="Margin" Value="0,0,10,6"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="BorderThickness" Value="1"/>
    <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="Button">
      <Grid>
-      <Border CornerRadius="11" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"/>
-      <Border Name="over" CornerRadius="11" Background="{TemplateBinding Foreground}" Opacity="0"/>
+      <sp:SmoothBorder CornerRadius="12" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"/>
+      <sp:SmoothBorder Name="over" CornerRadius="12" Background="{TemplateBinding Foreground}" Opacity="0"/>
       <StackPanel Margin="{TemplateBinding Padding}" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
        <Viewbox Width="18" Height="18" Margin="0,0,9,0">
         <Path Width="24" Height="24" Stroke="{TemplateBinding Foreground}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}"/>
        </Viewbox>
        <ContentPresenter VerticalAlignment="Center"/>
       </StackPanel>
-      <Border Name="focus" Visibility="Hidden" CornerRadius="14" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource Focus}"/>
+      <sp:SmoothBorder Name="focus" Visibility="Hidden" CornerRadius="15" Margin="-3" BorderThickness="2" BorderBrush="{DynamicResource Focus}"/>
      </Grid>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="over" Property="Opacity" Value=".075"/></Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="over" Property="Opacity" Value=".16"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="focus" Property="Visibility" Value="{DynamicResource KeyboardCue}"/></Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".68"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
   </Style>
   <Style x:Key="FeaturePrimary" TargetType="Button" BasedOn="{StaticResource FeatureAction}">
-   <Setter Property="Background" Value="{DynamicResource Accent}"/>
-   <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
-   <Setter Property="BorderBrush" Value="{DynamicResource Accent}"/>
+   <Setter Property="Background" Value="{DynamicResource WaveAction}"/>
+   <Setter Property="Foreground" Value="{DynamicResource WaveActionInk}"/>
+   <Setter Property="BorderThickness" Value="0"/>
   </Style>
   <DataTemplate x:Key="FeatureCard">
-   <Border Background="{DynamicResource Group}" CornerRadius="19" BorderThickness="1" BorderBrush="{DynamicResource Rule}" Margin="0,0,0,16">
-    <Grid Name="body">
-     <Grid IsHitTestVisible="False">
+   <Border Background="{DynamicResource Group}" CornerRadius="19" BorderThickness="1" BorderBrush="{DynamicResource Outline}" Margin="0,0,0,16">
+    <Grid Name="body" Background="{DynamicResource Sky}">
+     <Grid IsHitTestVisible="False" Visibility="{DynamicResource Illustration}">
       <Grid.ColumnDefinitions><ColumnDefinition Width="52*"/><ColumnDefinition Width="48*"/></Grid.ColumnDefinitions>
       <Grid Grid.Column="1" Name="picture" ClipToBounds="True">
        <Grid.OpacityMask><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="Transparent" Offset="0"/><GradientStop Color="#A0000000" Offset=".44"/><GradientStop Color="Black" Offset=".83"/>
+        <GradientStop Color="Transparent" Offset="0"/><GradientStop Color="#60000000" Offset=".27"/><GradientStop Color="Black" Offset=".62"/>
        </LinearGradientBrush></Grid.OpacityMask>
       </Grid>
      </Grid>
-     <StackPanel Margin="23,21,14,15">
+     <StackPanel Margin="22,22,14,16" VerticalAlignment="Center">
       <StackPanel Name="words">
        <DockPanel>
-        <Viewbox Name="symbolBox" Width="23" Height="23" VerticalAlignment="Center" Margin="0,1,10,0">
-         <Path Name="symbol" Width="24" Height="24" StrokeThickness="2" Stroke="{DynamicResource Accent}" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin=".5,.5"/>
+        <Viewbox Name="symbolBox" Width="25" Height="25" VerticalAlignment="Center" Margin="0,1,10,0">
+         <Path Name="symbol" Width="24" Height="24" StrokeThickness="2" Stroke="{DynamicResource Ink}" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin=".5,.5"/>
         </Viewbox>
-        <TextBlock Name="headline" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="23" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock Name="headline" FontFamily="Segoe UI Variable Display, Segoe UI" FontWeight="SemiBold" FontSize="24" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
        </DockPanel>
        <TextBlock Name="details" Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
       </StackPanel>
-      <WrapPanel Margin="0,22,0,0">
+      <WrapPanel Margin="0,21,0,0">
        <Button Name="primary" Style="{StaticResource FeaturePrimary}"/>
-       <Button Name="secondary" Style="{StaticResource FeatureAction}"/>
+       <Button Name="secondary" Style="{StaticResource FeatureAction}" Background="{DynamicResource Group}" BorderBrush="{DynamicResource Outline}"/>
       </WrapPanel>
      </StackPanel>
     </Grid>
    </Border>
   </DataTemplate>
-  <LinearGradientBrush x:Key="NightSky" StartPoint=".18,1" EndPoint=".81,.06">
-   <GradientStop Color="#112542"/><GradientStop Offset=".5" Color="#163964"/><GradientStop Offset="1" Color="#122443"/>
+  <SolidColorBrush x:Key="NightSky" Color="#1C2C45"/>
+  <SolidColorBrush x:Key="DaySky" Color="#E4EFFD"/>
+  <LinearGradientBrush x:Key="Dusk" StartPoint=".5,0" EndPoint=".48,1">
+   <GradientStop Color="#14274A"/><GradientStop Offset=".42" Color="#28457F"/><GradientStop Offset=".66" Color="#DD8299"/>
+   <GradientStop Offset=".83" Color="#FFCD92"/><GradientStop Offset="1" Color="#4969B5"/>
   </LinearGradientBrush>
-  <LinearGradientBrush x:Key="DaySky" StartPoint=".05,.25" EndPoint=".97,.63">
-   <GradientStop Color="#F0FAFF"/><GradientStop Offset=".6" Color="#8FC4FF"/><GradientStop Offset="1" Color="#639DDB"/>
+  <LinearGradientBrush x:Key="Dawn" StartPoint=".5,0" EndPoint=".48,1">
+   <GradientStop Color="#79ADE5"/><GradientStop Offset=".43" Color="#A8D5F6"/>
+   <GradientStop Offset=".69" Color="#FFCDAC"/><GradientStop Offset="1" Color="#FFE5AA"/>
   </LinearGradientBrush>
   <DataTemplate x:Key="ReleaseArt">
    <Viewbox Stretch="UniformToFill" HorizontalAlignment="Right">
-    <Canvas Width="320" Height="174" Background="{DynamicResource Sky}">
-     <Canvas.Resources>
-      <LinearGradientBrush x:Key="ribbon" StartPoint=".04,1" EndPoint=".89,0">
-       <GradientStop Color="#3067EB" Offset="0"/><GradientStop Color="#56D9FE" Offset=".49"/>
-       <GradientStop Color="#72F7D1" Offset=".72"/><GradientStop Color="#FFD48A" Offset=".94"/>
-      </LinearGradientBrush>
-     </Canvas.Resources>
-     <Ellipse Width="282" Height="255" Canvas.Top="-44" Canvas.Left="75">
-      <Ellipse.Fill><RadialGradientBrush>
-       <GradientStop Color="#A647A7EC"/><GradientStop Offset="1" Color="#004D93FF"/>
-      </RadialGradientBrush></Ellipse.Fill>
-     </Ellipse>
-     <Path Fill="{StaticResource ribbon}" Opacity=".2" Data="M0 144C99 200 159 176 233 109S319 41 345 45V182H0Z"/>
-     <Path Stroke="{StaticResource ribbon}" StrokeThickness="1" Opacity=".54" Data="M0 144C99 200 159 176 233 109S319 41 345 45"/>
-     <Path Fill="{StaticResource ribbon}" Opacity=".25" Data="M0 80C116 78 172 229 337 81L343 125C155 249 111 88 0 105Z"/>
-     <Path Stroke="{StaticResource ribbon}" StrokeThickness="1.3" Opacity=".86" Data="M0 80C116 78 172 229 337 81"/>
-     <Path Stroke="#83DFF9" StrokeThickness=".8" Opacity=".35" Data="M12 105C118 63 207 232 339 107M16 126C126 220 205 105 247 61S289 30 320 25"/>
-     <Ellipse Width="126" Height="126" Canvas.Left="149" Canvas.Top="18" Stroke="#4BBAE9FF" StrokeThickness=".9"/>
-     <Ellipse Width="158" Height="158" Canvas.Left="133" Canvas.Top="2" Stroke="#27BAE9FF" StrokeThickness=".9"/>
-     <Ellipse Width="98" Height="98" Canvas.Left="163" Canvas.Top="32" Fill="#17154494" Stroke="#6ADEF2FF" StrokeThickness="1"/>
-     <Image Name="dove" Width="66" Height="66" Canvas.Left="178" Canvas.Top="47" RenderOptions.BitmapScalingMode="HighQuality"/>
-     <Path Fill="#D4F9FF" Data="M263 26Q264 34 271 34Q264 35 263 42Q262 35 255 34Q262 33 263 26Z M138 92Q139 97 144 98Q139 99 138 104Q137 99 132 98Q137 97 138 92Z"/>
-     <Path Stroke="#A9DDFD" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M98 47h.1M150 28h.1M291 118h.1M306 27h.1M250 149h.1M115 136h.1"/>
+    <Canvas Width="320" Height="174" Background="{DynamicResource Horizon}">
+     <Image Name="dove" Visibility="Collapsed"/>
+     <Rectangle Fill="White" Width="53" Height="53" Canvas.Left="188" Canvas.Top="39" RenderOptions.BitmapScalingMode="HighQuality">
+      <Rectangle.OpacityMask><ImageBrush ImageSource="{Binding Source,ElementName=dove}"/></Rectangle.OpacityMask>
+     </Rectangle>
+     <Path Fill="#EFFAFF" Data="M263 26Q264 34 271 34Q264 35 263 42Q262 35 255 34Q262 33 263 26Z M138 72Q139 77 144 78Q139 79 138 84Q137 79 132 78Q137 77 138 72Z"/>
+     <Path Stroke="#BDDFFF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M95 41h.1M150 28h.1M292 64h.1M305 22h.1M245 88h.1M179 94h.1M164 49h.1M232 22h.1"/>
+     <Path Fill="#BB6D89" Data="M0 117L53 101 123 125 161 109 184 120 198 117 228 131 320 105V174H0Z"/>
+     <Path Fill="#405183" Data="M0 112L43 87 52 93 76 84 118 119 137 114 174 135 218 121 239 105 246 106 273 82 302 108 311 105 320 108V174H0Z"/>
+     <Path Fill="#FFE1AA" Data="M213 124L239 105 246 106 273 82 302 108 280 96 283 103 270 94 264 104 264 99 245 115 247 110Z"/>
+     <Path Fill="#263359" Data="M0 98L73 126 99 122 126 135 147 131 198 149 242 134 265 135 320 112V174H0Z"/>
+     <Path Stroke="#889ACFFF" StrokeThickness=".9" Data="M0 150C85 87 163 204 331 108"/>
+     <Path Fill="#14213F" Data="M0 104L113 147 171 157 208 162 249 154 268 156 320 138V174H0Z"/>
     </Canvas>
    </Viewbox>
   </DataTemplate>
@@ -221,43 +258,22 @@
     <Grid.Resources>
      <Style TargetType="Button" BasedOn="{StaticResource Action}">
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Padding" Value="6,7"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="Padding" Value="7,11"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Style.Triggers>
        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".6"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
       </Style.Triggers>
      </Style>
-     <Style x:Key="IconFinish" TargetType="Border">
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush"><Setter.Value>
-       <LinearGradientBrush StartPoint=".38,0" EndPoint=".62,1">
-        <GradientStop Color="#A7FFFFFF"/><GradientStop Offset=".42" Color="#4BB7C7E7"/><GradientStop Offset="1" Color="#387887A7"/>
-       </LinearGradientBrush>
-      </Setter.Value></Setter>
-      <Setter Property="Background"><Setter.Value>
-       <LinearGradientBrush StartPoint=".44,0" EndPoint=".56,1">
-        <GradientStop Color="#40FFFFFF"/><GradientStop Offset=".42" Color="#00FFFFFF"/>
-        <GradientStop Offset=".74" Color="#00000000"/><GradientStop Offset="1" Color="#43000000"/>
-       </LinearGradientBrush>
-      </Setter.Value></Setter>
-     </Style>
     </Grid.Resources>
-    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
-    <Border Grid.Column="1" Background="{DynamicResource Rule}" Margin="0,10" Width="1"/>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Button Name="vpn" AutomationProperties.Name="Krusofiya VPN" Tag="Для всех устройств">
-     <Border Name="happ" Width="44" Height="44" CornerRadius="12" RenderOptions.BitmapScalingMode="HighQuality">
-      <Border Style="{StaticResource IconFinish}"/>
-     </Border>
+     <Border Name="happ" Width="40" Height="40" CornerRadius="12" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Button>
     <Button Name="day" Grid.Column="2" AutomationProperties.Name="Day by Day" Tag="Финансы на Android">
-     <Border Width="44" Height="44" CornerRadius="12">
-      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-       <GradientStop Color="#1D2955"/><GradientStop Offset=".6" Color="#19224A"/><GradientStop Offset="1" Color="#151C3A"/>
-      </LinearGradientBrush></Border.Background>
-      <Border Style="{StaticResource IconFinish}">
+     <Border Width="40" Height="40" CornerRadius="12" Background="#19224A">
        <Path Fill="#F2ECDF" Stretch="Uniform" Margin="8" Data="F1 M44.22 39.07 70.59 35.36 71.2 39.64 44.83 43.35ZM52.65 55.27 67.25 53.22 67.83 57.34 53.23 59.39ZM53.68 62.25 68.36 60.19 68.94 64.31 54.25 66.37ZM54.26 33.84 59.38 33.12 60.17 38.73 55.05 39.45ZM64.63 51.81 69.58 51.11 72.38 70.99 67.43 71.69ZM62.68 39.1 67.52 39.74Q65.92 43.48 62.87 46.35Q59.82 49.22 55.79 51.31Q51.75 53.4 47.15 55.03Q46.86 54.52 46.33 53.76Q45.8 53.01 45.23 52.28Q44.67 51.56 44.19 51.16Q48.51 49.92 52.28 48.22Q56.05 46.52 58.78 44.25Q61.51 41.98 62.68 39.1ZM34.34 40.54 36.53 36.5Q37.89 36.82 39.42 37.32Q40.95 37.83 42.37 38.39Q43.79 38.96 44.68 39.6L42.38 44.08Q41.53 43.43 40.17 42.78Q38.8 42.12 37.25 41.53Q35.71 40.94 34.34 40.54ZM33.52 52.23 35.65 48.08Q37.05 48.35 38.6 48.81Q40.14 49.27 41.58 49.83Q43.02 50.39 43.95 50.98L41.66 55.54Q40.81 54.94 39.41 54.31Q38.01 53.68 36.47 53.13Q34.93 52.59 33.52 52.23ZM37.56 72.24Q38.37 70.47 39.36 68.1Q40.34 65.74 41.32 63.1Q42.31 60.46 43.13 57.84L47.35 60.43Q46.62 62.78 45.81 65.27Q44.99 67.76 44.12 70.15Q43.25 72.54 42.37 74.74ZM49.64 53.79 54.39 53.12 55.08 58.07Q55.31 59.69 55.38 61.74Q55.46 63.78 55.16 66.03Q54.86 68.28 53.96 70.46Q53.06 72.65 51.28 74.51Q50.77 74.2 49.99 73.78Q49.21 73.36 48.39 72.96Q47.58 72.57 46.96 72.4Q48.46 70.75 49.29 68.91Q50.11 67.08 50.36 65.22Q50.61 63.36 50.56 61.65Q50.51 59.94 50.32 58.61ZM51.6 40.28Q54.66 43.03 58.05 44.35Q61.44 45.68 65.21 46.06Q68.97 46.45 73.17 46.45Q72.5 47.39 71.9 48.75Q71.31 50.1 71.1 51.32Q66.7 51.09 62.65 50.37Q58.6 49.64 54.89 47.83Q51.18 46.02 47.77 42.55Z"/>
-      </Border>
      </Border>
     </Button>
    </Grid>
@@ -304,37 +320,53 @@
    </Style.Triggers>
   </Style>
   <Style TargetType="Slider">
-   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="FocusVisualStyle"><Setter.Value>
+    <Style TargetType="Control">
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
+      <Border Visibility="{DynamicResource KeyboardCue}" CornerRadius="15" BorderThickness="2" BorderBrush="{DynamicResource Focus}"/>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style>
+   </Setter.Value></Setter>
    <Setter Property="Height" Value="34"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="IsMoveToPointEnabled" Value="True"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="Slider">
-     <Border Name="line" CornerRadius="10" BorderThickness="2" Padding="4" BorderBrush="Transparent">
+     <Border Name="line" CornerRadius="15" VerticalAlignment="Center" BorderThickness="2" Padding="4" BorderBrush="Transparent">
       <Track Name="PART_Track">
-       <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Background="{DynamicResource Accent}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
-       <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Background="{DynamicResource Muted}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+       <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Margin="0,0,-5,0" Background="{DynamicResource Accent}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+       <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Margin="-5,0,0,0" Background="{DynamicResource Muted}" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
        <Track.Thumb><Thumb Width="18" Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb">
         <Ellipse Fill="{DynamicResource Accent}" Height="18" Width="18"/>
        </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       </Track>
      </Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="line" Property="BorderBrush" Value="{DynamicResource Focus}"/></Trigger>
-     </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
   </Style>
  </Window.Resources>
  <Border BorderThickness="1" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Rule}">
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="223"/><ColumnDefinition/></Grid.ColumnDefinitions>
-   <DockPanel Background="{DynamicResource Side}">
-    <StackPanel Orientation="Horizontal" Margin="24,24,0,26" DockPanel.Dock="Top">
-     <Image Name="brand" Width="34" Height="34" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Background="{DynamicResource Side}" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}"/>
+   <DockPanel Margin="0,0,1,0">
+    <StackPanel Orientation="Horizontal" Margin="24,23,0,23" DockPanel.Dock="Top">
+     <Image Name="brand" Visibility="Collapsed"/>
+     <Rectangle Width="30" Height="30" Fill="{DynamicResource Ink}" Margin="0,0,9,0" RenderOptions.BitmapScalingMode="HighQuality">
+      <Rectangle.OpacityMask><ImageBrush ImageSource="{Binding Source,ElementName=brand}"/></Rectangle.OpacityMask>
+     </Rectangle>
      <TextBlock VerticalAlignment="Center" Text="ScreenPick" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="21" FontWeight="SemiBold"/>
     </StackPanel>
-    <Button Name="quit" DockPanel.Dock="Bottom" Margin="12,0,12,16" Content="Выйти из ScreenPick" ToolTip="Выйти из ScreenPick (Ctrl+Q)" AutomationProperties.AcceleratorKey="Ctrl+Q"/>
+    <Button Name="quit" DockPanel.Dock="Bottom" Margin="12,0,12,16" Content="Выйти из ScreenPick" ToolTip="Выйти из ScreenPick (Ctrl+Q)" AutomationProperties.AcceleratorKey="Ctrl+Q"
+      Style="{StaticResource Action}" Background="Transparent" Padding="11,6" HorizontalContentAlignment="Left">
+     <Button.ContentTemplate><DataTemplate>
+      <StackPanel Orientation="Horizontal">
+       <Path Width="20" Height="20" VerticalAlignment="Center" Margin="2,0,12,0" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Data="M8 2H4Q2 2 2 4V16Q2 18 4 18H8 M8 10H18M14 6L18 10 14 14"/>
+       <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+      </StackPanel>
+     </DataTemplate></Button.ContentTemplate>
+    </Button>
+    <Border DockPanel.Dock="Bottom" Height="1" Background="{DynamicResource Rule}" Margin="26,0,26,11"/>
     <Button Name="updateNotice" DockPanel.Dock="Bottom" Margin="12,0,12,16" Padding="12,11"
       Visibility="Collapsed" Background="{DynamicResource Selection}" Foreground="{DynamicResource SelectedInk}">
      <DockPanel>
@@ -357,10 +389,10 @@
     </ListBox>
    </DockPanel>
    <Grid Grid.Column="1">
-    <Grid.RowDefinitions><RowDefinition Height="82"/><RowDefinition/></Grid.RowDefinitions>
-    <TextBlock Name="heading" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="28" FontWeight="SemiBold" Margin="31,21,0,0"/>
+    <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition/></Grid.RowDefinitions>
+    <TextBlock Name="heading" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="32,0" MaxWidth="850"/>
     <ScrollViewer Grid.Row="1" Name="pane" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0">
-     <StackPanel Name="page" Margin="28,0,28,8" MaxWidth="720">
+     <StackPanel Name="page" Margin="32,0,32,8" MaxWidth="850">
       <Grid Name="preview" Height="196" Margin="0,0,0,18" ClipToBounds="True">
        <Viewbox Stretch="UniformToFill">
         <Canvas Width="600" Height="210" IsHitTestVisible="False">
@@ -379,10 +411,11 @@
         </Canvas>
        </Viewbox>
        <Viewbox Stretch="Fill" Name="previewLight" IsHitTestVisible="False"/>
-       <Border HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="28" Background="{DynamicResource Paper}" Padding="16,11" Opacity=".97">
+       <Border HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Background="{DynamicResource Group}" Padding="16,12" BorderBrush="{DynamicResource Rule}" BorderThickness="1">
         <StackPanel Orientation="Horizontal">
          <Path Stroke="{DynamicResource Ink}" StrokeThickness="1.6" Width="19" Height="19" Data="M15 8a6.5 6.5 0 1 0 0 .01M12.5 13l5.5 5.5"/>
-         <TextBlock Text="Найти…" FontSize="14" Margin="11,0,89,0" Foreground="{DynamicResource Muted}"/>
+         <TextBlock Text="Найти…" FontSize="14" Margin="11,0,65,0" Foreground="{DynamicResource Muted}"/>
+         <Border Background="{DynamicResource Rule}" Width="1" Margin="0,0,14,0"/>
          <Viewbox Width="18" Height="18"><Path Name="settingsGlyph" Width="24" Height="24" Stroke="{DynamicResource Ink}" StrokeThickness="1.85" StrokeLineJoin="Round"/></Viewbox>
         </StackPanel>
        </Border>
@@ -393,7 +426,7 @@
       <StackPanel Name="rows"/>
      </StackPanel>
     </ScrollViewer>
-    <Button Name="close" Background="Transparent" Width="43" Height="36" Margin="8" VerticalAlignment="Top" HorizontalAlignment="Right" Padding="4"
+    <Button Name="close" Style="{StaticResource Action}" Background="Transparent" Width="36" Height="36" Margin="0,0,23,0" VerticalAlignment="Center" HorizontalAlignment="Right" Padding="4"
       ToolTip="Закрыть (Esc)" AutomationProperties.Name="Закрыть настройки" shell:WindowChrome.IsHitTestVisibleInChrome="True">
      <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType={x:Type Button}}}" Width="16" Height="16" Data="M2 2L14 14M14 2L2 14" StrokeThickness="1.8"/>
     </Button>

@@ -101,7 +101,7 @@ sealed partial class Motion {
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(50,area.Height*.38)};
         var point=pickedWords!=null && pickedWords.Count>0?SelectionTip(View(pickedWords[0].Bounds),true)
             :new Point(PanelCenter,area.Bottom-20);
-        Strip(point,body,ActionButton("Копировать перевод",CopyText),ActionButton("Оригинал",delegate{
+        Strip(point,body,ActionButton("Копировать перевод",CopyText,true),ActionButton("Оригинал",delegate{
             phraseTranslation=null;
             if(pickedWords!=null)SelectedTextActions();else TextActions(point);
         }),ActionButton("Закрыть",ClearSelection));

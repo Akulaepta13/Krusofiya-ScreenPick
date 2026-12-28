@@ -268,7 +268,7 @@ sealed partial class Motion {
             var size=new TextBlock{Text=whole==null?area.Width+" × "+area.Height:"Весь экран",FontSize=13,VerticalAlignment=VerticalAlignment.Center,
                 Foreground=(Brush)host.FindResource("Soft"),Margin=new Thickness(0,0,9,0)};
             var dot=new Border{Width=10,Height=10,CornerRadius=new CornerRadius(5),Background=Brushes.OrangeRed,Margin=new Thickness(15,0,0,0)};
-            var action=new Button{Width=36,Height=36,Content="✕",ToolTip="Отменить запись",Margin=new Thickness(0,0,5,0)};
+            var action=new Button{Width=36,Height=36,Tag="round",Content="✕",ToolTip="Отменить запись",Margin=new Thickness(0,0,5,0)};
             System.Windows.Automation.AutomationProperties.SetName(action,"Отменить запись");
             action.Click+=delegate{StopRecording();};
             DockPanel.SetDock(action,Dock.Right);
@@ -288,6 +288,7 @@ sealed partial class Motion {
                 Content=new Border{CornerRadius=new CornerRadius(24),BorderThickness=new Thickness(1),
                     BorderBrush=(Brush)host.FindResource("Separator"),Background=(Brush)host.FindResource("Glass"),Child=row}};
             bar.Resources.MergedDictionaries.Add(host.Resources);
+            ScreenPick.KeyboardCue.Track(bar);
             bar.KeyDown+=(s,e)=>{if(e.Key==Key.Escape)StopRecording();};
             bar.Closing+=(s,e)=>{if(bar==recordingBar && video!=null){e.Cancel=true;StopRecording();}};
             bar.Closed+=delegate{

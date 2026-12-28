@@ -39,17 +39,26 @@ sealed partial class Motion {
     }
 
     static void PreferencePalette(Window window,bool light,bool contrast) {
-        var names=new[]{"Paper","Side","Ink","Muted","Accent","OnAccent","Selection","SelectedInk","Hover","Rule","Focus","Group"};
+        ScreenPick.WavePalette.Apply(window,light,contrast);
+        var names=new[]{"Paper","Side","Ink","Muted","Accent","OnAccent","Selection","Focus","Hover","Rule","Group"};
         var palette=light
-            ?new[]{"#FBFCFF","#EDF2FA","#182438","#4C607A","#255DB5","#FFFFFF","#D6E6FF","#103E84","#E8EEF8","#D9E2F0","#0A254A","#FFFFFF"}
-            :new[]{"#111826","#0C1220","#F4F7FF","#AFBFD8","#A9CDFF","#102340","#263D60","#E4EEFF","#263248","#2B374B","#A9CDFF","#192235"};
+            ?new[]{"#F6F8FC","#EEF1F6","#191B20","#51555E","#155A78","#FFFFFF","#DAEEF8","#144966","#E8EDF5","#DAE1EC","#FFFFFF"}
+            :new[]{"#131B29","#0E141F","#F5F6F8","#BABEC5","#93DFF7","#101114","#20384C","#9AE9F4","#2D394F","#334158","#1A2536"};
         var system=new[]{SystemColors.WindowBrush,SystemColors.WindowBrush,SystemColors.WindowTextBrush,
             SystemColors.WindowTextBrush,SystemColors.HighlightBrush,SystemColors.HighlightTextBrush,
-            SystemColors.HighlightBrush,SystemColors.HighlightTextBrush,SystemColors.WindowBrush,
-            SystemColors.WindowTextBrush,SystemColors.HotTrackBrush,SystemColors.WindowBrush};
-        if(window.Resources.Contains("NightSky"))window.Resources["Sky"]=window.Resources[light?"DaySky":"NightSky"];
+            SystemColors.HighlightBrush,SystemColors.HotTrackBrush,SystemColors.WindowBrush,
+            SystemColors.WindowTextBrush,SystemColors.WindowBrush};
         var converter=new BrushConverter();
         for(int i=0;i<names.Length;i++)window.Resources[names[i]]=contrast?system[i]:converter.ConvertFromString(palette[i]);
+        window.Resources["SelectedInk"]=contrast?SystemColors.HighlightTextBrush:window.Resources["Ink"];
+        // Navigation icons use WindowText in high contrast. Keep the matching paper and mark the active row with a bar and bold type.
+        window.Resources["NavSelection"]=contrast?SystemColors.WindowBrush:window.Resources["Selection"];
+        if(window.Resources.Contains("NightSky")){
+            window.Resources["Sky"]=contrast?SystemColors.WindowBrush:window.Resources[light?"DaySky":"NightSky"];
+            window.Resources["Horizon"]=window.Resources[light?"Dawn":"Dusk"];
+            window.Resources["Outline"]=contrast?SystemColors.WindowTextBrush:Brushes.Transparent;
+            window.Resources["Illustration"]=contrast?Visibility.Collapsed:Visibility.Visible;
+        }
         window.Resources["DisabledInk"]=contrast?SystemColors.GrayTextBrush:window.Resources["Muted"];
         window.Resources["DisabledRule"]=contrast?SystemColors.GrayTextBrush:window.Resources["Rule"];
     }
@@ -62,8 +71,10 @@ sealed partial class Motion {
     Window CreatePreferences(bool updated=false){
         var screen=SystemParameters.WorkArea;
         Window view;
-        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Preferences.xaml"))
-            view=(Window)XamlReader.Load(stream);
+        var assembly=Assembly.GetExecutingAssembly();
+        using(var reader=new System.IO.StreamReader(assembly.GetManifestResourceStream("Preferences.xaml")))
+            view=(Window)XamlReader.Parse(reader.ReadToEnd().Replace("@assembly",assembly.GetName().Name));
+        ScreenPick.KeyboardCue.Track(view);
         preferences=view;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Dove.png"))
             if(stream!=null){
@@ -115,7 +126,7 @@ sealed partial class Motion {
         ((System.Windows.Shapes.Path)view.FindName("settingsGlyph")).Data=((System.Windows.Shapes.Path)settingsIcon.Children[0]).Data;
         var sample=new EdgeLight{Width=1192,Height=384};
         ((Viewbox)view.FindName("previewLight")).Child=sample;
-        preview.SizeChanged+=delegate{preview.Clip=new RectangleGeometry(new Rect(preview.RenderSize),16,16);};
+        preview.SizeChanged+=delegate{preview.Clip=ScreenPick.SmoothBorder.Shape(new Rect(preview.RenderSize),21);};
         Action play=delegate{
             if(animate.IsChecked==true && color && preview.IsVisible)sample.Play(.86*intensity);
             else sample.Stop();
@@ -142,7 +153,7 @@ sealed partial class Motion {
         bool lessons=guideVisits<2;
         for(int i=0;i<names.Length-(lessons?0:1);i++){
             var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Width=24,Height=24,
-                Margin=new Thickness(0,0,9,0),StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
+                Margin=new Thickness(0,0,10,0),StrokeThickness=1.75,StrokeLineJoin=PenLineJoin.Round,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
             icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new Binding("Foreground"){
                 RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(ListBoxItem),1)});
@@ -203,7 +214,7 @@ sealed partial class Motion {
     }
 
     static TextBlock Detail(string text){
-        var hint=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=13,Margin=new Thickness(0,4,0,0)};
+        var hint=new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,FontSize=13.5,Margin=new Thickness(0,4,0,0)};
         hint.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         return hint;
     }
@@ -215,32 +226,34 @@ sealed partial class Motion {
     }
     static StackPanel Group(Panel rows,string title){
         if(title!=null){
-            var label=new TextBlock{Text=title,FontSize=14,FontWeight=FontWeights.SemiBold,Margin=new Thickness(4,1,0,8)};
-            label.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+            var label=new TextBlock{Text=title,FontSize=17,FontWeight=FontWeights.SemiBold,
+                Margin=new Thickness(0,rows.Children.Count==0?1:19,0,8)};
             rows.Children.Add(label);
         }
         var group=new StackPanel();
-        var panel=new Border{CornerRadius=new CornerRadius(15),Padding=new Thickness(12,0,12,0),
-            Child=group,BorderThickness=new Thickness(1),Margin=new Thickness(0,0,0,title==null?0:15)};
+        var panel=new ScreenPick.SmoothBorder{CornerRadius=new CornerRadius(21),Padding=new Thickness(8,0,8,0),
+            Child=group,BorderThickness=new Thickness(1)};
         panel.SetResourceReference(Border.BackgroundProperty,"Group");
-        panel.SetResourceReference(Border.BorderBrushProperty,"Rule");
+        panel.SetResourceReference(Border.BorderBrushProperty,"Outline");
         rows.Children.Add(panel);
         return group;
     }
     static void Row(Panel rows,FrameworkElement element){
         if(rows.Children.Count>0){
-            var rule=new Border{Height=1,Margin=new Thickness(5,0,5,0)};
+            var rule=new Border{Height=1,Margin=new Thickness(9,0,9,0)};
             rule.SetResourceReference(Border.BackgroundProperty,"Rule");
             rule.SetBinding(UIElement.VisibilityProperty,new Binding("Visibility"){Source=element});
             rows.Children.Add(rule);
         }
         rows.Children.Add(element);
     }
-    static void Pair(Panel rows,string name,FrameworkElement value,string note=null){
-        var row=new DockPanel{Margin=new Thickness(5,9,5,9),MinHeight=36};
+    static StackPanel Pair(Panel rows,string name,FrameworkElement value,string note=null,double spacing=8,double end=7){
+        var row=new DockPanel{Margin=new Thickness(9,spacing,end,spacing),MinHeight=36};
+        var caption=Caption(name,note);
         value.Margin=new Thickness(12,0,0,0);
         DockPanel.SetDock(value,Dock.Right);
-        row.Children.Add(value);row.Children.Add(Caption(name,note));Row(rows,row);
+        row.Children.Add(value);row.Children.Add(caption);Row(rows,row);
+        return caption;
     }
     CheckBox Switch(Panel rows,string name,bool initial,Action<bool> set,string note=null){
         var box=new CheckBox{Content=Caption(name,note),IsChecked=initial};
@@ -264,7 +277,7 @@ sealed partial class Motion {
         KeyboardNavigation.SetDirectionalNavigation(options,KeyboardNavigationMode.Cycle);
         for(int i=0;i<values.Length;i++){
             int index=i;
-            var option=new RadioButton{Content=values[i],IsChecked=i==selected};
+            var option=new RadioButton{Content=values[i],IsChecked=i==selected,Margin=new Thickness(i==0?0:3,0,0,0)};
             if(labels!=null){
                 option.FontSize=18;option.Padding=new Thickness(14,2,14,2);
                 option.ToolTip=labels[i];
@@ -273,9 +286,10 @@ sealed partial class Motion {
             option.Checked+=delegate{set(index);Persist();};
             options.Children.Add(option);
         }
-        var control=new Border{CornerRadius=new CornerRadius(11),Padding=new Thickness(3),Child=options};
-        control.SetResourceReference(Border.BackgroundProperty,"Hover");
-        Pair(rows,name,control);
+        var control=new ScreenPick.SmoothBorder{CornerRadius=new CornerRadius(12),Padding=new Thickness(3),Child=options,
+            UseLayoutRounding=false,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center};
+        control.SetResourceReference(Border.BackgroundProperty,"Side");
+        Pair(rows,name,control,end:0);
         return (FrameworkElement)rows.Children[rows.Children.Count-1];
     }
     FrameworkElement RangeOption(Panel rows,string name,int min,int max,int step,int value,Func<double,string> format,Action<int> set,string note=null){
@@ -300,7 +314,7 @@ sealed partial class Motion {
             theme=themes[i];ReadTheme();PreferencePalette(preferences,lightTheme,SystemParameters.HighContrast);play();
         });
         Action refresh=null;
-        Switch(rows,"Анимации",animate.IsChecked==true,b=>{animate.IsChecked=b;refresh();});
+        Switch(rows,"Анимации",animate.IsChecked==true,b=>{Shots.Animate=b;animate.IsChecked=b;refresh();});
         var edge=Switch(rows,"Свет по краям экрана",color,b=>{color=b;refresh();});
         var brightness=RangeOption(rows,"Яркость кромки",15,115,5,(int)Math.Round(intensity*100),
             n=>Math.Round(n/1.15)+"%",n=>{intensity=n/100.0;play();});
@@ -358,112 +372,175 @@ sealed partial class Motion {
         },accessible?"ScreenPick работает в фоне без значка в трее.":"Нет доступа к автозагрузке Windows.");
         box.IsEnabled=accessible;
     }
-    static StackPanel Chord(params string[] names){
-        var chord=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+    static WrapPanel Chord(params string[] names){
+        var chord=new WrapPanel{MaxWidth=284,VerticalAlignment=VerticalAlignment.Center};
         foreach(string name in names){
-            var key=new TextBlock{Text=name,FontSize=14,VerticalAlignment=VerticalAlignment.Center};
-            var cap=new Border{Child=key,CornerRadius=new CornerRadius(6),Margin=new Thickness(4,0,0,0)};
-            cap.Padding=new Thickness(9,5,9,5);
-            if(name!="или")cap.SetResourceReference(Border.BackgroundProperty,"Hover");
+            var key=new TextBlock{Text=name,FontSize=13.5,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
+            var cap=new Border{Child=key,CornerRadius=new CornerRadius(8),Margin=new Thickness(5,2,0,2),
+                Padding=new Thickness(9,4,9,5),MinWidth=30};
+            if(name!="или"){
+                cap.BorderThickness=new Thickness(1);
+                cap.SetResourceReference(Border.BorderBrushProperty,"Rule");
+                cap.SetResourceReference(Border.BackgroundProperty,"Hover");
+            }
             chord.Children.Add(cap);
         }
         return chord;
     }
     void KeyboardOptions(Panel rows){
         if(DefaultCapture.Installed()){
-            var choice=new Button{HorizontalAlignment=HorizontalAlignment.Left,FontWeight=FontWeights.SemiBold};
+            var choice=new Button{VerticalAlignment=VerticalAlignment.Center};
             var hint=Detail("");
             DefaultCapture.Bind(preferences,choice,hint);
-            Row(Group(rows,"Приложение для снимков"),new StackPanel{
-                Margin=new Thickness(5,12,5,12),Children={choice,hint}});
+            Pair(Group(rows,"Приложение для снимков"),"ScreenPick по умолчанию",choice,spacing:13).Children.Add(hint);
         }
-        var custom=Group(rows,"Ваше сочетание");
-        var entry=new Button{MinWidth=124};
-        entry.SetResourceReference(FrameworkElement.StyleProperty,"Shortcut");
-        AutomationProperties.SetName(entry,"Назначить сочетание для снимка");
-        var remove=new Button{Content="Убрать",Margin=new Thickness(6,0,0,0)};
-        AutomationProperties.SetName(remove,"Удалить сочетание для снимка");
+        var groups=Group(rows,"Горячие клавиши");
+        var labels=new[]{"Выделить область","Снять весь рабочий стол","Выделить текст","Начать или остановить запись","Дополнительное сочетание","Ещё одна клавиша области"};
+        var status=Detail("");
+        status.Margin=new Thickness(9,0,9,9);
+        Action refresh=null;
+        CheckBox enabled=null;
+        enabled=Switch(groups,"Использовать горячие клавиши",snipKeys,on=>{
+            var next=shortcuts.Copy();next.Enabled=on;
+            bool applied=ApplyShortcuts(next);
+            enabled.IsChecked=snipKeys;
+            refresh();
+            if(!applied){
+                status.Text=ShortcutFailure();
+                status.Visibility=Visibility.Visible;
+            }
+        },"Нажмите на сочетание, чтобы изменить его.");
+        groups.Children.Add(status);
+        refresh=delegate{
+            status.Text=snipKeys?"":"Настройте клавиши и включите их, когда будете готовы.";
+            status.Visibility=snipKeys?Visibility.Collapsed:Visibility.Visible;
+        };
+        for(int i=0;i<ShortcutMap.Extra;i++)refresh+=ShortcutRow(groups,i,labels,()=>refresh());
+        if(shortcuts.Keys[ShortcutMap.Second]!="")
+            refresh+=ShortcutRow(groups,ShortcutMap.Second,labels,()=>refresh());
+        var more=Group(rows,"Дополнительное сочетание");
+        refresh+=ShortcutRow(more,ShortcutMap.Extra,labels,()=>refresh());
+        refresh();
+    }
+    static string ShortcutLabel(string key){
+        return key.Replace("PrintScreen","PrtSc").Replace("+"," + ");
+    }
+    string ShortcutFailure(){
+        if(keys==null || string.IsNullOrEmpty(keys.FailedKey))return "Не удалось подключить клавиши. Попробуйте ещё раз.";
+        return ShortcutLabel(keys.FailedKey)+(keys.LastError==1409?" уже занято. Выберите другое сочетание.":" недоступно в Windows. Выберите другое сочетание.");
+    }
+    Action ShortcutRow(Panel rows,int index,string[] labels,Action refresh){
+        bool extra=index==ShortcutMap.Extra;
+        string name=labels[index],standard=ShortcutMap.Defaults[index];
+        var entry=new Button{MinWidth=132,MaxWidth=207};
+        var reset=new Button{Content="↺",ToolTip="Вернуть "+ShortcutLabel(standard),FontSize=19};
+        var remove=new Button{Content="×",ToolTip="Убрать сочетание",FontSize=19};
+        foreach(var b in new[]{reset,remove}){
+            b.Width=36;b.Padding=new Thickness(0);b.Margin=new Thickness(5,0,0,0);
+            b.Background=Brushes.Transparent;
+        }
+        AutomationProperties.SetName(entry,extra?"Назначить сочетание для снимка":"Назначить · "+name);
+        AutomationProperties.SetName(remove,extra?"Удалить сочетание для снимка":"Убрать · "+name);
+        AutomationProperties.SetName(reset,"Вернуть "+ShortcutLabel(standard)+" · "+name);
+        var buttons=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Children={reset,entry,remove}};
+        reset.Margin=new Thickness(0,0,5,0);
+        var caption=Pair(rows,name,buttons,spacing:10);
         var result=Detail("");
-        var buttons=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Children={entry,remove}};
-        var row=new DockPanel{Margin=new Thickness(5,14,5,14)};
-        DockPanel.SetDock(buttons,Dock.Right);buttons.Margin=new Thickness(10,0,0,0);
-        row.Children.Add(buttons);
-        var caption=Caption("Снимок экрана",null);
-        caption.Children.Add(result);row.Children.Add(caption);Row(custom,row);
-
+        AutomationProperties.SetLiveSetting(result,AutomationLiveSetting.Polite);
+        var accept=new Button{MinHeight=32,Padding=new Thickness(9,3,9,3)};
+        accept.SetResourceReference(Control.BackgroundProperty,"WaveAction");
+        accept.SetResourceReference(Control.ForegroundProperty,"WaveActionInk");
+        var cancel=new Button{Content="Отмена",MinHeight=32,Padding=accept.Padding,Margin=new Thickness(5,0,0,0)};
+        var confirm=new WrapPanel{Margin=new Thickness(0,6,0,0),Children={accept,cancel}};
+        caption.Children.Add(result);caption.Children.Add(confirm);
         bool listening=false;
-        Action<string> display=message=>{
+        Action pending=null;
+        Action stop=delegate{
+            if(!listening)return;
             listening=false;
             if(keys!=null)keys.Assigning=null;
-            bool assigned=shortcut!="";
-            entry.Content=assigned?shortcut.Replace("+"," + "):"Назначить";
-            remove.Visibility=assigned?Visibility.Visible:Visibility.Collapsed;
-            result.Text=message??(assigned?(keys!=null && keys.Active!=shortcut?"Сочетание занято. Назначьте другое.":"Для замены нажмите кнопку справа.")
-                :"Работает независимо от клавиш «Ножниц».");
+            entry.ClearValue(FrameworkElement.StyleProperty);
+        };
+        Action update=delegate{
+            stop();pending=null;
+            confirm.Visibility=Visibility.Collapsed;
+            string current=shortcuts.Keys[index];
+            string title=extra?labels[shortcuts.ExtraAction]:name;
+            ((TextBlock)caption.Children[0]).Text=title;
+            string label=current==""?"Назначить":ShortcutLabel(current);
+            if(current==""){
+                entry.SetResourceReference(FrameworkElement.StyleProperty,"AssignShortcut");
+                entry.Content=label;
+            }else{
+                entry.ClearValue(FrameworkElement.StyleProperty);
+                entry.Content=new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};
+            }
+            AutomationProperties.SetHelpText(entry,title+". "+label);
+            entry.ToolTip=current==""?"Назначить сочетание":"Изменить сочетание · "+label;
+            remove.Visibility=current==""?Visibility.Collapsed:Visibility.Visible;
+            reset.Visibility=standard!="" && current!=standard?Visibility.Visible:Visibility.Collapsed;
+            result.Text=extra?"Работает и при выключенных горячих клавишах.":"";
+            if(keys!=null && shortcuts.Live(index) && !keys.Bound(index))
+                result.Text=index==ShortcutMap.Video && !keys.VideoKey?"Запись недоступна. Сочетание остаётся у Windows.":"Сочетание недоступно. Назначьте другое.";
+            result.Visibility=result.Text==""?Visibility.Collapsed:Visibility.Visible;
         };
         Action<string> change=gesture=>{
-            if(gesture==null){result.Text="Добавьте Ctrl, Alt или Win. Можно выбрать F-клавишу.";return;}
-            if(snipKeys && Hotkeys.IsSnipping(gesture)){
-                display("Сочетание уже есть в списке ниже.");return;
-            }
-            if(!SetShortcut(gesture)){
-                display(keys.LastError==1409?"Сочетание занято. Выберите другое.":"Windows не приняла сочетание. Попробуйте другое.");return;
-            }
-            Persist();display(null);
+            if(gesture==null){result.Text="Добавьте Ctrl, Alt или Win. Отдельно можно назначить PrtSc или F-клавишу.";return;}
+            stop();
+            int other=shortcuts.Owner(gesture);
+            Action commit=delegate{
+                var next=shortcuts.Copy();
+                next.Assign(index,gesture);
+                bool ok=ApplyShortcuts(next);
+                refresh();
+                if(!ok){result.Text=ShortcutFailure();result.Visibility=Visibility.Visible;}
+            };
+            if(other<0 || other==index){commit();return;}
+            update();
+            pending=commit;
+            bool exchange=shortcuts.Keys[index]!="";
+            result.Text=ShortcutLabel(gesture)+" уже назначено для действия «"+labels[other]+"».";
+            accept.Content=exchange?"Поменять местами":"Перенести сюда";
+            result.Visibility=confirm.Visibility=Visibility.Visible;
+            accept.Focus();
         };
-        display(null);
+        accept.Click+=delegate{if(pending!=null)pending();entry.Focus();};
+        cancel.Click+=delegate{update();entry.Focus();};
+        confirm.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;update();entry.Focus();}};
         entry.Click+=delegate{
-            if(listening){display(null);return;}
+            if(listening){update();return;}
+            refresh();
             entry.Focus();listening=true;
+            entry.SetResourceReference(FrameworkElement.StyleProperty,"Shortcut");
             entry.Content="Нажмите клавиши…";
-            remove.Visibility=Visibility.Collapsed;
-            result.Text="Например, Ctrl + Alt + S. Esc отменяет ввод.";
+            reset.Visibility=remove.Visibility=Visibility.Collapsed;
+            result.Text="Esc отменит ввод. Backspace уберёт сочетание.";
+            result.Visibility=Visibility.Visible;
             if(keys!=null)keys.Assigning=change;
         };
-        entry.LostKeyboardFocus+=delegate{if(listening)display(null);};
-        entry.Unloaded+=delegate{if(listening)display(null);};
+        entry.LostKeyboardFocus+=delegate{if(listening)update();};
+        entry.Unloaded+=delegate{stop();};
         entry.PreviewKeyDown+=(s,e)=>{
             if(!listening)return;
             var key=e.Key==Key.System?e.SystemKey:e.Key;
-            if(key==Key.Tab && (Keyboard.Modifiers&~ModifierKeys.Shift)==0){display(null);return;}
+            if(key==Key.Tab && (Keyboard.Modifiers&~ModifierKeys.Shift)==0){update();return;}
             e.Handled=true;
             if(e.IsRepeat || key==Key.LWin || key==Key.RWin || (key>=Key.LeftShift && key<=Key.RightAlt))return;
-            if(key==Key.Escape){display(null);return;}
+            if(key==Key.Escape){update();return;}
             if((key==Key.Back || key==Key.Delete) && Keyboard.Modifiers==ModifierKeys.None)change("");
             else change(Hotkeys.Chord(key,Keyboard.Modifiers));
         };
-        remove.Click+=delegate{change("");entry.Focus();};
-
-        var system=Group(rows,"Системные сочетания");
-        var shot=Chord("Win","Shift","S");
-        var full=Chord("PrtSc");
-        var text=Chord("Win","Shift","T");
-        var video=Chord("Win","Shift","R");
-        var state=Detail("");
-        state.Margin=new Thickness(5,0,5,9);
-        var enabled=Switch(system,"Использовать клавиши «Ножниц»",snipKeys,b=>{
-            if(b && Hotkeys.IsSnipping(shortcut)){
-                state.Text="Сначала уберите совпадающее сочетание выше.";return;
-            }
-            SetSnipKeys(b);
-            state.Text=b!=snipKeys?"Не удалось подключить клавиши. Попробуйте ещё раз.":"";
-        },"Действует, пока запущен ScreenPick.");
-        if(SnipStatus=="Не удалось включить")state.Text="Клавиши «Ножниц» недоступны.";
-        Action sync=delegate{
-            enabled.IsChecked=snipKeys;
-            state.Visibility=state.Text==""?Visibility.Collapsed:Visibility.Visible;
-            shot.Opacity=full.Opacity=text.Opacity=video.Opacity=snipKeys || SystemParameters.HighContrast?1:.55;
+        entry.PreviewKeyUp+=(s,e)=>{
+            if(!listening || e.Key!=Key.PrintScreen)return;
+            e.Handled=true;change(Hotkeys.Chord(Key.PrintScreen,Keyboard.Modifiers));
         };
-        enabled.Click+=delegate{sync();};sync();
-        system.Children.Add(state);
-        Pair(system,"Выделение области",shot);
-        Pair(system,"Весь экран без панели",full);
-        Pair(system,"Выделение текста",text);
-        Pair(system,RegionVideo.Available()?"Начало и остановка записи":"Запись средствами Windows",video);
+        reset.Click+=delegate{change(standard);entry.Focus();};
+        remove.Click+=delegate{change("");entry.Focus();};
+        return update;
     }
     void FolderOption(Panel rows,string name,string current,Action<string> set){
         var path=Detail(current);
-        var change=new Button{Content="Изменить"};
+        var change=new Button{Content="Выбрать папку…",VerticalAlignment=VerticalAlignment.Center};
         AutomationProperties.SetName(change,name);
         change.Click+=delegate{
             using(var dialog=new Forms.FolderBrowserDialog{SelectedPath=path.Text,Description=name}){
@@ -471,10 +548,7 @@ sealed partial class Motion {
                 path.Text=dialog.SelectedPath;set(path.Text);Persist();
             }
         };
-        var row=new DockPanel{Margin=new Thickness(5,12,5,12)};
-        DockPanel.SetDock(change,Dock.Right);change.Margin=new Thickness(12,0,0,0);
-        var caption=Caption(name,null);caption.Children.Add(path);
-        row.Children.Add(change);row.Children.Add(caption);Row(rows,row);
+        Pair(rows,name,change,spacing:12).Children.Add(path);
     }
     void PictureOptions(Panel rows){
         var capture=Group(rows,"Захват");
@@ -482,7 +556,7 @@ sealed partial class Motion {
             "Вызовите панель ещё раз, чтобы выделить её, окно поиска или настройки.");
         var files=Group(rows,"После выделения");
         Switch(files,"Сначала открыть редактор",editorFirst,b=>editorFirst=b,
-            "Копирование и сохранение только по вашей команде. Для одного кадра зажмите Shift.");
+            "Копирование и сохранение вручную. Для одного снимка удерживайте Shift при выделении.");
         var automatic=Switch(files,"Сохранять PNG вместе с копированием",!Shots.ClipboardOnly,b=>Shots.ClipboardOnly=!b);
         FolderOption(files,"Папка для снимков",Shots.Folder,p=>Shots.Folder=p);
         var directory=files.Children[files.Children.Count-1];
@@ -510,9 +584,9 @@ sealed partial class Motion {
     void VideoOptions(Panel rows){
         var sound=Group(rows,"Звук в новых записях");
         var system=Switch(sound,"Звук компьютера",soundSystem,b=>SetVideoSound(true,b),
-            "Записывает всё, что звучит на устройстве вывода Windows по умолчанию.");
+            "В запись попадёт весь звук с основного устройства вывода Windows.");
         var mic=Switch(sound,"Микрофон",soundMic,b=>SetVideoSound(false,b),
-            "Используется микрофон Windows по умолчанию.");
+            "Микрофон, выбранный в Windows по умолчанию.");
         refreshVideoSound=delegate{system.IsChecked=soundSystem;mic.IsChecked=soundMic;};
 
         var recording=Group(rows,"Видео");
@@ -545,12 +619,12 @@ sealed partial class Motion {
         var search=Group(rows,"Google");
         Choice(search,"Где показывать результаты",new[]{"Слева","Справа"},searchLeft?0:1,i=>searchLeft=i==0);
         Switch(search,"Загружать Google с первой буквы",preload.IsChecked==true,b=>preload.IsChecked=b,
-            "Google откроется в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска.");
+            "Google загрузится в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска.");
         RangeOption(search,"Пауза до повторного поиска",100,1500,50,editDelay,n=>n+" мс",n=>editDelay=n,
             "После изменения границ фрагмента.");
         var text=Group(rows,"Копирование текста");
         Switch(text,"Сверять похожие буквы с приложением",checkLetters,b=>checkLetters=b,
-            "Помогает отличить похожие русские и английские буквы, если приложение даёт доступ к выделенному тексту.");
+            "Помогает отличать кириллицу от латиницы, если приложение даёт доступ к тексту.");
         var language=Group(rows,"Перевод");
         if(translator!=null)Switch(language,"Переводить на этом ПК",!useGoogleTranslation,b=>{
             useGoogleTranslation=!b;
@@ -564,11 +638,11 @@ sealed partial class Motion {
         Switch(session,"Всегда работать без Google",offline,b=>{offline=b;ApplyPrivacy();},
             translator==null?"Поиск и перевод отключатся. Снимки и копирование текста останутся доступны.":"Поиск отключится. Локальный перевод останется доступен.");
         Switch(session,"Отключить Google до выхода из ScreenPick",localSession,b=>{localSession=b;ApplyPrivacy();},
-            "Снимки откроются в редакторе. Вы сами решите, что скопировать или сохранить. Видео сохранится на диск.");
+            "Снимки откроются в редакторе, где вы решите, что сохранить или скопировать. Видео сохранится на диск.");
         var apps=Group(rows,"Постоянные ограничения");
-        var add=new Button{Content="Выбрать .exe"};
+        var add=new Button{Content="Добавить приложение…"};
         var info=Caption("Приложения без Google","Если вызвать панель в одном из этих приложений, обращения к Google отключатся на всех мониторах.");
-        var heading=new DockPanel{Margin=new Thickness(5,13,5,13)};
+        var heading=new DockPanel{Margin=new Thickness(9,13,9,13)};
         DockPanel.SetDock(add,Dock.Right);add.Margin=new Thickness(12,0,0,0);add.VerticalAlignment=VerticalAlignment.Center;
         heading.Children.Add(add);heading.Children.Add(info);apps.Children.Add(heading);
         var items=new StackPanel();Row(apps,items);
@@ -592,7 +666,7 @@ sealed partial class Motion {
             }
             if(items.Children.Count==0){
                 var empty=Detail("Пока ни одно приложение не добавлено.");
-                empty.Margin=new Thickness(5,12,5,13);items.Children.Add(empty);
+                empty.Margin=new Thickness(9,12,9,13);items.Children.Add(empty);
             }
         };
         add.Click+=delegate{
@@ -605,6 +679,6 @@ sealed partial class Motion {
         refresh();
         var google=Group(rows,"Когда Google включён");
         var note=Detail("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Google Переводчик получает текст только при выборе онлайн-перевода.");
-        note.Margin=new Thickness(5,14,5,14);google.Children.Add(note);
+        note.Margin=new Thickness(9,14,9,14);google.Children.Add(note);
     }
 }

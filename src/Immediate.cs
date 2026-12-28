@@ -121,12 +121,15 @@ sealed partial class Motion {
                 raw=new Dib(w,h);
             }
         }
+        static double WaveStart(double invoked,double ready){
+            // A slow desktop copy must not skip the start of the visible wave.
+            return Math.Max(invoked-28,ready-32);
+        }
         internal void Open(string request,double invoked,string shortcut,bool layered=false){
-            started=invoked-28;
-            if(request=="extra"){
-                ignoreShift=shortcut.Contains("Shift+");
-                ignoreCtrl=shortcut.Contains("Ctrl+");
-                ignoreAlt=shortcut.Contains("Alt+");
+            if(!string.IsNullOrEmpty(shortcut)){
+                ignoreShift=ShortcutMap.IgnoreShift(request,shortcut) && ButtonState(16)<0;
+                ignoreCtrl=shortcut.Contains("Ctrl+") && ButtonState(17)<0;
+                ignoreAlt=shortcut.Contains("Alt+") && ButtonState(18)<0;
             }
             bool quick=request=="Win+Shift+S";
             if(!quick || pixels==null)interaction.TrySetResult(true);
@@ -152,6 +155,7 @@ sealed partial class Motion {
             if(fieldWidth==0)interaction.TrySetResult(true);
             if(quick && motion && !interaction.Task.IsCompleted)dragStarted=new TaskCompletionSource<bool>();
             panelTime=Now;
+            started=WaveStart(invoked,panelTime);
             lastMouse=Forms.Cursor.Position;
             lastMouse.Offset(-bounds.Left,-bounds.Top);
             SetWindowPos(Handle,new IntPtr(-1),bounds.X,bounds.Y,w,h,0x40);
@@ -366,20 +370,39 @@ sealed partial class Motion {
         DispatcherPriority HandoffPriority(bool snip){
             return snip && rectangleReady?DispatcherPriority.Normal:DispatcherPriority.Background;
         }
+        T InvokeHandoff<T>(bool snip,Func<T> action){
+            var priority=HandoffPriority(snip);
+            if(priority==DispatcherPriority.Normal)return owner.Invoke(action,priority);
+            var step=owner.InvokeAsync(action,priority);
+            // Promote a stalled step in place without overtaking a queued press or release.
+            while(step.Wait(TimeSpan.FromMilliseconds(150))==DispatcherOperationStatus.Pending){
+                owner.Invoke((Action)delegate{
+                    const uint QS_KEY=1;
+                    if((GetQueueStatus(QS_KEY|QS_MOUSEBUTTON)>>16)==0)step.Priority=DispatcherPriority.Normal;
+                },DispatcherPriority.Normal);
+            }
+            return step.Task.GetAwaiter().GetResult();
+        }
         internal void ReleaseHandoffInputs(){
             var release=ReleaseInputs;
             ReleaseInputs=null;
             if(release!=null)release();
         }
-        internal FirstGesture AwaitGesture(bool snip,Func<bool> stopped=null,int childId=0){
-            // Don't switch renderers during the wave or an ongoing frame selection.
+        void WaitForInteraction(){
             int left=(int)Math.Ceiling(LightProfile.Lifetime-(Now-started));
             interaction.Task.Wait(Math.Max(0,left));
+        }
+        bool OpeningVisible(){
+            return !cancelled && button==0 && !RepeatShot && entranceClock!=null && Now-started<LightProfile.Lifetime;
+        }
+        internal FirstGesture AwaitGesture(bool snip,Func<bool> stopped=null,int childId=0){
+            // Don't switch renderers during the wave or an ongoing frame selection.
+            WaitForInteraction();
             while(stopped==null || !stopped()){
                 FirstGesture gesture=null;
                 // A completed rectangle cannot become a double-click. Give its
                 // handoff priority, but let queued input settle for other gestures.
-                var release=owner.Invoke(delegate{
+                var release=InvokeHandoff(snip,delegate{
                     if(!cancelled && HoldsForFrame(snip)){
                         if(GetCapture()!=Handle || GetForegroundWindow()!=Handle || !MouseButtonDown(1))Cancel();
                         else{
@@ -400,7 +423,7 @@ sealed partial class Motion {
                         released=released,twice=twice,query=query.ToString(),enter=enter,chosen=chosen,cover=Handle,
                         repeatShot=RepeatShot,wheel=wheel,tab=tab};
                     return null;
-                },HandoffPriority(snip));
+                });
                 if(release==null)return gesture;
                 // Recover from missing mouse-up while the native window owns it.
                 release.Wait(1000);
@@ -439,7 +462,7 @@ sealed partial class Motion {
                     // Keep WPF startup away from the moving crest unless input needs it.
                     int left=StartWait(Now);
                     if(left>0)Task.WaitAny(new Task[]{dragStarted.Task,interaction.Task},left);
-                    var start=owner.Invoke(delegate{
+                    var start=InvokeHandoff(snip,delegate{
                         var mode=StartMode(snip);
                         // The child is about to build the panel or thumbnail. Give the
                         // visible cover precedence until it hands off this capture.
@@ -451,27 +474,20 @@ sealed partial class Motion {
                         }
                         if(mode==FrameStart.Panel)ReleaseHandoffInputs();
                         return mode;
-                    },HandoffPriority(snip));
+                    });
                     pipe.Write((byte)start);pipe.Flush();
                     if(start==FrameStart.Cancel)return;
-                    if(start==FrameStart.Panel && child.StandardOutput.ReadLine()!="gesture")
-                        throw new IOException("Кадр недоступен");
+                    if(start==FrameStart.Panel){
+                        // Keep accepting input until the child has presented the matching
+                        // frame behind us. An idle opening needs no second renderer.
+                        WaitForInteraction();
+                        pipe.Write(InvokeHandoff(snip,OpeningVisible));pipe.Flush();
+                        if(child.StandardOutput.ReadLine()!="gesture")throw new IOException("Кадр недоступен");
+                    }
                     var gesture=AwaitGesture(snip,()=>child.HasExited,child.Id);
                     if(gesture==null)return;
                     gesture.Write(pipe);pipe.Flush();
-                    string status=child.StandardOutput.ReadLine();
-                    if(status=="snipped" || status=="shown"){
-                        // Uncover the desktop before the child can process another shortcut.
-                        owner.Invoke((Action)delegate{
-                            entranceClock=null;
-                            ShowWindow(Handle,0);
-                            ReleasePixels();
-                        });
-                        if(status=="snipped")status=child.StandardOutput.ReadLine();
-                        if(status=="shown"){
-                            pipe.Write(owner.Invoke(()=>pendingKey,DispatcherPriority.Background)??"");pipe.Flush();
-                        }
-                    }
+                    FinishTransfer(child.StandardOutput,pipe);
                 }
             },CancellationToken.None,options,TaskScheduler.Default);
             work.ContinueWith(t=>{gate.Continue=false;},TaskScheduler.Default);
@@ -480,10 +496,24 @@ sealed partial class Motion {
             work.GetAwaiter().GetResult();
             WaitForCancelFade();
         }
+        void FinishTransfer(TextReader output,BinaryWriter pipe){
+            string status=output.ReadLine();
+            if(status!="snipped" && status!="shown")return;
+            // Uncover the desktop before the child can process another shortcut.
+            owner.Invoke((Action)delegate{
+                entranceClock=null;
+                ShowWindow(Handle,0);
+                ReleasePixels();
+            });
+            if(status=="snipped" && output.ReadLine()!="shown")return;
+            // Stay behind queued shortcuts. Background can stall indefinitely after hiding the cover.
+            pipe.Write(owner.Invoke(()=>pendingKey,DispatcherPriority.Normal)??"");
+            pipe.Flush();
+        }
         internal void WaitForCancelFade(){
             if(cancelled && cancelTime>0){
                 var fade=new DispatcherFrame();
-                var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(Math.Max(1,ExitMs-(Now-cancelTime)))};
+                var timer=new DispatcherTimer(DispatcherPriority.Normal){Interval=TimeSpan.FromMilliseconds(Math.Max(1,ExitMs-(Now-cancelTime)))};
                 timer.Tick+=delegate{fade.Continue=false;};
                 timer.Start();Dispatcher.PushFrame(fade);timer.Stop();
             }
@@ -560,7 +590,10 @@ sealed partial class Motion {
             }
             if(button==0){
                 if(wheel!=0)ui.ZoomAt(ui.host.PointFromScreen(new Point(x,y)),wheel);
-                if(tab!=0)ui.input.MoveFocus(new TraversalRequest(tab<0?FocusNavigationDirection.Previous:FocusNavigationDirection.Next));
+                if(tab!=0){
+                    ScreenPick.KeyboardCue.Show(ui.host,true);
+                    ui.input.MoveFocus(new TraversalRequest(tab<0?FocusNavigationDirection.Previous:FocusNavigationDirection.Next));
+                }
                 if(enter)ui.Submit();
                 return;
             }

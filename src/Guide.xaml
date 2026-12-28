@@ -4,7 +4,15 @@
  Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14.5"
  UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" KeyboardNavigation.TabNavigation="Cycle">
  <Window.Resources>
+  <Style x:Key="NavigationFocus" TargetType="Control">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
+    <Border Visibility="{DynamicResource KeyboardCue}" BorderThickness="2" CornerRadius="10" BorderBrush="{DynamicResource Focus}">
+     <Border BorderThickness="1" CornerRadius="8" BorderBrush="{DynamicResource Side}"/>
+    </Border>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="Button">
+   <Setter Property="FocusVisualStyle" Value="{StaticResource NavigationFocus}"/>
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="Background" Value="{DynamicResource Hover}"/>
    <Setter Property="Padding" Value="14,8"/>
@@ -15,9 +23,8 @@
       <ContentPresenter Name="label" VerticalAlignment="Center" HorizontalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="panel" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="panel" Property="Opacity" Value=".86"/></Trigger>
       <Trigger Property="IsPressed" Value="True"><Setter TargetName="panel" Property="Opacity" Value=".72"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="panel" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
       <Trigger Property="IsEnabled" Value="False">
        <Setter Property="Cursor" Value="Arrow"/>
        <Setter TargetName="panel" Property="Background" Value="Transparent"/>
@@ -29,7 +36,7 @@
    </Setter>
   </Style>
   <Style TargetType="ListBoxItem">
-   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource NavigationFocus}"/>
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Margin" Value="0,2"/>
@@ -39,19 +46,17 @@
       <DockPanel>
        <Border Name="active" DockPanel.Dock="Right" Width="4" Height="17" CornerRadius="2" Background="{DynamicResource Accent}" Opacity="0"/>
        <Path Width="24" Height="24" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
-         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,0,11,0"/>
+         Name="lessonIcon" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="0,0,11,0"/>
        <ContentPresenter VerticalAlignment="Center"/>
       </DockPanel>
      </Border>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
       <Trigger Property="IsSelected" Value="True">
-       <Setter TargetName="row" Property="Background" Value="{DynamicResource Selection}"/>
+       <Setter TargetName="row" Property="Background" Value="{DynamicResource NavSelection}"/>
        <Setter TargetName="active" Property="Opacity" Value="1"/>
-       <Setter Property="Foreground" Value="{DynamicResource SelectedInk}"/>
        <Setter Property="FontWeight" Value="SemiBold"/>
       </Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="row" Property="BorderBrush" Value="{DynamicResource Focus}"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
    </Setter>
@@ -60,12 +65,12 @@
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
    <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource NavigationFocus}"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="CheckBox">
-     <Border Name="outline" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" Padding="3" Margin="-5,-3,0,-3" CornerRadius="7">
+     <Border Name="outline" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" Padding="3" Margin="-5,-3,0,-3" CornerRadius="10">
       <DockPanel>
-       <Border Name="box" Width="18" Height="18" Margin="0,0,8,0" CornerRadius="5" BorderBrush="{DynamicResource Muted}" BorderThickness="1.3">
+       <Border Name="box" Width="18" Height="18" VerticalAlignment="Top" Margin="0,0,8,0" CornerRadius="5" BorderBrush="{DynamicResource Muted}" BorderThickness="1.3">
         <Path Name="tick" Data="M1 6L5 10L12 2" StrokeThickness="2" Stroke="{DynamicResource OnAccent}" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
        </Border>
        <ContentPresenter VerticalAlignment="Center"/>
@@ -78,7 +83,6 @@
        <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
       </Trigger>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Ink}"/></Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="outline" Property="BorderBrush" Value="{DynamicResource Focus}"/></Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="outline" Property="Opacity" Value=".65"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
@@ -104,14 +108,14 @@
      </StackPanel>
      <StackPanel Grid.Column="1" VerticalAlignment="Center">
       <WrapPanel HorizontalAlignment="Left">
-       <Button Name="trial" Content="Только попробовать" Padding="13,11" Margin="0,0,10,0" Background="Transparent" KeyboardNavigation.TabIndex="3"/>
-       <Button Name="start" Content="Использовать ScreenPick по умолчанию" Padding="18,11" KeyboardNavigation.TabIndex="4"
-         FontWeight="SemiBold" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}">
+       <Button Name="trial" Content="Открыть панель" Padding="13,11" Margin="0,0,10,0" Background="Transparent" KeyboardNavigation.TabIndex="3"/>
+       <Button Name="start" Content="Включить клавиши и автозапуск" Padding="18,11" KeyboardNavigation.TabIndex="4"
+         FontWeight="SemiBold" Background="{DynamicResource WaveAction}" Foreground="{DynamicResource WaveActionInk}">
         <Button.ContentTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center"/></DataTemplate></Button.ContentTemplate>
        </Button>
       </WrapPanel>
-      <TextBlock Name="trialHint" Style="{StaticResource note}" MaxWidth="480" Margin="0,9,0,0" Text="«Только попробовать» откроет панель без перехвата клавиш и автозапуска. Для нового снимка снова запустите ScreenPick."/>
-      <TextBlock Name="defaultHint" Style="{StaticResource note}" MaxWidth="480" Text="Выбор по умолчанию включит автозапуск и клавиши «Ножниц»."/>
+      <TextBlock Name="trialHint" Style="{StaticResource note}" MaxWidth="480" Margin="0,9,0,0" Text="«Открыть панель» запускает захват один раз, без изменения настроек."/>
+      <TextBlock Name="defaultHint" Style="{StaticResource note}" MaxWidth="480" Text="С автозапуском горячие клавиши доступны сразу после входа в Windows."/>
      </StackPanel>
     </Grid>
    </Border>
@@ -120,12 +124,15 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="248"/><ColumnDefinition/></Grid.ColumnDefinitions>
      <DockPanel Background="{DynamicResource Side}">
       <StackPanel Name="brand" Orientation="Horizontal" DockPanel.Dock="Top" Margin="22,19,0,18" Background="Transparent">
-       <Image Name="dove" Width="36" Height="36" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+       <Image Name="dove" Visibility="Collapsed"/>
+       <Rectangle Width="36" Height="36" Fill="{DynamicResource Ink}" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality">
+        <Rectangle.OpacityMask><ImageBrush ImageSource="{Binding Source,ElementName=dove}"/></Rectangle.OpacityMask>
+       </Rectangle>
        <TextBlock VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold" Text="ScreenPick"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Bottom" Margin="24,24,16,22">
        <StackPanel Orientation="Horizontal">
-        <Path Data="M1 4L9 1L17 4V10Q17 16 9 20Q1 16 1 10ZM5 10L8 13L13 7" Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+        <Path Data="M1 4L9 1L17 4V10Q17 16 9 20Q1 16 1 10ZM5 10L8 13L13 7" Stroke="{DynamicResource Ink}" StrokeThickness="1.6" StrokeLineJoin="Round"/>
         <TextBlock Text="Учебный режим" Margin="9,0,0,0" FontWeight="SemiBold"/>
        </StackPanel>
        <TextBlock Style="{StaticResource note}" Text="Попробуйте на фото. Снимки и запросы никуда не отправляются."/>
@@ -159,7 +166,7 @@
       </DockPanel>
       <Viewbox Stretch="Uniform">
        <Grid Name="scene" Width="1120" Height="630" Cursor="Cross" UseLayoutRounding="False" Background="Transparent" AutomationProperties.Name="Учебный кадр">
-        <Grid.Clip><RectangleGeometry Rect="0,0,1120,630" RadiusX="26" RadiusY="26"/></Grid.Clip>
+        <Grid.Clip><RectangleGeometry Rect="0,0,1120,630" RadiusX="44" RadiusY="44"/></Grid.Clip>
         <Image Name="photo" RenderOptions.BitmapScalingMode="HighQuality"/>
         <Canvas Name="demo" Width="1120" Height="630" IsHitTestVisible="False"/>
         <Canvas IsHitTestVisible="False">
@@ -177,7 +184,7 @@
       </Border>
       <DockPanel Margin="0,15,0,0" MinHeight="49">
        <Border Name="gestureTag" DockPanel.Dock="Left" VerticalAlignment="Top" HorizontalAlignment="Left" Padding="10,6" CornerRadius="8" Margin="0,2,15,0" BorderThickness="1" Background="{DynamicResource Side}" BorderBrush="{DynamicResource Rule}">
-        <TextBlock Name="gesture" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+        <TextBlock Name="gesture" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
        </Border>
        <TextBlock Name="instruction" FontSize="15" TextWrapping="Wrap" LineHeight="22"/>
       </DockPanel>

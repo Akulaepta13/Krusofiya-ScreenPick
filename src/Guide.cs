@@ -20,6 +20,7 @@ sealed partial class Motion {
         Window view;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.xaml"))
             view=(Window)XamlReader.Load(stream);
+        ScreenPick.KeyboardCue.Track(view);
         if(owner!=null){
             view.Owner=owner;
             view.ShowInTaskbar=false;
@@ -63,17 +64,19 @@ sealed partial class Motion {
         var demo=new GuideMotion((Canvas)view.FindName("demo"),photo.Source,effects,this,progress);
         var titles=new[]{"Сделайте снимок","Отметьте главное","Скопируйте текст","Найдите по фото",
             "Введите запрос","Переведите экран","Запишите видео"};
-        var gestures=new[]{"Win + Shift + S","Shift + ЛКМ","ПКМ по тексту","ПКМ по фото","Текст + Enter","Перевести экран","Win + Shift + R"};
+        Func<int,string,string> hintKey=(row,otherwise)=>(owner==null || snipKeys) && shortcuts.Keys[row]!=""?
+            ShortcutLabel(shortcuts.Keys[row]):otherwise;
+        var gestures=new[]{hintKey(ShortcutMap.Area,"ЛКМ"),"Shift + ЛКМ","ПКМ по тексту","ПКМ по фото","Текст + Enter","Перевести экран",hintKey(ShortcutMap.Video,"Запись")};
         var instructions=new[]{
-            "Обведите вершину левой кнопкой. Снимок попадёт в буфер. Чтобы снять весь экран без панели, нажмите PrtSc.",
-            "Удерживайте Shift при выделении. В редакторе укажите на вершину стрелкой или размойте надпись кистью.",
-            "Проведите по словам Northern lights правой кнопкой и нажмите «Копировать». Для текста также есть Win + Shift + T.",
-            "Выделите гору правой кнопкой мыши. Когда вы отпустите кнопку, фрагмент откроется в Google Lens.",
+            "Обведите вершину левой кнопкой. На учебном фото буфер обмена останется без изменений.",
+            "Удерживайте Shift при выделении. В редакторе проведите стрелку к вершине. Выберите «Текст», щёлкните рядом и введите подпись.",
+            "Проведите по словам Northern lights правой кнопкой и нажмите «Копировать». Выделить текст можно и через "+hintKey(ShortcutMap.Text,"кнопку «Текст»")+".",
+            "Обведите гору правой кнопкой. Только при настоящем поиске фрагмент отправится в Google Lens.",
             "Введите запрос и нажмите Enter. Чтобы вернуться к выделению, нажмите Esc.",
             UseLocalTranslation?"Нажмите значок перевода. Перевод появится поверх оригинала. Текст останется на этом ПК.":
                 "Нажмите значок перевода на панели. Google получит распознанный текст, а перевод появится поверх оригинала.",
             RegionVideo.Available()
-                ?"Выделите область. После отсчёта начнётся запись без звука. Нажмите квадрат у таймера, чтобы сохранить MP4."
+                ?"На панели записи проверьте звук компьютера и микрофон. Выделите область. Чтобы сохранить MP4, нажмите квадрат у таймера."
                 :"Откройте «Настройки → Запись видео» и выберите способ записи."
         };
         for(int i=0;i<lessons.Items.Count;i++)
@@ -116,7 +119,7 @@ sealed partial class Motion {
             shift.BeginAnimation(TranslateTransform.YProperty,Glide(9,0,255));
             Fade(body,.2,1,190);
         };
-        view.Closed+=delegate{demo.Stop();};
+        view.Closing+=delegate{demo.Stop();};
         ((Button)view.FindName("exit")).Click+=delegate{view.Close();};
         view.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape){e.Handled=true;view.Close();}};
         foreach(string name in new[]{"header","brand"})
@@ -129,7 +132,7 @@ sealed partial class Motion {
         var button=MouseButton.Left;
         int action=0;
         Action<Point,bool> update=(pt,done)=>{
-            var box=action==2?words:new Rect(origin,new Point(Math.Max(0,Math.Min(stage.Width,pt.X)),Math.Max(0,Math.Min(stage.Height,pt.Y))));
+            var box=action==2?GuideMotion.WordBox(origin.X,pt.X):new Rect(origin,new Point(Math.Max(0,Math.Min(stage.Width,pt.X)),Math.Max(0,Math.Min(stage.Height,pt.Y))));
             if(done && (box.Width<9 || box.Height<9)){
                 if(action!=3){play();return;}
                 box=new Rect(Math.Max(0,Math.Min(stage.Width-300,origin.X-150)),Math.Max(0,Math.Min(stage.Height-180,origin.Y-90)),300,180);
@@ -138,7 +141,7 @@ sealed partial class Motion {
             marker.Width=box.Width;marker.Height=box.Height;
             marker.Visibility=Visibility.Visible;
             if(!done)return;
-            caption.Text=action==2?"Выделено   ·   Northern lights":action==3?"Область для Lens   ·   Без отправки":
+            caption.Text=action==2?"Текст выделен   ·   Без копирования":action==3?"Область для Lens   ·   Без отправки":
                 action==1?"Область для редактора":action==6?"Область для записи":"Снимок   ·   "+(int)box.Width+" × "+(int)box.Height;
             feedback.Visibility=Visibility.Visible;
             progress.ScaleX=1;
@@ -206,7 +209,6 @@ sealed partial class Motion {
             start.Click+=delegate{
                 if(!active && !SetStartup(view,true))return;
                 snipKeys=true;
-                if(Hotkeys.IsSnipping(shortcut))shortcut="";
                 accept();
             };
         }

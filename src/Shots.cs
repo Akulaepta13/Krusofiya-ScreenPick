@@ -41,7 +41,46 @@ internal static class Shots {
     }
     public static bool SaveCopy {get;set;}
     public static bool ClipboardOnly {get;set;}
-    public static bool Animate=true;
+    static bool animate=true;
+    static event Action MotionChanged;
+    public static bool Animate {
+        get{return animate;}
+        set{if(animate!=value){animate=value;var changed=MotionChanged;if(changed!=null)changed();}}
+    }
+    internal static bool MotionAllowed {get{return Animate && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;}}
+
+    internal static void WatchMotion(Window window,Action reduce){
+        Action changed=delegate{if(!MotionAllowed)reduce();};
+        System.ComponentModel.PropertyChangedEventHandler system=delegate(object sender,System.ComponentModel.PropertyChangedEventArgs args){
+            if(args.PropertyName!="ClientAreaAnimation" && args.PropertyName!="HighContrast")return;
+            if(window.Dispatcher.CheckAccess())changed();
+            else window.Dispatcher.BeginInvoke((Action)(()=>{if(window.IsVisible)changed();}));
+        };
+        MotionChanged+=changed;
+        SystemParameters.StaticPropertyChanged+=system;
+        window.Closed+=delegate{MotionChanged-=changed;SystemParameters.StaticPropertyChanged-=system;};
+    }
+    // A thumbnail can open the editor before the capture window is constructed.
+    static string theme="system";
+    internal static event Action ThemeChanged;
+    internal static string Theme {
+        get{return theme;}
+        set{
+            string next=value=="light" || value=="dark"?value:"system";
+            if(theme==next)return;
+            theme=next;
+            var changed=ThemeChanged;
+            if(changed!=null)changed();
+        }
+    }
+    static Windows.UI.ViewManagement.UISettings systemColors;
+    internal static Windows.UI.ViewManagement.UISettings SystemPalette {
+        get{return systemColors??(systemColors=new Windows.UI.ViewManagement.UISettings());}
+    }
+    internal static bool LightTheme {
+        get{return SystemParameters.HighContrast || theme=="system"
+            ?SystemPalette.GetColorValue(Windows.UI.ViewManagement.UIColorType.Foreground).G<128:theme=="light";}
+    }
     public static Point? Origin {get;set;}
     public static string SourceApp {get;set;}
     public static bool SortByApp {get;set;}
@@ -349,10 +388,13 @@ internal static class Shots {
     static readonly List<Shot> series=new List<Shot>();
     static Window preview,notice,recordingNotice;
     static DispatcherTimer life;
+    static int previewRevision;
     internal static bool PopupVisible {get{return preview!=null || notice!=null || recordingNotice!=null;}}
     public static bool Hide(){
         bool visible=PopupVisible;
-        if(preview!=null){preview.Close();preview=null;}
+        previewRevision++;
+        var window=preview;preview=null;
+        if(window!=null)window.Close();
         if(life!=null && !life.IsEnabled)life.Start();
         if(notice!=null){notice.Close();notice=null;}
         if(recordingNotice!=null)recordingNotice.Close();
@@ -360,20 +402,16 @@ internal static class Shots {
         return visible;
     }
     static void Clear(){
+        previewRevision++;
         if(life!=null){life.Stop();life=null;}
-        if(preview!=null){preview.Close();preview=null;}
+        var window=preview;preview=null;
         series.Clear();
+        if(window!=null)window.Close();
     }
     internal static DoubleAnimation Arrive(double start,double end,int ms,IEasingFunction ease=null){
         return new DoubleAnimation(start,end,TimeSpan.FromMilliseconds(ms)){
             EasingFunction=ease??new CubicEase{EasingMode=EasingMode.EaseOut},
             FillBehavior=FillBehavior.Stop};
-    }
-    static void Press(ScaleTransform press,double scale){
-        var change=Arrive(press.ScaleX,scale,125);
-        change.FillBehavior=FillBehavior.HoldEnd;
-        press.BeginAnimation(ScaleTransform.ScaleXProperty,change);
-        press.BeginAnimation(ScaleTransform.ScaleYProperty,change);
     }
     internal static double PopupTop(Rect column,double height,bool bottom,IEnumerable<Rect> occupied){
         double y=bottom?column.Bottom-height:column.Top;
@@ -411,7 +449,8 @@ internal static class Shots {
         var cursor=Forms.Cursor.Position;
         var origin=release??new Point(cursor.X,cursor.Y);
         var area=Forms.Screen.FromPoint(new System.Drawing.Point((int)origin.X,(int)origin.Y)).WorkingArea;
-        double inset=Animate?17:0;
+        bool motion=MotionAllowed && (shot==null || PreviewMs>=400);
+        double inset=motion?17:0;
         body.Margin=new Thickness(inset);
         var window=prepared??PopupWindow(body);
         window.IsHitTestVisible=!quiet;
@@ -437,14 +476,36 @@ internal static class Shots {
             occupied.Add(new Rect(other.Left+pad,other.Top+pad,other.Width-2*pad,other.Height-2*pad));
         }
         window.Top=PopupTop(column,h,Corner<2,occupied)-inset;
-        if(Animate && !(body is Canvas)){
-            var rise=new TranslateTransform();
+        if(shot==null && motion){
+            var rise=new TranslateTransform(0,5);
             body.RenderTransform=rise;
-            rise.BeginAnimation(TranslateTransform.YProperty,Arrive(9,0,160));
-            body.BeginAnimation(UIElement.OpacityProperty,Arrive(0,1,130));
+            body.Opacity=.85;
+            Action settle=delegate{
+                rise.BeginAnimation(TranslateTransform.YProperty,null);rise.Y=0;
+                body.BeginAnimation(UIElement.OpacityProperty,null);body.Opacity=1;
+            };
+            WatchMotion(window,settle);
+            EventHandler start=null;
+            start=delegate{
+                window.ContentRendered-=start;
+                if(!MotionAllowed){settle();return;}
+                var shift=Arrive(rise.Y,0,135);
+                var opacity=Arrive(body.Opacity,1,90);
+                shift.FillBehavior=opacity.FillBehavior=FillBehavior.HoldEnd;
+                shift.Completed+=delegate{settle();};
+                rise.BeginAnimation(TranslateTransform.YProperty,shift);
+                body.BeginAnimation(UIElement.OpacityProperty,opacity);
+            };
+            window.ContentRendered+=start;
         }
         SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|0x08000080|(quiet?0x20:0));
-        window.Show();
+        if(shot!=null)preview=window;
+        try{window.Show();}
+        catch{
+            if(preview==window)Clear();
+            else window.Close();
+            throw;
+        }
         return window;
     }
     static Border StatusBody(string title,string detail){
@@ -477,11 +538,12 @@ internal static class Shots {
             var text=child as TextBlock;
             if(text!=null)text.Foreground=Brushes.White;
         }
-        var body=new Border{CornerRadius=new CornerRadius(16),Background=new SolidColorBrush(Color.FromRgb(41,37,48)),
+        var body=new Border{CornerRadius=new CornerRadius(16),Background=new SolidColorBrush(Color.FromRgb(24,34,46)),
             Padding=new Thickness(12),Child=panel};
         body.Measure(new Size(368,double.PositiveInfinity));
         var window=notice=Popup(body,368,Math.Ceiling(body.DesiredSize.Height),issue.Quiet,issue.Shot.Release);
         window.Title="ScreenPick · Ошибка сохранения или копирования";
+        ScreenPick.KeyboardCue.Track(window);
         visibleIssue=issue;
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(9)};
         window.Closed+=delegate{timer.Stop();if(window==notice){notice=null;visibleIssue=null;}};
@@ -492,13 +554,16 @@ internal static class Shots {
     }
     const string RecoveryButton=@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
         xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>
-        <Border x:Name='box' Background='#38465F' BorderThickness='2' BorderBrush='Transparent'
-                CornerRadius='9' Padding='{TemplateBinding Padding}'>
-            <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
-        </Border>
+        <Grid>
+            <Border x:Name='box' Background='#29464D' BorderThickness='2' BorderBrush='Transparent'
+                    CornerRadius='9' Padding='{TemplateBinding Padding}'>
+                <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+            </Border>
+            <Border x:Name='ring' Visibility='Hidden' BorderThickness='2' CornerRadius='9' BorderBrush='#B6EFEB'/>
+        </Grid>
         <ControlTemplate.Triggers>
-            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='box' Property='Background' Value='#485C7B'/></Trigger>
-            <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='box' Property='BorderBrush' Value='#9FCAFF'/></Trigger>
+            <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='box' Property='Background' Value='#386269'/></Trigger>
+            <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='ring' Property='Visibility' Value='{DynamicResource KeyboardCue}'/></Trigger>
             <Trigger Property='IsPressed' Value='True'><Setter TargetName='box' Property='Opacity' Value='.7'/></Trigger>
             <Trigger Property='IsEnabled' Value='False'><Setter TargetName='box' Property='Opacity' Value='.55'/></Trigger>
         </ControlTemplate.Triggers>
@@ -550,23 +615,29 @@ internal static class Shots {
         render();
         return panel;
     }
+    const double ThumbInset=3,ThumbRadius=14;
+    static double ThumbScale(double w,double h,double width,double height){
+        return Math.Max(0,Math.Min((w-2*ThumbInset)/width,(h-2*ThumbInset)/height));
+    }
     internal static Size ThumbSize(double workWidth,double workHeight,int width,int height){
         double limit=Math.Max(160,Math.Min(312,Math.Min(workWidth/8,workHeight*.24)));
         double w=Math.Max(1,Math.Min(limit,workWidth-44));
         double h=Math.Max(1,Math.Min(limit*.64,workHeight-48));
-        double factor=Math.Max(0,Math.Min((w-6)/width,(h-8)/height));
-        return new Size(Math.Min(w,Math.Max(68,Math.Round(width*factor)+6)),
-            Math.Min(h,Math.Max(54,Math.Round(height*factor)+8)));
+        double factor=ThumbScale(w,h,width,height);
+        return new Size(Math.Min(w,Math.Max(68,Math.Round(width*factor)+2*ThumbInset)),
+            Math.Min(h,Math.Max(54,Math.Round(height*factor)+2*ThumbInset)));
     }
     static void ShowThumb(Shot shot,bool quiet,Window prepared){
-        if(preview!=null)preview.Close();
+        previewRevision++;
         if(life!=null)life.Stop();
+        var old=preview;preview=null;
+        if(old!=null)old.Close();
         series.Insert(0,shot);
         if(series.Count>3)series.RemoveAt(3);
         var body=prepared==null?new Canvas():(Canvas)prepared.Content;
-        body.Cursor=Cursors.Hand;body.UseLayoutRounding=true;
+        body.Cursor=Cursors.Hand;
         if(!quiet)body.ToolTip="Открыть в редакторе или перетащить";
-        preview=Popup(body,0,0,quiet,shot.Release,shot,prepared);
+        Popup(body,0,0,quiet,shot.Release,shot,prepared);
     }
     static void LayoutThumb(Window window,Canvas body,Shot shot,bool quiet,Size size){
         bool bottom=Corner<2,contrast=SystemParameters.HighContrast;
@@ -574,14 +645,19 @@ internal static class Shots {
         Brush rim=contrast?SystemColors.WindowTextBrush:new SolidColorBrush(Color.FromArgb(105,211,224,246));
         // Rear cards suggest the series without rendering or exposing previous captures.
         for(int i=series.Count-1;i>0;i--){
-            var border=new Border{Width=Math.Max(1,w-i*18),Height=h,CornerRadius=new CornerRadius(13),
+            double inset=Math.Min(i*9,(w-1)/2);
+            var border=new Border{Width=w-2*inset,Height=h,CornerRadius=new CornerRadius(ThumbRadius),
                 BorderThickness=new Thickness(contrast?1:0),BorderBrush=rim,
-                Background=contrast?SystemColors.WindowBrush:new SolidColorBrush(i==1?Color.FromRgb(55,76,113):Color.FromRgb(80,99,130))};
-            Canvas.SetLeft(border,i*9);Canvas.SetTop(border,top+(bottom?-4:4)*i);
+                Background=contrast?SystemColors.WindowBrush:new SolidColorBrush(i==1?Color.FromRgb(43,79,84):Color.FromRgb(70,103,108))};
+            Canvas.SetLeft(border,inset);Canvas.SetTop(border,top+(bottom?-4:4)*i);
             body.Children.Add(border);
         }
         var inner=new Grid();
-        inner.Children.Add(new Border{CornerRadius=new CornerRadius(10),Margin=new Thickness(2,bottom?4:2,2,bottom?2:4),
+        // Round the fitted image, even when the minimum hit area leaves space on either side.
+        double factor=ThumbScale(w,h,shot.Image.Width,shot.Image.Height);
+        double iw=Math.Max(1,shot.Image.Width*factor),ih=Math.Max(1,shot.Image.Height*factor);
+        inner.Children.Add(new Border{CornerRadius=new CornerRadius(Math.Min(ThumbRadius-ThumbInset,Math.Min(iw,ih)/2)),
+            Margin=new Thickness(ThumbInset-1),MaxWidth=iw,MaxHeight=ih,
             Background=new ImageBrush(shot.Image){Stretch=Stretch.Uniform}});
         if(!contrast){
             var edge=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
@@ -592,114 +668,215 @@ internal static class Shots {
             fade.GradientStops.Add(new GradientStop(Colors.White,0));
             fade.GradientStops.Add(new GradientStop(Colors.Transparent,1));
             inner.Children.Add(new Border{Height=28,BorderThickness=new Thickness(1.8,bottom?2.5:0,1.8,bottom?0:2.5),
-                CornerRadius=bottom?new CornerRadius(14,14,0,0):new CornerRadius(0,0,14,14),Margin=new Thickness(-1),
+                CornerRadius=bottom?new CornerRadius(ThumbRadius,ThumbRadius,0,0):new CornerRadius(0,0,ThumbRadius,ThumbRadius),Margin=new Thickness(-1),
                 VerticalAlignment=bottom?VerticalAlignment.Top:VerticalAlignment.Bottom,BorderBrush=edge,OpacityMask=fade});
         }
-        var front=new Border{Width=w,Height=h,CornerRadius=new CornerRadius(14),Child=inner,
+        var front=new Border{Width=w,Height=h,CornerRadius=new CornerRadius(ThumbRadius),Child=inner,
             BorderThickness=new Thickness(1),BorderBrush=rim,
             Background=contrast?SystemColors.WindowBrush:new SolidColorBrush(Color.FromRgb(23,32,52))};
         Canvas.SetTop(front,top);body.Children.Add(front);
         RenderOptions.SetBitmapScalingMode(front,BitmapScalingMode.LowQuality);
-        bool motion=Animate && SystemParameters.ClientAreaAnimation && !contrast && PreviewMs>=400;
-        int enter=Math.Min(250,PreviewMs*2/5),exit=Math.Min(145,PreviewMs/4);
+        // A layered HWND needs a nonzero alpha for stable hit testing around the moving card.
+        if(!quiet)body.Background=new SolidColorBrush(Color.FromArgb(1,0,0,0));
+        bool motion=MotionAllowed && PreviewMs>=400,repeated=series.Count>1;
         ScaleTransform press=null;
-        Action<bool> move=null;
+        TranslateTransform slide=null;
+        ScaleTransform zoom=null;
+        int exit=Math.Min(125,PreviewMs/4),fadeId=0,pressMotion=0;
         var timer=life=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(PreviewMs)};
-        bool leaving=false;
-        if(motion){
-            // Keep both sides moving inward even when a wide card grows around its centre.
-            const double initial=.92;
-            double dx=((Corner&1)==0?1:-1)*Math.Max(10,w*(1-initial)*.5+2),dy=bottom?12:-12;
-            var slide=new TranslateTransform(dx,dy);
-            var zoom=new ScaleTransform(initial,initial);
-            press=new ScaleTransform();
-            body.CacheMode=new BitmapCache();
-            body.Opacity=.6;
-            body.RenderTransformOrigin=new Point(.5,.5);
-            body.RenderTransform=new TransformGroup{Children={press,zoom,slide}};
-            move=delegate(bool hide){
-                leaving=hide;
-                int ms=hide?exit:enter;
-                double target=hide?initial:1;
-                var ease=new QuadraticEase{EasingMode=EasingMode.EaseOut};
-                var x=Arrive(slide.X,hide?dx:0,ms,ease);
-                var y=Arrive(slide.Y,hide?dy:0,ms,ease);
-                var sizeChange=Arrive(zoom.ScaleX,target,ms,ease);
-                var fade=Arrive(body.Opacity,hide?0:1,hide?ms:Math.Min(ms,120),ease);
-                if(hide)fade.Completed+=delegate{if(leaving && window==preview)Clear();};
-                slide.BeginAnimation(TranslateTransform.XProperty,x);
-                slide.BeginAnimation(TranslateTransform.YProperty,y);
-                zoom.BeginAnimation(ScaleTransform.ScaleXProperty,sizeChange);
-                zoom.BeginAnimation(ScaleTransform.ScaleYProperty,sizeChange);
-                body.BeginAnimation(UIElement.OpacityProperty,fade);
-                slide.X=hide?dx:0;slide.Y=hide?dy:0;
-                zoom.ScaleX=zoom.ScaleY=target;body.Opacity=hide?0:1;
+        bool leaving=false,rendered=false,opening=false,crossed=false;
+        int pressId=0;
+        Func<bool> owns=()=>window==preview && timer==life;
+        Action<bool> fadeCards=delegate(bool hide){
+            int id=++fadeId;
+            leaving=hide;
+            foreach(UIElement card in body.Children){
+                double target=hide?0:1;
+                double from=card.Opacity;
+                card.BeginAnimation(UIElement.OpacityProperty,null);card.Opacity=from;
+                var animation=Arrive(from,target,hide?exit:75);
+                animation.FillBehavior=FillBehavior.HoldEnd;
+                animation.Completed+=delegate{
+                    if(id!=fadeId || !owns())return;
+                    card.Opacity=target;card.BeginAnimation(UIElement.OpacityProperty,null);
+                    if(leaving && card==front)Clear();
+                };
+                card.BeginAnimation(UIElement.OpacityProperty,animation);
+            }
+        };
+        Action<double> pressCard=delegate(double scale){
+            if(!motion)return;
+            int id=++pressMotion;
+            double from=press.ScaleX;
+            press.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+            press.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+            press.ScaleX=press.ScaleY=from;
+            var change=Arrive(from,scale,scale<1?65:90);
+            change.FillBehavior=FillBehavior.HoldEnd;
+            change.Completed+=delegate{
+                if(!owns() || !motion || id!=pressMotion)return;
+                press.ScaleX=press.ScaleY=scale;
+                press.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+                press.BeginAnimation(ScaleTransform.ScaleYProperty,null);
             };
+            press.BeginAnimation(ScaleTransform.ScaleXProperty,change);
+            press.BeginAnimation(ScaleTransform.ScaleYProperty,change);
+        };
+        if(motion){
+            double initial=repeated?.98:.96;
+            double dx=((Corner&1)==0?1:-1)*(w*(1-initial)*.5+2);
+            double dy=(bottom?1:-1)*(repeated?4:8);
+            slide=new TranslateTransform(dx,dy);
+            zoom=new ScaleTransform(initial,initial);
+            press=new ScaleTransform();
+            front.CacheMode=new BitmapCache();
+            front.Opacity=repeated?.9:.75;
+            front.RenderTransformOrigin=new Point(.5,.5);
+            front.RenderTransform=new TransformGroup{Children={press,zoom,slide}};
+            WatchMotion(window,delegate{
+                if(!owns())return;
+                if(leaving){Clear();return;}
+                motion=false;
+                ++fadeId;
+                foreach(UIElement card in body.Children){
+                    card.BeginAnimation(UIElement.OpacityProperty,null);
+                    card.Opacity=1;
+                }
+                front.RenderTransform=Transform.Identity;
+            });
         }
         timer.Tick+=delegate{
             timer.Stop();
-            if(window!=preview){if(timer==life)Clear();return;}
-            if(!motion){Clear();return;}
-            move(true);
+            if(timer!=life)return;
+            if(window!=preview){Clear();return;}
+            if(opening)return;
+            if(!motion || !MotionAllowed){Clear();return;}
+            if(!quiet && (body.IsMouseOver || body.IsMouseCaptured || window==dragSource))return;
+            fadeCards(true);
         };
         // A cold HWND can take longer to create than the entire entrance.
         EventHandler start=null;
         start=delegate{
             window.ContentRendered-=start;
-            if(!window.IsVisible || timer!=life)return;
-            if(motion)move(false);
+            if(!window.IsVisible || !owns())return;
+            rendered=true;
+            if(motion && MotionAllowed){
+                int enter=Math.Min(repeated?120:180,PreviewMs*2/5);
+                var growth=Arrive(zoom.ScaleX,1,enter);
+                var opacity=Arrive(front.Opacity,1,Math.Min(enter,repeated?70:90));
+                var x=Arrive(slide.X,0,enter);
+                var y=Arrive(slide.Y,0,enter);
+                growth.FillBehavior=opacity.FillBehavior=x.FillBehavior=y.FillBehavior=FillBehavior.HoldEnd;
+                opacity.Completed+=delegate{
+                    if(!owns() || !motion || fadeId!=0)return;
+                    front.Opacity=1;front.BeginAnimation(UIElement.OpacityProperty,null);
+                };
+                y.Completed+=delegate{
+                    if(!owns() || !motion)return;
+                    slide.X=slide.Y=0;zoom.ScaleX=zoom.ScaleY=1;
+                    slide.BeginAnimation(TranslateTransform.XProperty,null);
+                    slide.BeginAnimation(TranslateTransform.YProperty,null);
+                    zoom.BeginAnimation(ScaleTransform.ScaleXProperty,null);
+                    zoom.BeginAnimation(ScaleTransform.ScaleYProperty,null);
+                };
+                slide.BeginAnimation(TranslateTransform.XProperty,x);
+                slide.BeginAnimation(TranslateTransform.YProperty,y);
+                zoom.BeginAnimation(ScaleTransform.ScaleXProperty,growth);
+                zoom.BeginAnimation(ScaleTransform.ScaleYProperty,growth);
+                front.BeginAnimation(UIElement.OpacityProperty,opacity);
+            }
             if(quiet || (!body.IsMouseOver && !body.IsMouseCaptured && window!=dragSource))timer.Start();
         };
         window.ContentRendered+=start;
         if(quiet)return;
         Point anchor=new Point();
+        Rect pressedFace=Rect.Empty;
         body.MouseEnter+=delegate{
+            if(!owns())return;
             timer.Stop();
-            if(leaving)move(false);
+            if(leaving)fadeCards(false);
         };
-        body.MouseLeave+=delegate{if(window==preview && window!=dragSource && !body.IsMouseCaptured)timer.Start();};
-        body.MouseRightButtonUp+=delegate{Clear();};
+        Action resume=delegate{
+            if(rendered && owns() && !opening && window!=dragSource && !body.IsMouseCaptured && !body.IsMouseOver)timer.Start();
+        };
+        body.MouseLeave+=delegate{resume();};
+        body.MouseRightButtonUp+=delegate{if(owns() && !opening)Clear();};
         body.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){
+            if(!owns() || opening || window==dragSource)return;
             anchor=e.GetPosition(window);
+            // A moving edge remains a valid release target for this press.
+            Rect face=new Rect(front.RenderSize);
+            face.Union(VisualTreeHelper.GetDescendantBounds(front));
+            pressedFace=front.TransformToAncestor(body).TransformBounds(face);
             if(!body.CaptureMouse())return;
+            pressId++;crossed=false;
             timer.Stop();
-            if(motion)Press(press,.97);
+            if(leaving)fadeCards(false);
+            pressCard(.98);
         };
         body.LostMouseCapture+=delegate{
-            if(motion)Press(press,1);
-            if(window==preview && window!=dragSource && !body.IsMouseOver)timer.Start();
+            pressId++;
+            if(!owns() || opening)return;
+            pressCard(1);
+            resume();
         };
-        body.MouseLeftButtonUp+=delegate{
-            if(!body.IsMouseCaptured)return;
+        body.MouseLeftButtonUp+=delegate(object sender,MouseButtonEventArgs e){
+            if(!owns() || !body.IsMouseCaptured || opening)return;
+            var at=e.GetPosition(body);
+            if(crossed || !(new Rect(body.RenderSize).Contains(at) || pressedFace.Contains(at))){
+                body.ReleaseMouseCapture();
+                return;
+            }
+            opening=true;
+            timer.Stop();
             body.ReleaseMouseCapture();
+            if(!owns())return;
             var group=series.ToArray();
-            var from=body.PointToScreen(new Point(w*.5,top+h*.5));
-            var editor=new Editor(group,from);
-            Clear();
-            editor.Show();
+            int? cleared=null;
+            try{
+                var editor=new Editor(group);
+                if(!owns()){editor.Close();return;}
+                cleared=unchecked(previewRevision+1);
+                Clear();
+                if(cleared!=previewRevision){editor.Close();return;}
+                editor.Show();
+            }catch(Exception ex){
+                opening=false;
+                if(owns()){
+                    pressCard(1);
+                    resume();
+                }else if(cleared==previewRevision && preview==null && life==null){
+                    series.AddRange(group.Skip(1));
+                    ShowThumb(shot,quiet,null);
+                }
+                Status("Не удалось открыть редактор",ex.Message);
+            }
         };
         body.MouseMove+=async delegate(object sender,MouseEventArgs e){
-            if(dragSource!=null || !body.IsMouseCaptured || (e.GetPosition(window)-anchor).Length<6)return;
-            // DoDragDrop pumps messages, including MouseLeave and the session idle timer.
-            dragSource=window;
+            if(!owns() || opening || dragSource!=null || crossed || !body.IsMouseCaptured || (e.GetPosition(window)-anchor).Length<6)return;
+            crossed=true;
+            int id=pressId;
             try {
-                timer.Stop();
-                body.ReleaseMouseCapture();
                 var file=shot.File;
                 if(shot.Writing!=null){
                     try {file=await shot.Writing;}
                     catch(Exception){file=null;} // Deliver handles the error. Image drag is still available.
                 }
-                if(window!=preview || Mouse.LeftButton!=MouseButtonState.Pressed)return;
+                if(!owns() || id!=pressId || !body.IsMouseCaptured || Mouse.LeftButton!=MouseButtonState.Pressed)return;
                 var data=new DataObject();
                 if(Current(file))data.SetData(DataFormats.FileDrop,new[]{file.FullName});
                 data.SetImage(shot.Image);
-                DragDrop.DoDragDrop(body,data,DragDropEffects.Copy);
+                // DoDragDrop pumps messages. Only its owner may resume this timer.
+                dragSource=window;
+                try{
+                    body.ReleaseMouseCapture();
+                    if(!owns() || Mouse.LeftButton!=MouseButtonState.Pressed)return;
+                    DragDrop.DoDragDrop(body,data,DragDropEffects.Copy);
+                }finally{
+                    dragSource=null;
+                    resume();
+                }
             } catch(Exception){body.ToolTip="Не удалось перетащить. Откройте снимок в редакторе.";}
-            finally {
-                dragSource=null;
-                if(window==preview && !body.IsMouseOver)timer.Start();
-            }
         };
     }
 }
