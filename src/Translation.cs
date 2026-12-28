@@ -12,13 +12,47 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 sealed partial class Motion {
-    bool useGoogleTranslation;
-    LocalTranslator translator=LocalTranslator.Installed?new LocalTranslator(LocalTranslator.DefaultFolder):null;
-    bool UseLocalTranslation {get{return translator!=null && (privateMode || !useGoogleTranslation);}}
+    // No preference follows the distribution. An explicit local choice survives a missing package.
+    bool? useGoogleTranslation;
+    static string TranslationFolder {get{return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(settingsFile),"Translation","ru-en-v1");}}
+    LocalTranslator translator=LocalTranslator.Find(TranslationFolder);
+    bool UseLocalTranslation {get{return translator!=null && (privateMode || useGoogleTranslation!=true);}}
+    bool NeedsTranslationPack {get{return translator==null && (privateMode || useGoogleTranslation==false);}}
+    bool translationSetup;
+    string TranslationRestriction {
+        get{
+            if(offline)return "Google отключён в настройках приватности.";
+            if(localSession)return "Google отключён до выхода из ScreenPick.";
+            if(localApps.Contains(sourceApp))return "Google отключён для этого приложения.";
+            return "Выбран перевод на этом ПК.";
+        }
+    }
+    void RefreshTranslationChoice(){
+        if(closed || closingPanel || showing || frozen==null)return;
+        if(translationSetup)ShowTranslationSetup();
+        else if(!string.IsNullOrEmpty(picked) && phraseTranslation==null)RefreshTextActions();
+    }
+    void ShowTranslationSetup(){
+        translationSetup=true;
+        translateScreenRequested=false;
+        var point=new Point(PanelCenter,PanelArea.Bottom-24);
+        if(NeedsTranslationPack){
+            var reason=Label(TranslationRestriction+"\n"+(translationDownload!=null?"Загружается локальный перевод.":"Скачайте языки для перевода без интернета."));
+            reason.MaxWidth=Math.Max(1,PanelArea.Width-60);
+            Strip(point,reason,ActionButton("Настроить перевод",OpenTranslationOptions,true),
+                ActionButton("Закрыть",ClearSelection));
+        }else{
+            Strip(point,ActionButton(UseLocalTranslation?"Перевести на этом ПК":"Перевести через Google",delegate{
+                string language=pendingTranslationLanguage??lang;
+                ClearSelection();
+                TranslatePage(language);
+            },true),ActionButton("Закрыть",ClearSelection));
+        }
+    }
     string phraseTranslation;
     void UpdateTranslationHint(){
         string hint=UseLocalTranslation?"Перевести экран на этом ПК":
-            privateMode?"Для перевода экрана нужен локальный пакет":"Перевести экран через Google";
+            NeedsTranslationPack?"Настроить перевод на этом ПК":"Перевести экран через Google";
         Btn("translate").ToolTip=hint;
         System.Windows.Automation.AutomationProperties.SetName(Btn("translate"),hint);
     }
@@ -82,7 +116,7 @@ sealed partial class Motion {
         }catch(OperationCanceledException){}
         catch(Exception){
             if(work==translationWork && GestureIsCurrent(stamp,id))
-                PhraseNotice(origin,"Локальный перевод недоступен. Проверьте папку Translation.");
+                PhraseNotice(origin,"Не удалось перевести на ПК. Проверьте языки в разделе «Поиск и перевод».");
         }finally{
             if(translationWork==work)translationWork=null;
             work.Dispose();
@@ -151,7 +185,7 @@ sealed partial class Motion {
         translationCards.Clear();
         translatedBlocks=null;translationReplies=translatedLines=null;translatedSource=null;
         translationOverflow=false;pendingTranslationLanguage=null;
-        phraseTranslation=translationStatus=null;showOriginal=translationDetails=false;
+        phraseTranslation=translationStatus=null;showOriginal=translationDetails=translationSetup=false;
         if(!keepPanel)RemoveTranslationPanel();
         else RemoveTranslationDetails();
         PeekTranslation(false);
@@ -163,7 +197,7 @@ sealed partial class Motion {
         if(translatedLines!=null)PaintTranslation(translatedLanguage);
         else UpdateTranslationPanel(pendingTranslationLanguage??lang,false,false,CanRetryTranslation,translationStatus);
     }
-    bool CanRetryTranslation {get{return !privateMode || UseLocalTranslation;}}
+    bool CanRetryTranslation {get{return !NeedsTranslationPack;}}
     void CopyScreenTranslation(){
         if(translatedLines==null || closingPanel)return;
         string text=TranslationDetailsSelection??TranslationText();
@@ -554,11 +588,9 @@ sealed partial class Motion {
     async void TranslatePage(string language,bool retry=false){
         bool onDevice=UseLocalTranslation;
         if(closed || closingPanel || pending || showing || frozen==null)return;
-        if(privateMode && !onDevice){
-            translateScreenRequested=false;
+        if(NeedsTranslationPack){
             pendingTranslationLanguage=language;
-            translationStatus="Пакет локального перевода не установлен";
-            RefreshTranslationPanel(language);
+            ShowTranslationSetup();
             return;
         }
         if(words.Count==0){

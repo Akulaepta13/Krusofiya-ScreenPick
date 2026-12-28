@@ -197,7 +197,7 @@ sealed partial class Motion {
             offlineBox.IsChecked=offline;
             Action notes=delegate{
                 privacy.Text=offlineBox.IsChecked!=true?normal:translator!=null?"Поиск отключён. Локальный перевод доступен.":
-                    "Снимки и копирование текста доступны. Поиск и перевод отключены.";
+                    "Поиск отключён. Для перевода на ПК скачайте языки в разделе «Поиск и перевод».";
             };
             notes();
             offlineBox.Click+=delegate{notes();};

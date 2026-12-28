@@ -536,7 +536,7 @@ sealed partial class Motion {
     internal async Task CheckScreenTranslationTransports(){
         desktop=true;InitGestures();
         try{
-            directGoogle=useGoogleTranslation=true;
+            directGoogle=true;useGoogleTranslation=true;
             animate.IsChecked=false;
             host.Width=960;host.Height=560;
             var display=new System.Drawing.Rectangle(0,0,960,560);

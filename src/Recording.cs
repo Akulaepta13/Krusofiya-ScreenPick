@@ -215,10 +215,7 @@ sealed partial class Motion {
             ActionButton("Как включить",OpenPrefsVideo));
     }
     void OpenPrefsVideo(){
-        OpenPrefs();
-        if(preferences==null)return;
-        var sections=(ListBox)preferences.FindName("sections");
-        foreach(ListBoxItem item in sections.Items)if((int)item.Tag==2){sections.SelectedItem=item;break;}
+        OpenSection(2);
     }
     void RecordScreen(){
         if(Recording)return;

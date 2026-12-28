@@ -74,8 +74,7 @@ sealed partial class Motion {
                 else PaintTranslation(translatedLanguage);
             }
         }
-        if(changed && !showing && !closingPanel && !string.IsNullOrEmpty(picked) && phraseTranslation==null)
-            RefreshTextActions();
+        if(changed || translationSetup)RefreshTranslationChoice();
         preload.IsEnabled=!localOnly && boot==null;
     }
     static string ApplicationName(IntPtr window){
@@ -221,7 +220,7 @@ sealed partial class Motion {
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             shortcuts.Save(lines);
             if(checkLetters)lines.Add("checkLetters=1");
-            if(useGoogleTranslation)lines.Add("googleTranslation=1");
+            if(useGoogleTranslation.HasValue)lines.Add("googleTranslation="+Flag(useGoogleTranslation.Value));
             if(captureInterface)lines.Add("captureInterface=1");
             if(!automaticUpdates)lines.Add("updates=0");
             if(guideVisits>0)lines.Add("guideVisits="+guideVisits);

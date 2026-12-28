@@ -58,7 +58,7 @@ Copy-Item -LiteralPath "packages\$model.onnx","packages\$model.yml",'docs\Paddle
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.1.9'
+$tag='v1.1.10'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -70,6 +70,7 @@ $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('/nologo','/optimize+','/platform:x64','/codepage:65001','/r:System.dll','/r:System.Core.dll','/r:System.Xaml.dll','/r:System.Runtime.Serialization.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll',"/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll","/r:$fx\WPF\UIAutomationClient.dll","/r:$fx\WPF\UIAutomationTypes.dll","/r:$bin\Microsoft.Web.WebView2.Core.dll","/r:$bin\Microsoft.Web.WebView2.Wpf.dll","/r:$bin\zxing.dll")
 $refs+=@('System.Runtime','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime') | ForEach-Object { "/r:$fx\$_.dll" }
 $refs+=@("/r:$fx\netstandard.dll","/r:$bin\Microsoft.ML.OnnxRuntime.dll","/r:$bin\System.Memory.dll")
+$refs+='/r:System.IO.Compression.dll'
 $refs+=@('Foundation','Graphics','Media','UI','Globalization','Storage') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
 function Build-Target($name,$sources,$options) {
     & "$fx\csc.exe" @refs @options "/out:$name.exe" @sources
@@ -81,6 +82,7 @@ Build-Target out\EntranceArt @('src\Palette.cs','src\SmoothBorder.cs','tests\Ent
 & .\out\EntranceArt.exe out
 if($LASTEXITCODE){throw 'Toolbar render failed'}
 $app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
+$app+=@('/resource:src\TranslationAssets.tsv,TranslationAssets.tsv','/resource:src\translate.py,translate.py','/resource:docs\TRANSLATION.md,TRANSLATION.md')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
 Build-Target out\GuideArt ($src+'tests\GuideArt.cs') @('/main:Editor','/resource:src\Dove.png,Dove.png')
 & .\out\GuideArt.exe out

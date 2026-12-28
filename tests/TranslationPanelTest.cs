@@ -146,6 +146,29 @@ sealed partial class Motion {
             string[] answers;
             var fixture=BuildPanelFixture(1220,760,false,out blocks,out page,out answers);
             ui.SetPanelFixture(fixture,page,1);
+            ui.translator=null;
+            ui.offline=true;
+            ui.SelectMode("translate");
+            var setup=(WrapPanel)ui.tips.Children.OfType<Border>().Single().Child;
+            PanelCheck(ui.translationWork==null && !ui.CanRetryTranslation && !ui.translateScreenRequested &&
+                setup.Children.OfType<TextBlock>().Single().Text.Contains("приватности") &&
+                setup.Children.OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Настроить перевод"),
+                "offline screen must explain privacy and lead to the download");
+            ui.RenderPanelFixture(artifact,"offline");
+            ui.offline=false;
+            ui.localSession=true;
+            ui.ApplyPrivacy();
+            PanelCheck(ui.TranslationRestriction.Contains("до выхода"),"session message");
+            ui.localSession=false;
+            ui.sourceApp="Example";ui.localApps.Add("Example");
+            ui.ApplyPrivacy();
+            PanelCheck(ui.TranslationRestriction.Contains("приложения") && ui.NeedsTranslationPack,"app restriction");
+            ui.localApps.Clear();
+            ui.ApplyPrivacy();
+            PanelCheck(ui.translationWork==null && ui.translationSetup && ui.CanRetryTranslation,
+                "changing privacy must not send the current frame");
+            ui.ClearSelection();
+            ui.mode="frame";
             var pending=new string[answers.Length];
             using(var work=new CancellationTokenSource()){
                 ui.translationWork=work;

@@ -255,7 +255,7 @@ sealed partial class Motion {
     void PrepareTranslationPress(){
         if(!desktop || frozen==null || showing || pending || closed || closingPanel || PrefsOpen ||
             recognition==null || ocrCancellation==null || ocrCancellation.IsCancellationRequested ||
-            privateMode && !UseLocalTranslation)return;
+            NeedsTranslationPack)return;
         if(!recognition.IsCompleted){
             ocrDemand.TrySetResult(true);
             WarmTranslationOcr();
@@ -273,7 +273,7 @@ sealed partial class Motion {
         await Task.WhenAny(gate.Task,recognition);
         if(token.IsCancellationRequested)return;
         translationWarmQueued=false;
-        if(!closed && !closingPanel && !showing && !pending && !PrefsOpen && (!privateMode || UseLocalTranslation))WarmOcr();
+        if(!closed && !closingPanel && !showing && !pending && !PrefsOpen && !NeedsTranslationPack)WarmOcr();
     }
 
     void WarmOcr(){
@@ -419,10 +419,10 @@ sealed partial class Motion {
     }
     void ShowWords(){
         if(frozen==null || closingPanel || (mode=="translate" && !translateScreenRequested))return;
+        if(mode=="translate" && NeedsTranslationPack){ShowTranslationSetup();return;}
         if(ocrDemand!=null)ocrDemand.TrySetResult(true);
         if(mode=="type")WarmOcr();
-        else if(mode=="translate" && recognition!=null && !recognition.IsCompleted &&
-            (!privateMode || UseLocalTranslation))WarmTranslationOcr();
+        else if(mode=="translate" && recognition!=null && !recognition.IsCompleted)WarmTranslationOcr();
         ink.Children.Clear();
         if(mode=="type")MarkWords(words,42);
         var panel=PanelWords();
@@ -1009,13 +1009,15 @@ sealed partial class Motion {
         bool local=UseLocalTranslation;
         var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText,true)};
         if(!privateMode)items.Add(ActionButton("Найти",()=>Lookup(false)));
-        if(!privateMode || local){
+        if(NeedsTranslationPack){
+            items.Add(ActionButton("Настроить перевод",OpenTranslationOptions));
+            if(status==null)status=TranslationRestriction;
+        }else{
             var translate=ActionButton("Перевести",Translate);
             translate.ToolTip=local?"Перевести на этом ПК":"Google получит выделенный текст";
             items.Add(translate);
         }
-        if(privateMode && status==null)
-            status=local?"Поиск Google отключён в локальном режиме":"Поиск отключён. Для перевода нужен локальный пакет.";
+        if(privateMode && status==null)status="Поиск Google отключён в локальном режиме";
         var val=picked.Trim();
         if(Http(val))items.Add(ActionButton("Открыть",delegate{OpenLink(val);}));
         else if(System.Text.RegularExpressions.Regex.IsMatch(val,@"^[\w. +\-]+@[\w\-]+(\.[\w\-]+)+$") && val.IndexOf(' ')<0)
@@ -1037,6 +1039,7 @@ sealed partial class Motion {
     void Translate(){Lookup(true);}
     async void Lookup(bool translate){
         if(closingPanel || string.IsNullOrWhiteSpace(picked))return;
+        if(translate && NeedsTranslationPack){RefreshTextActions();return;}
         if(translate && UseLocalTranslation && picked.Length<=4500){TranslatePhrase();return;}
         if(privateMode || picked.Length>4500){
             string status=picked.Length>4500?"Выбери фрагмент до 4500 символов.":

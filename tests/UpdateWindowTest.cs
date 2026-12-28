@@ -18,6 +18,21 @@ static class UpdateWindowTest {
 
 sealed partial class Motion {
     static void ExpectWindow(bool ok,string label){if(!ok)throw new Exception(label);}
+    static void CheckTranslationFiles(){
+        var bytes=new byte[]{97,98,99};
+        const string hash="BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+        foreach(int size in new[]{2,3,4}){
+            bool rejected=false;
+            try{TranslationPack.CopyVerified(new MemoryStream(bytes),Stream.Null,size,hash,_=>{},System.Threading.CancellationToken.None);}
+            catch(InvalidDataException){rejected=true;}
+            ExpectWindow(rejected==(size!=3),"package size");
+        }
+        bytes[2]++;
+        try{
+            TranslationPack.CopyVerified(new MemoryStream(bytes),Stream.Null,3,hash,_=>{},System.Threading.CancellationToken.None);
+            throw new Exception("accepted changed package");
+        }catch(InvalidDataException){}
+    }
     void CheckEditorThemes(Window view){
         var image=new System.Windows.Media.Imaging.WriteableBitmap(32,24,96,96,PixelFormats.Bgra32,null);
         theme="dark";
@@ -278,6 +293,15 @@ sealed partial class Motion {
             LoadSettings();
             ExpectWindow(system.IsChecked==false && mic.IsChecked==false && !soundSystem && !soundMic &&
                 soundState.Text=="Без звука","both sources stay off after reload");
+            menu.SelectedIndex=3;
+            CheckTranslationFiles();
+            var pack=FindAction<Button>((StackPanel)view.FindName("rows"),"Скачать и включить · Русский ↔ Английский");
+            ExpectWindow(pack!=null && pack.IsEnabled && translationDownload==null &&
+                System.Windows.Automation.AutomationProperties.GetHelpText(pack).Contains("МБ"),"on-demand languages and download size");
+            useGoogleTranslation=false;Persist();useGoogleTranslation=null;LoadSettings();
+            ExpectWindow(NeedsTranslationPack && useGoogleTranslation==false,"missing local pack must not enable online translation");
+            useGoogleTranslation=null;
+            Console.WriteLine("PASS optional translation pack, preference and no automatic fallback");
             CheckEditorThemes(view);
             ClosePrefs();
             Console.WriteLine("PASS interface capture defaults off and persists both states");

@@ -171,6 +171,10 @@ sealed partial class Motion {
             if(applyingUpdate)return;
             var selected=offer;
             if(selected!=null && !installed){open();return;}
+            if(selected!=null && translationDownload!=null){
+                SetStatus(card,"Обновление отложено","Дождитесь загрузки языков в разделе «Поиск и перевод».",WarnIcon);
+                return;
+            }
             const string busy="Остановите запись или дождитесь сохранения снимка и закройте редактор.";
             if(selected!=null && BusyForUpdate()){SetStatus(card,"Обновление отложено",busy,WarnIcon);return;}
             success=false;

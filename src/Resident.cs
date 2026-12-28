@@ -452,7 +452,7 @@ sealed partial class Motion {
         idle.Tick+=delegate{
             if(ui!=null)ui.PollUpdateCache();
             if(waiting || Shots.Busy || app.Windows.Count>(ui==null?0:1) ||
-               ui!=null && (ui.applyingUpdate || ui.Recording || ui.host.IsVisible)){sinceUse.Restart();return;}
+               ui!=null && (ui.applyingUpdate || ui.translationDownload!=null || ui.Recording || ui.host.IsVisible)){sinceUse.Restart();return;}
             if(sinceUse.Elapsed.TotalSeconds<6)return;
             Environment.ExitCode=(ui==null?local:ui.localSession)?SleepLocal:SleepNormal;
             if(ui==null)app.Shutdown();else ui.Quit();

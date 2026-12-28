@@ -23,7 +23,8 @@ static class ScreenTextFlowTest {
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         app.Dispatcher.BeginInvoke((Action)(async delegate{
             try{
-                if(args.Length==2 && args[0]=="--local-translation")await Motion.CheckLocalTranslation(args[1]);
+                if(args.Length==1 && args[0]=="--install-translation")await Motion.CheckTranslationInstall();
+                else if(args.Length==2 && args[0]=="--local-translation")await Motion.CheckLocalTranslation(args[1]);
                 else if(args.Length==2 && args[0]=="--local-dense")await Motion.CheckDenseTranslation(args[1]);
                 else if(args.Length==1 && args[0]=="--single-ocr")await Motion.CheckSingleScreenLanguage();
                 else if(args.Length==1 && args[0]=="--line-quality")await Motion.MeasureScreenLines();
@@ -107,11 +108,75 @@ sealed partial class Motion {
         using(var stream=File.Create(file))png.Save(stream);
     }
 
+    internal static async Task CheckTranslationInstall(){
+        var ui=new Motion(false){desktop=true,offline=true};
+        ui.InitGestures();
+        string parent=Path.GetDirectoryName(TranslationFolder);
+        FlowCheck(!Directory.Exists(parent) && ui.translator==null,"requires a fresh test profile");
+        var window=ui.CreatePreferences();
+        var menu=(ListBox)window.FindName("sections");
+        var rows=(StackPanel)window.FindName("rows");
+        Action page=delegate{menu.SelectedItem=menu.Items.Cast<ListBoxItem>().Single(item=>(int)item.Tag==3);};
+        try{
+            page();
+            Func<Button> action=()=>FindPackButton(rows);
+            var button=action();
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            FlowCheck(ui.translationDownload!=null && (string)button.Content=="Отменить","download UI");
+            var first=Stopwatch.StartNew();
+            while(ui.translationDownload!=null && ui.packPercent<1 && first.Elapsed.TotalSeconds<90)await Task.Delay(50);
+            FlowCheck(ui.translationDownload!=null && ui.packPercent>=1,"no live progress: "+ui.packError);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await FlowUntil(()=>ui.translationDownload==null,"cancel install");
+            FlowCheck(!Directory.Exists(TranslationFolder) && !Directory.EnumerateFileSystemEntries(parent).Any() &&
+                ui.translator==null && ui.offline,"cancel changed the user profile");
+            Console.WriteLine("PASS cancel from preferences without activation");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu.SelectedIndex=0;
+            page();
+            FlowCheck((string)action().Content=="Отменить","progress lost on navigation");
+            var clock=Stopwatch.StartNew();
+            while(ui.translationDownload!=null && clock.Elapsed.TotalMinutes<6)await Task.Delay(100);
+            FlowCheck(ui.packError==null && ui.translator!=null && ui.offline && ui.UseLocalTranslation &&
+                (string)action().Content=="Удалить","activation: "+ui.packError);
+            var restored=new Motion(false);
+            restored.LoadSettings();
+            FlowCheck(restored.UseLocalTranslation && restored.offline && restored.useGoogleTranslation==false,
+                "installation and privacy after restarting");
+            restored.host.Close();
+            Console.WriteLine("PASS download, worker verification, selection and restart in "+clock.ElapsedMilliseconds+" ms");
+            await CheckLocalTranslation(TranslationFolder);
+            await ui.translator.Translate("ru",new[]{"Open the window."},CancellationToken.None);
+            FlowCheck(ui.translator.TryStopWorker(),"worker still active");
+            TranslationPack.Remove(TranslationFolder);
+            FlowCheck(!Directory.EnumerateFileSystemEntries(parent).Any(),"package files remained after removal");
+            var missing=new Motion(false);
+            missing.LoadSettings();
+            missing.offline=false;
+            FlowCheck(missing.NeedsTranslationPack && !missing.CanRetryTranslation,"absent files allowed Google");
+            missing.host.Close();
+            Console.WriteLine("PASS missing pack after restart does not silently switch to Google");
+        }finally{
+            window.Close();ui.host.Close();
+        }
+    }
+    static Button FindPackButton(DependencyObject parent){
+        if(parent is Button && System.Windows.Automation.AutomationProperties.GetAutomationId(parent)=="TranslationPack")
+            return (Button)parent;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(parent);i++){
+            var b=FindPackButton(VisualTreeHelper.GetChild(parent,i));
+            if(b!=null)return b;
+        }
+        return null;
+    }
+
     internal static async Task CheckDenseTranslation(string pack){
         var ui=new Motion(false){desktop=true,translator=new LocalTranslator(Path.GetFullPath(pack)),lang="ru"};
         try{
             ui.host.Width=1500;ui.host.Height=900;ui.InitGestures();
             var desk=new Drawing.Rectangle(0,0,1500,900);
+            ui.frozen=BitmapSource.Create(1500,900,96,96,PixelFormats.Bgr32,null,new byte[1500*900*4],1500*4);
+            ui.frozen.Freeze();ui.still.Source=ui.frozen;
             ui.LayoutDisplays(desk,new[]{desk},new Drawing.Point(100,110));
             var blocks=Enumerable.Range(0,240).Select(i=>new OcrSelection.Block{
                 Text="Do not disconnect the device until the backup is complete. Check the settings and restart the application before continuing with step "+i+"."
@@ -189,7 +254,8 @@ sealed partial class Motion {
                 FlowWord("https://example.org",2,50,280,160)};
             ui.TranslatePage("ru");
             await FlowUntil(()=>ui.translationWork==null,"duplicate mapping");
-            FlowCheck(ui.translatedLines.SequenceEqual(new[]{"Настройки","Настройки"}),"duplicates or technical words");
+            FlowCheck(ui.translatedLines.SequenceEqual(new[]{"Настройки","Настройки","https://example.org"}),
+                "duplicate captions or preserved URL: "+string.Join(" | ",ui.translatedLines));
             ui.host.Width=1500;ui.host.Height=900;
             var large=new Drawing.Rectangle(0,0,1500,900);
             ui.frozen=BitmapSource.Create(1500,900,96,96,PixelFormats.Bgr32,null,new byte[1500*900*4],1500*4);
@@ -233,6 +299,7 @@ sealed partial class Motion {
             ui.TranslatePage("ru");
             await FlowUntil(()=>ui.translationWork==null,"restart after cancellation");
             FlowCheck(ui.translatedLines.Single()=="Настройки","worker did not recover");
+            FlowCheck(ui.translator.TryStopWorker(),"stop worker before simulating a missing folder");
             ui.translator=new LocalTranslator(Path.Combine(pack,"missing-folder"));
             ui.TranslatePage("ru");
             await FlowUntil(()=>ui.translationWork==null,"missing pack");
@@ -460,8 +527,8 @@ sealed partial class Motion {
             var privateActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
             var captions=privateActions.Children.OfType<Button>()
                 .Select(System.Windows.Automation.AutomationProperties.GetName).ToArray();
-            FlowCheck(captions.SequenceEqual(new[]{"Копировать"}) && privateActions.Children.OfType<TextBlock>()
-                .Any(label=>label.Text.Contains("локальный пакет")) && ui.picked=="cСa","private text affordances");
+            FlowCheck(captions.SequenceEqual(new[]{"Копировать","Настроить перевод"}) && privateActions.Children.OfType<TextBlock>()
+                .Any(label=>label.Text.Contains("Google отключён до выхода")) && ui.picked=="cСa","private text affordances");
             ui.privateMode=false;ui.ApplyPrivacy();
             var publicActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
             FlowCheck(publicActions.Children.OfType<Button>().Any(button=>

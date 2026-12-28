@@ -68,6 +68,12 @@ sealed partial class Motion {
         if(PrefsOpen){preferences.Activate();return;}
         CreatePreferences().Show();
     }
+    void OpenSection(int index){
+        OpenPrefs();
+        if(preferences==null)return;
+        var sections=(ListBox)preferences.FindName("sections");
+        foreach(ListBoxItem item in sections.Items)if((int)item.Tag==index){sections.SelectedItem=item;break;}
+    }
     Window CreatePreferences(bool updated=false){
         var screen=SystemParameters.WorkArea;
         Window view;
@@ -85,6 +91,10 @@ sealed partial class Motion {
             }
         Action quit=delegate{
             if(!view.IsHitTestVisible || installingUpdate)return;
+            if(translationDownload!=null){
+                MessageBox.Show(view,"Дождитесь загрузки перевода или отмените её в разделе «Поиск и перевод».","ScreenPick");
+                return;
+            }
             if(BusyForUpdate()){
                 MessageBox.Show(view,"Завершите запись, сохранение снимка или редактирование.","ScreenPick");
                 return;
@@ -134,7 +144,7 @@ sealed partial class Motion {
         replay.Click+=delegate{play();};
         ((Button)view.FindName("close")).Click+=delegate{ExitPrefs();};
         view.Closed+=delegate{
-            sample.Stop();preferences=null;refreshUpdates=null;
+            sample.Stop();preferences=null;refreshUpdates=refreshPack=null;
             refreshVideoSound=null;
             if(host.IsVisible && !closed && !closingPanel)input.Focus();
         };
@@ -176,7 +186,7 @@ sealed partial class Motion {
             menu.ScrollIntoView(menu.SelectedItem);
             int index=(int)((ListBoxItem)menu.SelectedItem).Tag;
             ((TextBlock)view.FindName("heading")).Text=names[index];
-            refreshUpdates=null;
+            refreshUpdates=refreshPack=null;
             refreshVideoSound=null;
             rows.Children.Clear();
             sample.Stop();
@@ -616,6 +626,7 @@ sealed partial class Motion {
             FfmpegCommand+@". Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin.");
     }
     void SearchOptions(Panel rows){
+        TranslationOptions(rows);
         var search=Group(rows,"Google");
         Choice(search,"Где показывать результаты",new[]{"Слева","Справа"},searchLeft?0:1,i=>searchLeft=i==0);
         Switch(search,"Загружать Google с первой буквы",preload.IsChecked==true,b=>preload.IsChecked=b,
@@ -625,18 +636,11 @@ sealed partial class Motion {
         var text=Group(rows,"Копирование текста");
         Switch(text,"Сверять похожие буквы с приложением",checkLetters,b=>checkLetters=b,
             "Помогает отличать кириллицу от латиницы, если приложение даёт доступ к тексту.");
-        var language=Group(rows,"Перевод");
-        if(translator!=null)Switch(language,"Переводить на этом ПК",!useGoogleTranslation,b=>{
-            useGoogleTranslation=!b;
-            if(translationWork!=null)ClearSelection();
-            UpdateTranslationHint();
-        },"Для русского и английского. Если выключить, текст получит Google. В режиме без Google перевод всегда локальный.");
-        Choice(language,"Переводить на",new[]{"Русский","Английский"},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
     }
     void PrivacyOptions(Panel rows){
         var session=Group(rows,"Доступ к Google");
         Switch(session,"Всегда работать без Google",offline,b=>{offline=b;ApplyPrivacy();},
-            translator==null?"Поиск и перевод отключатся. Снимки и копирование текста останутся доступны.":"Поиск отключится. Локальный перевод останется доступен.");
+            "Поиск и онлайн-перевод отключатся. Для перевода на ПК установите языки в разделе «Поиск и перевод».");
         Switch(session,"Отключить Google до выхода из ScreenPick",localSession,b=>{localSession=b;ApplyPrivacy();},
             "Снимки откроются в редакторе, где вы решите, что сохранить или скопировать. Видео сохранится на диск.");
         var apps=Group(rows,"Постоянные ограничения");

@@ -10,13 +10,16 @@ internal sealed class LocalTranslator {
     internal readonly string Folder;
     internal LocalTranslator(string folder){Folder=folder;}
 
-    internal static readonly string DefaultFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Translation");
+    static readonly string Bundled=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Translation");
+    internal static LocalTranslator Find(string downloaded){
 #if LOCAL_TRANSLATION
-    // A damaged offline distribution must never silently submit screen text to Google.
-    internal static readonly bool Installed=true;
+        // A damaged offline distribution must never silently submit screen text to Google.
+        return new LocalTranslator(Bundled);
 #else
-    internal static readonly bool Installed=Directory.Exists(DefaultFolder);
+        if(Directory.Exists(Bundled))return new LocalTranslator(Bundled);
+        return File.Exists(Path.Combine(downloaded,"ScreenPick.pack"))?new LocalTranslator(downloaded):null;
 #endif
+    }
 
     readonly object gate=new object();
     Process worker;
@@ -41,6 +44,18 @@ internal sealed class LocalTranslator {
         if(worker==null)return;
         Stop(worker);
         worker.Dispose();worker=null;
+    }
+    internal bool TryStopWorker(){
+        if(!Monitor.TryEnter(gate))return false;
+        try{
+            if(idle!=null){idle.Dispose();idle=null;}
+            if(worker!=null){
+                Stop(worker);
+                if(!worker.WaitForExit(250))return false;
+            }
+            Close();
+            return true;
+        }finally{Monitor.Exit(gate);}
     }
 
     internal async void Warm(string language){
