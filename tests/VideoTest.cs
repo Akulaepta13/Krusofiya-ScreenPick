@@ -40,6 +40,29 @@ sealed partial class Motion {
         Check(before!=GetClipboardSequenceNumber() && image!=null && image.PixelWidth==bounds.Width &&
               image.PixelHeight==bounds.Height && !host.IsVisible && GetForegroundWindow()==scene,"PrintScreen preserves focus and copies the desktop");
     }
+    internal static void CheckVideoLayout(){
+        var ui=new Motion(false);
+        try{
+            ui.InitVideoPanel();
+            ui.displays=Enumerable.Range(0,3).Select(i=>new System.Drawing.Rectangle(480*i,0,480,720)).ToArray();
+            ui.BuildMonitorChips();
+            ui.host.Width=1440;
+            ui.videoBar.Visibility=Visibility.Visible;
+            ui.videoBar.Margin=new Thickness(480,0,480,0);
+            ui.soundSystem=ui.soundMic=true;
+            ui.UpdateSoundUi();
+            ui.videoBar.Measure(new Size(1440,720));
+            ui.videoBar.Arrange(new Rect(0,0,1440,720));
+            Check(ui.soundState.Visibility==Visibility.Collapsed && ui.micSound.ActualWidth>0 &&
+                ui.micSound.TranslatePoint(new Point(ui.micSound.ActualWidth,0),ui.videoBar).X<=480 &&
+                new[]{ui.systemSound,ui.micSound}.All(b=>b.Focusable && b.IsTabStop &&
+                    !string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(b))),
+                "audio controls fit a narrow monitor and retain accessible names");
+            ui.videoBar.Margin=new Thickness(360,0,360,0);
+            ui.UpdateSoundUi();
+            Check(ui.soundState.Visibility==Visibility.Visible,"audio summary returns on a wider monitor");
+        }finally{ui.host.Close();}
+    }
     async void Inspect(){
         if(started)return;started=true;
         File.WriteAllText(LogPath,"");
@@ -47,6 +70,7 @@ sealed partial class Motion {
         var scene=new Window{Topmost=true,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,Left=host.Left,Top=host.Top,
             Background=Brushes.Navy,Content=player,Width=host.Width,Height=host.Height,ShowInTaskbar=false};
         try{
+            CheckVideoLayout();
             desktop=true;Setup();
             host.Hide();scene.Show();scene.Activate();
             var window=new WindowInteropHelper(scene).Handle;

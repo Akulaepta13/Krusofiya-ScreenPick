@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
 sealed partial class Motion {
@@ -10,6 +12,10 @@ sealed partial class Motion {
         [DllImport("gdi32.dll")] static extern int SaveDC(IntPtr dc);
         [DllImport("gdi32.dll")] static extern bool RestoreDC(IntPtr dc,int state);
         [DllImport("gdi32.dll")] static extern int ExtSelectClipRgn(IntPtr dc,IntPtr clip,int mode);
+        [DllImport("gdi32.dll")] static extern bool PtInRegion(IntPtr region,int x,int y);
+        [DllImport("gdi32.dll")] static extern bool RectVisible(IntPtr dc,ref Box rect);
+        [DllImport("user32.dll")] static extern uint GetQueueStatus(uint flags);
+        const uint QS_MOUSEBUTTON=0x0004;
         [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action,int param,out int value,int update);
         internal static double Now {get{return LightProfile.Now;}}
         internal static readonly string[] Buttons={"frame","video","lens","whole","type","translate","query","settings","exit"};
@@ -33,14 +39,22 @@ sealed partial class Motion {
             public void Dispose(){dib.Dispose();}
         }
         readonly Sprite[] sprites=new Sprite[6];
-        readonly byte[][] glow=new byte[6][];
-        const int Width=320,Depth=62;
+        readonly int[][] glow=new int[6][];
+        const int Width=320,Depth=62,PanelEnterMs=376,DragFadeMs=180,HeadLead=108;
         readonly int[] band=new int[Width*Depth];
         Dib pixels,vertical;
         double panelTime,cancelTime;
         double started,dpi,left,top,fieldWidth,brightness=1.15;
-        bool motion=true,colour=true,playing;
-        int modes,pressed=-1,chosen=-1;
+        double paintedTop;
+        PanelRow modesRow,searchRow,optionsRow;
+        IntPtr panelClip;
+        bool paintedPanel;
+        bool motion=true,colour=true;
+        volatile Thread entranceClock;
+        double lastGlow;
+        bool paintedUpper,settledPanel;
+        int modes,chosen=-1;
+        volatile int pressed=-1;
         double fading=-1;
 
         void PreparePanel(string[] settings){
@@ -68,32 +82,43 @@ sealed partial class Motion {
             pixels=new Dib(Width,Depth);vertical=new Dib(Depth,Width);
         }
         void ClearPanel(){
-            playing=false;
+            entranceClock=null;
+            if(panelClip!=IntPtr.Zero)DeleteObject(panelClip);
             foreach(var image in sprites)if(image!=null)image.Dispose();
             if(pixels!=null)pixels.Dispose();
             if(vertical!=null)vertical.Dispose();
         }
         void LocatePanel(string request){
+            paintedPanel=false;
             dpi=Math.Max(1,GetDpiForWindow(Handle)/96d);
             var focus=Array.Find(screens,r=>r.Contains(initialCursor.X-bounds.Left,initialCursor.Y-bounds.Top));
             if(focus.IsEmpty)focus=screens[0];
-            fieldWidth=Math.Min(Math.Max(85,focus.Width/dpi-432),Math.Max(127,Math.Min(215,focus.Width/dpi*.13)));
-            left=focus.X/dpi+(focus.Width/dpi-fieldWidth-410)*.5;
+            double width=focus.Width/dpi;
+            fieldWidth=UseCompactDock(width)?0:Math.Min(width-DockWidthReserve,Math.Max(127,Math.Min(215,width*.13)));
+            left=focus.X/dpi+(width-fieldWidth-DockFixedWidth)*.5;
             top=focus.Y/dpi+Math.Max(15,Math.Min(46,focus.Height/dpi*.038));
             modes=request=="Win+Shift+T"?5:request=="Win+Shift+R"?4:3;
         }
         int Hit(int px,int py){
-            if(sprites[0]==null || button!=0)return -1;
-            double u=px/dpi-left,v=py/dpi-top;
-            if(u<0 || u>=410+fieldWidth || v<0 || v>57)return -1;
-            u-=8;
-            if(v>=8 && v<=49){
-                if(u>=0 && u<264)return (int)(u/44);
-                if(u>=285 && u<285+fieldWidth)return 6;
-                u-=306+fieldWidth;
-                if(u>=0 && u<88)return 7+(int)(u/44);
+            // Input uses the last painted frame, including staggered rows and the opening clip.
+            if(!paintedPanel || button!=0 || !InPanelClip(px,py))return -1;
+            double u=px/dpi-left;
+            if(u<0 || u>=DockFixedWidth+fieldWidth || py<D(paintedTop) || py>=D(paintedTop+57))return -1;
+            double mode=u-8,query=u-293,option=u-314-fieldWidth;
+            if(mode>=0 && mode<264){
+                int index=(int)(mode/44);
+                if(HitRow(modesRow,py,left+30+44*index))return index;
+            }
+            if(query>=0 && query<fieldWidth && HitRow(searchRow,py,px/dpi))return 6;
+            if(option>=0 && option<88){
+                int index=(int)(option/44);
+                if(HitRow(optionsRow,py,left+336+fieldWidth+44*index))return 7+index;
             }
             return 9;
+        }
+        bool InPanelClip(int x,int y){return panelClip==IntPtr.Zero || PtInRegion(panelClip,x,y);}
+        bool HitRow(PanelRow row,int py,double center){
+            return row.Blend>(1<<24) && py>=D(row.Top) && py<D(row.Top+41) && InPanelClip(D(center),D(row.Top+20.5));
         }
         bool PanelMouse(int msg,int px,int py){
             if(msg==516 && Hit(px,py)>=0)return true;
@@ -109,7 +134,7 @@ sealed partial class Motion {
                     else if(hit==6){if(px/dpi-left<328)enter=true;}
                     else chosen=hit;
                 }
-                pressed=-1;ReleaseCapture();interaction.TrySetResult(true);
+                pressed=-1;ReleaseCapture();EndInteraction();
             }
             return true;
         }
@@ -119,36 +144,52 @@ sealed partial class Motion {
         }
         int D(double x){return (int)Math.Round(dpi*x);}
         static int Blend(double strength){return (1<<24)|((int)Math.Round(255*Math.Max(0,Math.Min(1,strength)))<<16);}
-        void Layer(IntPtr dc,int index,double x,double y,double w,double h,double a){
-            if(a<=0)return;
-            var src=sprites[index];
-            AlphaBlend(dc,D(x),D(y),D(x+w)-D(x),D(y+h)-D(y),src.dib.DC,0,0,src.w,src.h,Blend(a));
+        struct PanelRow {
+            internal readonly double Top;
+            internal readonly int Blend;
+            internal PanelRow(double top,int blend){Top=top;Blend=blend;}
         }
-        void DrawPanel(IntPtr dc,double ms){
-            if(sprites[0]==null)return;
-            double k=motion?(cancelTime>0?cancelTime:Now)-panelTime:500;
-            double closing=cancelTime>0?LightProfile.Smooth(Now-cancelTime,0,ExitMs):0;
+        void Layer(IntPtr dc,int index,double x,double y,double w,double h,int blend){
+            if(blend==(1<<24))return;
+            var src=sprites[index];
+            AlphaBlend(dc,D(x),D(y),D(x+w)-D(x),D(y+h)-D(y),src.dib.DC,0,0,src.w,src.h,blend);
+        }
+        Box PanelBounds(){
+            return new Box{l=D(left-34),t=Math.Max(0,D(top-64)),r=D(left+DockFixedWidth+34+fieldWidth),b=D(top+94)};
+        }
+        void DrawPanel(IntPtr dc,double ms,double now){
+            if(fieldWidth==0 || sprites[0]==null)return;
+            var area=PanelBounds();
+            if(paintedPanel && !RectVisible(dc,ref area))return;
+            double k=motion?(cancelTime>0?cancelTime:now)-panelTime:500;
+            double closing=cancelTime>0?LightProfile.Smooth(now-cancelTime,0,ExitMs):0;
             double quiet=fading<0?0:EaseIn((ms-fading)/132);
             double a=(.48+.52*LightProfile.Smooth(k,0,146))*(1-.68*quiet)*(1-closing);
             double y=top-14*(1-EaseIn(k/345))-6*quiet-12*closing;
-            double width=410+fieldWidth;
+            double width=DockFixedWidth+fieldWidth;
             int saved=SaveDC(dc);
-            double opening=LightProfile.Smooth(k,0,300),shadow=LightProfile.Smooth(k,300,376);
+            double opening=LightProfile.Smooth(k,0,300),shadow=LightProfile.Smooth(k,300,PanelEnterMs);
+            if(panelClip!=IntPtr.Zero)DeleteObject(panelClip);
+            panelClip=IntPtr.Zero;
             if(shadow<1){
                 double trim=width*(.35*(1-opening)+.19*closing)-32*shadow;
                 int diameter=D(57+64*shadow);
-                var region=CreateRoundRectRgn(D(left+trim),D(y-32*shadow),D(left+width-trim),D(y+57+32*shadow),diameter,diameter);
-                if(region!=IntPtr.Zero){ExtSelectClipRgn(dc,region,1);DeleteObject(region);}
+                panelClip=CreateRoundRectRgn(D(left+trim),D(y-32*shadow),D(left+width-trim),D(y+57+32*shadow),diameter,diameter);
+                if(panelClip!=IntPtr.Zero)ExtSelectClipRgn(dc,panelClip,1);
             }
-            Layer(dc,0,left-32,y-32,width+64,121,a);
+            Layer(dc,0,left-32,y-32,width+64,121,Blend(a));
             double m=LightProfile.Smooth(k,60,255),o=LightProfile.Smooth(k,100,298);
-            Layer(dc,modes,left+8,y+8+5*(1-m),285,41,a*m);
+            modesRow=new PanelRow(y+8+5*(1-m),Blend(a*m));
+            searchRow=new PanelRow(y+8+5*(1-EaseIn(k/265)),Blend(a*LightProfile.Smooth(k,20,183)));
+            optionsRow=new PanelRow(y+8+5*(1-o),Blend(a*o));
+            Layer(dc,modes,left+8,modesRow.Top,285,41,modesRow.Blend);
             var text=sprites[1];
             int tw=D(Math.Min(200,fieldWidth));
-            AlphaBlend(dc,D(left+293),D(y+8+5*(1-EaseIn(k/265))),tw,D(41),text.dib.DC,0,0,
-                Math.Min(text.w,(int)Math.Round(text.w*fieldWidth/200)),text.h,Blend(a*LightProfile.Smooth(k,20,183)));
-            Layer(dc,2,left+293+fieldWidth,y+8+5*(1-o),109,41,a*o);
+            AlphaBlend(dc,D(left+293),D(searchRow.Top),tw,D(searchRow.Top+41)-D(searchRow.Top),text.dib.DC,0,0,
+                Math.Min(text.w,(int)Math.Round(text.w*fieldWidth/200)),text.h,searchRow.Blend);
+            Layer(dc,2,left+293+fieldWidth,optionsRow.Top,109,41,optionsRow.Blend);
             RestoreDC(dc,saved);
+            paintedTop=y;paintedPanel=true;
         }
 
         // Resample the same premultiplied textures as EdgeLight, only along the narrow perimeter.
@@ -158,29 +199,36 @@ sealed partial class Motion {
         }
         void DrawLight(IntPtr dc,double t,System.Drawing.Rectangle bounds){
             double distance=LightProfile.Distance((bounds.Width+bounds.Height)/dpi,t);
-            double fade=fading<0?1:1-LightProfile.Smooth(t,fading,fading+180);
+            double fade=fading<0?1:1-LightProfile.Smooth(t,fading,fading+DragFadeMs);
             if(cancelTime>0)fade*=1-LightProfile.Smooth(Now-cancelTime,0,ExitMs);
             for(int i=0;i<6 && fade>0;i+=2){
                 bool side=i==2;
                 int width=side?bounds.Height:bounds.Width/2;
                 double front=distance-(i==0?0:(bounds.Width*.5+(side?0:bounds.Height))/dpi);
-                if(front<=-108)break;
+                if(front<=-HeadLead)break;
                 double shift,depth;
                 double strength=LightProfile.Pulse(i,fading<0?t:Math.Min(t,fading),out shift,out depth);
                 if(strength<=0)continue;
                 int alpha=Blend(.86*brightness*fade*strength);
+                if(alpha==(1<<24))continue;
                 int thickness=D(Depth*depth);
                 for(int j=i;j<=i+1;j++){
+                    int dx=bounds.X+(j==1 || j==5?width:j==3?bounds.Width-thickness:0);
+                    int dy0=i==0?bounds.Bottom-thickness:bounds.Y;
+                    int w=side?thickness:width,h=side?width:thickness;
+                    var strip=new Box{l=dx,t=dy0,r=dx+w,b=dy0+h};
+                    if(!RectVisible(dc,ref strip))continue;
                     bool flip=j==0 || j==5;
                     var source=glow[j];
-                    Array.Clear(band,0,band.Length);
+                    // Only an advancing front can leave the rest of the strip unwritten.
+                    if(width/dpi-front>=HeadLead)Array.Clear(band,0,band.Length);
                     for(int u=0;u<Width;u++){
                         double along=(u+.5)/Width;
                         double delta=along*width/dpi-front;
-                        if(delta>=108)break;
-                        double mask=1-LightProfile.Smooth(delta,-142,108);
-                        int x=Math.Max(0,Math.Min(192,(int)Math.Round(((along-shift+.16)/1.32)*192)));
-                        int p=x*4;
+                        if(delta>=HeadLead)break;
+                        double mask=1-LightProfile.Smooth(delta,-142,HeadLead);
+                        const int stride=LightProfile.TextureWidth;
+                        int p=Math.Max(0,Math.Min(stride-1,(int)Math.Round(((along-shift+.16)/1.32)*(stride-1))));
                         int loc=side?(Width-u-1)*Depth:flip?Width-1-u:u;
                         if(i==0)loc+=(Depth-1)*Width;
                         if(j==3)loc+=Depth-1;
@@ -188,11 +236,10 @@ sealed partial class Motion {
                         double head=(delta+40)/190,core=(delta+19)/78;
                         double broad=head*head,fine=core*core;
                         if(mask==1 && broad>=1 && fine>=1){
-                            for(int v=0;v<Depth;v++,p+=772,loc+=step)
-                                band[loc]=source[p] | source[p+1]<<8 | source[p+2]<<16 | source[p+3]<<24;
+                            for(int v=0;v<Depth;v++,p+=stride,loc+=step)band[loc]=source[p];
                             continue;
                         }
-                        for(int v=0;v<Depth;v++,p+=772,loc+=step){
+                        for(int v=0;v<Depth;v++,p+=stride,loc+=step){
                             double dy=v*depth;
                             double spot=broad+dy*dy/1764;
                             double tip=fine+dy*dy/100;
@@ -201,14 +248,14 @@ sealed partial class Motion {
                             if(tip<1){double f=1-Math.Sqrt(tip);flash+=.60*f*f*(1-flash);}
                             double a=(1-flash)*mask;
                             int white=(int)(255*flash*mask);
-                            band[loc]=white+(int)(source[p]*a) | (white+(int)(source[p+1]*a))<<8 |
-                                (white+(int)(source[p+2]*a))<<16 | (white+(int)(source[p+3]*a))<<24;
+                            int c=source[p];
+                            band[loc]=white+(int)((c&255)*a) | (white+(int)((c>>8&255)*a))<<8 |
+                                (white+(int)((c>>16&255)*a))<<16 | (white+(int)((c>>24&255)*a))<<24;
                         }
                     }
                     var bitmap=side?vertical:pixels;
                     GdiFlush();Marshal.Copy(band,0,bitmap.Data,band.Length);
-                    int dx=j==1 || j==5?width:j==3?bounds.Width-thickness:0;
-                    AlphaBlend(dc,bounds.X+dx,bounds.Y+(i==0?bounds.Height-thickness:0),side?thickness:width,side?width:thickness,
+                    AlphaBlend(dc,dx,dy0,w,h,
                         bitmap.DC,0,0,side?Depth:Width,side?Width:Depth,alpha);
                 }
             }
@@ -220,11 +267,15 @@ sealed partial class Motion {
             double r=Math.Sqrt(radius);
             return r<.39?1-.62*r/.39:.38*(1-r)/.61;
         }
+        double CrestScale(int width){return Math.Min(1.4,width/(1048*dpi));}
         // Reuse the edge strip for the top ripple until WPF takes over, even on a slow launch.
         void DrawCrest(IntPtr dc,System.Drawing.Rectangle bounds,double t,double fade){
             if(t<=LightProfile.Crest.Start || t>=LightProfile.Crest.End)return;
+            double scale=CrestScale(bounds.Width);
+            int half=D(520*scale),mid=bounds.X+bounds.Width/2;
+            var area=new Box{l=mid-half,r=mid+half,t=bounds.Y,b=bounds.Y+D(Depth)};
+            if(!RectVisible(dc,ref area))return;
             var crest=new LightProfile.Crest(t);
-            double scale=Math.Min(1.4,bounds.Width/(1048*dpi));
             double flashWidth=200+66*crest.Envelope,flashHeight=28+30*crest.Light;
             for(int u=0;u<Width/2;u++){
                 double x=(Width*.5-u-.5)*1040/Width;
@@ -251,36 +302,121 @@ sealed partial class Motion {
                         (int)alpha<<24 | (int)(alpha-.66*tint)<<16 | (int)(alpha-.37*tint)<<8 | (int)alpha;
                 }
             }
-            int half=D(520*scale);
             GdiFlush();Marshal.Copy(band,0,pixels.Data,band.Length);
-            AlphaBlend(dc,bounds.X+bounds.Width/2-half,bounds.Y,2*half,D(Depth),
+            AlphaBlend(dc,area.l,area.t,2*half,D(Depth),
                 pixels.DC,0,0,Width,Depth,Blend(.86*brightness*fade));
         }
         void PaintEntrance(IntPtr dc){
-            double ms=Now-started;
+            double now=Now,ms=now-started;
             DrawLight(dc,ms);
-            DrawPanel(dc,ms);
+            DrawPanel(dc,ms,now);
         }
         void Redraw(int l,int t,int r,int b){
             var box=new Box{l=l,t=t,r=r,b=b};
             InvalidateRect(Handle,ref box,false);
         }
-        async void AnimateEntrance(){
-            if(!motion || sprites[0]==null)return;
-            playing=true;
-            while(playing && (cancelTime>0?Now-cancelTime<ExitMs:Now-started<(colour?LightProfile.Lifetime:1200))){
-                await System.Threading.Tasks.Task.Run((Action)delegate{FlushDesktop();});
-                if(!playing || Handle==IntPtr.Zero)return;
-                int d=D(63);
-                Redraw(D(left-34),Math.Max(0,D(top-64)),D(left+444+fieldWidth),D(top+94));
-                if(colour)foreach(var r in screens){
-                    Redraw(r.Left,r.Bottom-d,r.Right,r.Bottom);
-                    Redraw(r.Left,r.Top,r.Right,r.Top+d);
-                    Redraw(r.Left,r.Top+d,r.Left+d,r.Bottom-d);
-                    Redraw(r.Right-d,r.Top+d,r.Right,r.Bottom-d);
-                }
-                UpdateWindow(Handle);
+        void AnimateEntrance(){
+            if(entranceClock!=null || Handle==IntPtr.Zero || buffer==null ||
+               !motion || sprites[0]==null || (fieldWidth==0 && !colour))return;
+            // The pacing thread only waits for composition and queues one paint.
+            // Keep it responsive while the child initializes WPF on a busy CPU.
+            entranceClock=new Thread(PaceEntrance){IsBackground=true,Priority=ThreadPriority.AboveNormal};
+            entranceClock.Start();
+        }
+        void PaceEntrance(){
+            // Wait for the next composition while the owner paints this one. Keep at most
+            // one pending redraw, even when drawing takes longer than one display frame.
+            var clock=Thread.CurrentThread;
+            bool single=MinWorkers==1,immediate=false,overlap=false;
+            DispatcherOperation pending=null;
+            Action draw=delegate{
+                if(entranceClock!=clock)return;
+                // A queued press has not yet set button. Let the owner process it first.
+                if(!cancelled && !released && (GetQueueStatus(QS_MOUSEBUTTON)>>16)!=0)return;
+                DrawEntranceFrame();
+            };
+            while(entranceClock==clock){
+                double tick=Now;
+                if(single || FlushDesktop()!=0)Thread.Sleep(18);
+                // Composition can stop pacing us (e.g. during display changes).
+                // A single short wait is normal when we catch the end of a refresh.
+                bool fast=Now-tick<1;
+                if(fast && immediate)Thread.Sleep(18);
+                immediate=fast;
+                if(entranceClock!=clock || owner.HasShutdownStarted)return;
+                // The fade competes with the panel opening. Keep the same priority
+                // until input, but yield when frames run long on consecutive refreshes.
+                var status=pending==null?DispatcherOperationStatus.Completed:pending.Status;
+                if(status==DispatcherOperationStatus.Pending)continue;
+                bool busy=status==DispatcherOperationStatus.Executing;
+                if(busy && overlap)continue;
+                overlap=busy;
+                bool wave=button==0 && pressed<0 && !interaction.Task.IsCompleted;
+                pending=owner.BeginInvoke(draw,wave || pending==null?DispatcherPriority.Render:DispatcherPriority.Background);
             }
+        }
+        enum Edges { None, All, Moving, Crest, Upper, Lower }
+        Edges NextEdges(double now){
+            // Clear once after a drag, even if the panel is still settling.
+            if(!colour || fading>=0 && lastGlow-started>=fading+DragFadeMs)return Edges.None;
+            double ms=now-started;
+            if(fading>=0 || cancelTime>0 || ms>=LightProfile.Lifetime || now-lastGlow>=10)return Edges.All;
+            if(ms<LightProfile.Meet || now-panelTime<PanelEnterMs)return Edges.Moving;
+            if(ms<LightProfile.Meet+LightProfile.Crest.End)return Edges.Crest;
+            // Keep each blit's bounding box to half a display on fast refreshes.
+            // Start at the top to clear the crest.
+            return paintedUpper?Edges.Lower:Edges.Upper;
+        }
+        void DrawEntranceFrame(){
+            double now=Now;
+            var edges=NextEdges(now);
+            // Present the last faded frame once. MoveTo handles the rest of a long drag.
+            bool done=cancelTime>0?now-cancelTime>=ExitMs:
+                now-started>=(colour?LightProfile.Lifetime:1200) ||
+                fading>=0 && now-started>=fading+DragFadeMs && now-panelTime>=PanelEnterMs;
+            int d=D(63);
+            bool panel=fieldWidth>0 && (!settledPanel || fading>=0 || cancelTime>0);
+            if(panel){
+                var area=PanelBounds();
+                InvalidateRect(Handle,ref area,false);
+            }
+            if(edges!=Edges.None)foreach(var r in screens){
+                if(edges==Edges.Crest){
+                    int mid=r.Left+r.Width/2,half=D(520*CrestScale(r.Width));
+                    Redraw(mid-half,r.Top,mid+half,r.Top+d);
+                    continue;
+                }
+                if(edges==Edges.Upper || edges==Edges.Lower){
+                    bool upper=edges==Edges.Upper;
+                    int split=r.Top+r.Height/2;
+                    int y=upper?r.Top:r.Bottom-d;
+                    Redraw(r.Left,y,r.Right,y+d);
+                    int from=upper?r.Top+d:split,to=upper?split:r.Bottom-d;
+                    if(from<to){
+                        Redraw(r.Left,from,r.Left+d,to);
+                        Redraw(r.Right-d,from,r.Right,to);
+                    }
+                    continue;
+                }
+                double span=(r.Width+r.Height)/dpi;
+                double tail=edges==Edges.Moving?LightProfile.Distance(span,lastGlow-started)-LightProfile.HeadTail:0;
+                if(tail<=r.Width*.5/dpi)Redraw(r.Left,r.Bottom-d,r.Right,r.Bottom);
+                // Before the crest the wave only travels forward, including during a drag.
+                double front=now-started<LightProfile.Meet+LightProfile.Crest.Start?
+                    (LightProfile.Distance(span,now-started)+HeadLead)*dpi:double.PositiveInfinity;
+                if(front>r.Width*.5+r.Height-d)Redraw(r.Left,r.Top,r.Right,r.Top+d);
+                if(front<=r.Width*.5 || tail>(r.Width*.5+r.Height)/dpi)continue;
+                Redraw(r.Left,r.Top+d,r.Left+d,r.Bottom-d);
+                Redraw(r.Right-d,r.Top+d,r.Right,r.Bottom-d);
+            }
+            if(UpdateWindow(Handle)){
+                if(panel && now-panelTime>=PanelEnterMs)settledPanel=true;
+                if(edges!=Edges.Moving && edges!=Edges.Crest){
+                    lastGlow=now;
+                    paintedUpper=edges==Edges.Upper;
+                }
+            }
+            if(done)entranceClock=null;
         }
     }
 }

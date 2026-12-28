@@ -29,7 +29,8 @@ sealed partial class Motion {
     bool loaded,primeHome=true,priming,homeReady,firstPage;
     ulong primeNav;
     string expected;
-    double compact,expanded,panelWidth;
+    double compact,expanded,panelWidth,widePanelWidth;
+    bool compactDock;
     BrowserHost web;
     Task<BrowserSession> boot;
     bool closed,pending,showing,wide;
@@ -110,7 +111,8 @@ sealed partial class Motion {
             bool any=input.Text.Length>0;
             hint.Visibility=any?Visibility.Hidden:Visibility.Visible;
             double end=any?expanded:compact;
-            if(input.Text.Length>33)end=Math.Min(Math.Max(85,PanelArea.Width-432),expanded+Math.Min(168,Math.Ceiling((input.Text.Length-33)/10.0)*56));
+            if(!compactDock && input.Text.Length>33)end=Math.Min(PanelArea.Width-DockWidthReserve,
+                expanded+Math.Min(168,Math.Ceiling((input.Text.Length-33)/10.0)*56));
             if(end!=target) {
                 target=end;
                 field.BeginAnimation(FrameworkElement.WidthProperty,Glide(field.ActualWidth>0?field.ActualWidth:compact,end,animate.IsChecked==true?198:1));
@@ -158,7 +160,10 @@ sealed partial class Motion {
         Btn("exit").Click+=delegate {CloseOverlay();};
         Btn("dismiss").Click+=delegate {Escape();};
         Btn("settings").Click+=delegate {OpenPrefs();};
-        Btn("expand").Click+=delegate {wide=!wide;sheet.Width=wide?Math.Min(PanelArea.Width-48,1080):panelWidth;};
+        Btn("expand").Click+=delegate {
+            if(widePanelWidth<=panelWidth)return;
+            wide=!wide;sheet.Width=wide?widePanelWidth:panelWidth;
+        };
         back.Click+=delegate {if(revealed && web!=null && web.Session!=null && web.Session.CanGoBack)web.Session.GoBack();};
 #if LOAD
         input.IsReadOnly=true;
@@ -172,14 +177,31 @@ sealed partial class Motion {
         host.ContentRendered+=delegate { Inspect(); };
 #endif
     }
+    const int DockFixedWidth=410, DockWidthReserve=DockFixedWidth+22, MinimumSearchWidth=115;
+    static bool UseCompactDock(double width){return width<DockWidthReserve+MinimumSearchWidth;}
     void FitLayout(){
-        double room=Math.Max(85,PanelArea.Width-432);
-        compact=Math.Min(room,Math.Max(127,Math.Min(215,PanelArea.Width*.13)));
-        expanded=Math.Min(room,Math.Max(200,Math.Min(380,PanelArea.Width*.26)));
+        var area=PanelArea;
+        compactDock=UseCompactDock(area.Width);
+        double room=area.Width-DockWidthReserve;
+        compact=compactDock?Math.Max(1,area.Width-40):Math.Min(room,Math.Max(127,Math.Min(215,area.Width*.13)));
+        expanded=compactDock?compact:Math.Min(room,Math.Max(200,Math.Min(380,area.Width*.26)));
+        Grid.SetRow(field,compactDock?1:0);
+        Grid.SetColumn(field,compactDock?0:1);
+        Grid.SetColumnSpan(field,compactDock?3:1);
+        field.Margin=new Thickness(0,compactDock?4:0,0,0);
+        var separatorVisibility=compactDock?Visibility.Collapsed:Visibility.Visible;
+        Get<FrameworkElement>("modeSeparator").Visibility=Get<FrameworkElement>("optionSeparator").Visibility=separatorVisibility;
+        double buttonWidth=compactDock?Math.Max(23,Math.Min(41,Math.Floor((area.Width-32)/8)-3)):41;
+        foreach(string name in new[]{"frame","video","lens","whole","type","translate","settings","exit"})
+            Btn(name).Width=buttonWidth;
+        field.BeginAnimation(FrameworkElement.WidthProperty,null);
         field.Width=target=compact;
-        panelWidth=Math.Min(PanelArea.Width-36,Math.Max(560,Math.Min(680,(PanelArea.Height-40)*.66)));
-        sheet.Width=panelWidth;sheet.Height=Math.Min(1100,PanelArea.Height-36);
-        dock.Margin=PanelMargin(0,Math.Max(15,Math.Min(46,PanelArea.Height*.038)));
+        panelWidth=Math.Max(1,Math.Min(area.Width-36,Math.Max(560,Math.Min(680,(area.Height-40)*.66))));
+        widePanelWidth=Math.Min(area.Width-48,1080);
+        Btn("expand").Visibility=widePanelWidth>panelWidth?Visibility.Visible:Visibility.Collapsed;
+        sheet.Width=panelWidth;sheet.Height=Math.Max(1,Math.Min(1100,area.Height-36));
+        wide=false;
+        dock.Margin=PanelMargin(0,Math.Max(15,Math.Min(46,area.Height*.038)));
     }
     double target;
     static DoubleAnimationUsingKeyFrames Glide(double from,double to,int ms,int delay=0){
@@ -191,7 +213,7 @@ sealed partial class Motion {
     void EnterBar(bool returning=false,int elapsed=0){
         if(closed || showing)return;
         dock.IsHitTestVisible=true;
-        var bar=Get<StackPanel>("tools");
+        var bar=Get<Grid>("tools");
         bar.BeginAnimation(UIElement.OpacityProperty,null);bar.Opacity=1;
         dock.Clip=null;
         double start=returning?dock.Opacity:.48;
@@ -212,10 +234,10 @@ sealed partial class Motion {
             part.Opacity=0;part.BeginAnimation(UIElement.OpacityProperty,Ease(0,1,184,delay));
             delay+=40;
         }
-        if(returning || animate.IsChecked!=true)return;
+        if(returning || compactDock || animate.IsChecked!=true)return;
         var clip=new RectangleGeometry{RadiusX=32,RadiusY=32};
         dock.Clip=clip;
-        double w=compact+410;
+        double w=compact+DockFixedWidth;
         var open=new RectAnimationUsingKeyFrames();
         open.KeyFrames.Add(new DiscreteRectKeyFrame(new Rect(w*.35,0,w*.30,57),TimeSpan.Zero));
         open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(0,0,w,57),TimeSpan.FromMilliseconds(300),new KeySpline(.31,0,.45,1)));
@@ -223,10 +245,11 @@ sealed partial class Motion {
         open.Completed+=delegate{if(dock.Clip==clip)dock.Clip=null;};
         clip.BeginAnimation(RectangleGeometry.RectProperty,open);
     }
-    void QuietBar(bool quiet){
+    void QuietBar(bool quiet,bool immediate=false){
         dock.CacheMode=quiet?frameCache:null;
         if(showing || !dock.IsHitTestVisible)return;
         var y=(TranslateTransform)dock.RenderTransform;
+        if(immediate){dock.Opacity=quiet?.32:1;y.Y=quiet?-6:0;return;}
         dock.BeginAnimation(UIElement.OpacityProperty,Glide(dock.Opacity,quiet?.32:1,animate.IsChecked==true?124:1));
         y.BeginAnimation(TranslateTransform.YProperty,Glide(y.Y,quiet?-6:0,animate.IsChecked==true?153:1));
         if(videoBar!=null && videoBar.Visibility==Visibility.Visible)

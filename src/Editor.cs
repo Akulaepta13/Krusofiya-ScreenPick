@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
@@ -13,7 +14,6 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
-using Microsoft.Win32;
 using Shape=System.Windows.Shapes.Path;
 
 internal sealed class Editor {
@@ -177,6 +177,7 @@ internal sealed class Editor {
     readonly Canvas stage;
     readonly TextBlock tip;
     readonly Button undo,redo,auto,favorite,thickness;
+    readonly Button[] exportButtons=new Button[4];
     readonly List<Button> modes=new List<Button>(),swatches=new List<Button>(),tabs=new List<Button>();
     readonly Button[] strengths=new Button[3];
     readonly string[] names={"Кисть","Стрелка","Текст","Размытие","Обрезать","Прямоугольник","Овал"};
@@ -189,6 +190,7 @@ internal sealed class Editor {
     PolyLineSegment line;
     TextBox entry;
     bool busy,closing;
+    CancellationTokenSource detection;
     T Get<T>(string key) where T:class {return (T)window.FindName(key);}
     static Button ButtonAt(Panel target,string label,object content,Action action){
         var button=new Button{Content=content,ToolTip=label};
@@ -234,16 +236,17 @@ internal sealed class Editor {
             tab.Padding=new Thickness(5,0,5,0);
             tabs.Add(tab);
         }
-        favorite=Icon(actions,"Сохранить копию в «Избранное»","M12 2L15.1 8.5 22 9.5 17 14.4 18.2 21.3 12 18 5.8 21.3 7 14.4 2 9.5 8.9 8.5Z",
+        favorite=exportButtons[0]=Icon(actions,"Сохранить копию в «Избранное»","M12 2L15.1 8.5 22 9.5 17 14.4 18.2 21.3 12 18 5.8 21.3 7 14.4 2 9.5 8.9 8.5Z",
             delegate{Save(false,true);});
-        var copy=Icon(actions,"Копировать (Ctrl+C)","M9 8H19Q21 8 21 10V20Q21 22 19 22H9Q7 22 7 20V10Q7 8 9 8 M4 16H3Q2 16 2 15V4Q2 2 4 2H14Q16 2 16 4V5",
+        var copy=exportButtons[1]=Icon(actions,"Копировать (Ctrl+C)","M9 8H19Q21 8 21 10V20Q21 22 19 22H9Q7 22 7 20V10Q7 8 9 8 M4 16H3Q2 16 2 15V4Q2 2 4 2H14Q16 2 16 4V5",
             Copy,"Копировать");
         ((FrameworkElement)window.Content).SizeChanged+=delegate(object s,SizeChangedEventArgs e){
             ((StackPanel)copy.Content).Children[1].Visibility=e.NewSize.Width<755?Visibility.Collapsed:Visibility.Visible;
         };
-        Icon(actions,"Сохранить PNG (Ctrl+S)","M4 3H16L21 8V21H3V3Z M8 3V9H15V3 M8 21V14H16V21",
-            delegate{Save(false);},"Сохранить").Background=new SolidColorBrush(Color.FromRgb(53,72,104));
-        Icon(actions,"Сохранить как… (Ctrl+Shift+S)","M12 3V15M7 10L12 15 17 10M3 15V21H21V15",delegate{Save(true);});
+        exportButtons[2]=Icon(actions,"Сохранить PNG (Ctrl+S)","M4 3H16L21 8V21H3V3Z M8 3V9H15V3 M8 21V14H16V21",
+            delegate{Save(false);},"Сохранить");
+        exportButtons[2].Background=new SolidColorBrush(Color.FromRgb(53,72,104));
+        exportButtons[3]=Icon(actions,"Сохранить как… (Ctrl+Shift+S)","M12 3V15M7 10L12 15 17 10M3 15V21H21V15",delegate{Save(true);});
         Gap(actions);
         Icon(actions,"Свернуть","M1 6H11",delegate{window.WindowState=WindowState.Minimized;},null,12);
         Icon(actions,"Развернуть или восстановить","M1 1H11V11H1Z",Maximize,null,12);
@@ -301,7 +304,7 @@ internal sealed class Editor {
             if(docs.Any(d=>d.Saved!=d.Current) && MessageBox.Show(window,
                 "Изменения не сохранены. Закрыть редактор и потерять их?","ScreenPick",
                 MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)e.Cancel=true;
-            if(!e.Cancel)closing=true;
+            if(!e.Cancel){StopDetection();closing=true;}
         };
         Select(docs[0]);Tint(0);Mode(0);
         if(Shots.Animate){
@@ -374,22 +377,31 @@ internal sealed class Editor {
         Tell("");
     }
     void Apply(Frame frame){
-        Doc.Undo.Push(Doc.Current);Doc.Current=frame;Doc.Redo.Clear();Refresh();
+        Doc.Undo.Push(Doc.Current);Doc.Current=frame;Doc.Redo.Clear();
+        Shots.Remember(Doc.Source,frame);Refresh();
     }
     void Add(Drawing mark){
         mark.Freeze();
         var next=new Frame(Doc.Current);next.Marks.Add(mark);Apply(next);
     }
     void History(bool forward){
+        if(detection!=null)return;
         Cancel();
         var from=forward?Doc.Redo:Doc.Undo;
         if(from.Count==0)return;
         (forward?Doc.Undo:Doc.Redo).Push(Doc.Current);
-        Doc.Current=from.Pop();Refresh();
+        Doc.Current=from.Pop();
+        Shots.Remember(Doc.Source,Doc.Current);
+        Refresh();
     }
     void Keys(object sender,KeyEventArgs e){
         if(busy){e.Handled=true;return;}
         bool ctrl=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
+        // A held key must not export when detection finishes, or close the editor after cancelling it.
+        if(e.IsRepeat && (e.Key==Key.Escape || ctrl && (e.Key==Key.S || entry==null && e.Key==Key.C))){
+            e.Handled=true;return;
+        }
+        if(detection!=null && e.Key==Key.Escape){StopDetection();e.Handled=true;return;}
         if(e.Key==Key.Escape){
             if(entry!=null)RemoveText();
             else if(stage.IsMouseCaptured)Cancel();
@@ -420,6 +432,7 @@ internal sealed class Editor {
     void Start(object sender,MouseButtonEventArgs e){
         if(busy || entry!=null && entry.IsMouseOver)return;
         CommitText();
+        if(tool==Redact && !Doc.Source.Pending.IsCompleted){Tell("Дождитесь окончания сохранения и копирования");return;}
         BeginStroke(Location(e),stage.CaptureMouse);
     }
     void BeginStroke(Point at,Func<bool> capture){
@@ -556,15 +569,19 @@ internal sealed class Editor {
         Add(composite);
     }
     async void DetectText(){
-        if(busy || !auto.IsEnabled)return;
+        if(busy || detection!=null)return;
         Mode(Redact);
         var doc=Doc;
         var frame=doc.Current;
-        auto.IsEnabled=false;
-        Tell("Распознаю текст на устройстве…");
+        var request=detection=new CancellationTokenSource();
+        BlockDetection(true);
         try {
-            var words=await LocalOcr.Read(frame.Flatten(doc.Source.Image));
-            if(closing || busy || doc!=Doc || frame!=doc.Current || stage.IsMouseCaptured || tool!=Redact)return;
+            if(!doc.Source.Pending.IsCompleted)Tell("Жду окончания сохранения и копирования… Esc — отмена");
+            await doc.Source.Pending;
+            if(request!=detection)return;
+            Tell("Распознаю текст на устройстве… Esc — отмена");
+            var words=await LocalOcr.Read(frame.Flatten(doc.Source.Image),request.Token);
+            if(request!=detection)return;
             var next=new Frame(frame);
             foreach(var found in LocalOcr.SensitiveBounds(words)){
                 if(found.IsEmpty)continue;
@@ -577,53 +594,69 @@ internal sealed class Editor {
             if(count>0)Apply(next);
             Tell(count==0?"Ничего не распознано для скрытия. Проверьте снимок вручную":
                 "Скрыто областей — "+count+". Проверьте результат. Нажмите на маску, чтобы снять её");
-        }catch(Exception ex){Tell("Ошибка распознавания. "+ex.Message);}
-        finally {auto.IsEnabled=true;}
+        }catch(OperationCanceledException){if(request==detection)Tell("Распознавание отменено. Проверьте снимок вручную");}
+        catch(Exception ex){if(request==detection)Tell("Ошибка распознавания. Проверьте снимок вручную. "+ex.Message);}
+        finally {
+            if(request==detection){detection=null;BlockDetection(false);}
+            request.Dispose();
+        }
+    }
+    void BlockDetection(bool blocked){
+        foreach(var button in exportButtons)button.IsEnabled=!blocked;
+        Get<StackPanel>("tools").IsEnabled=!blocked;
+        Get<StackPanel>("gallery").IsEnabled=!blocked;
+        stage.IsEnabled=!blocked;
+        Shots.Preparing(Doc.Source,blocked);
+    }
+    void StopDetection(){
+        var request=detection;
+        if(request==null)return;
+        detection=null;
+        request.Cancel();
+        BlockDetection(false);
+        Tell("Распознавание отменено. Проверьте снимок вручную");
     }
     void Wait(bool value){
         busy=value;
         ((UIElement)window.Content).IsEnabled=!value;
+        Shots.Preparing(Doc.Source,value);
     }
     async void Copy(){
-        if(busy)return;
+        if(busy || detection!=null)return;
         CommitText();Cancel();Wait(true);
         try {
             await Doc.Source.Pending;
             var bitmap=Doc.Current.Flatten(Doc.Source.Image);
             await Shots.Copy(bitmap);
-            Shots.Resolved(Doc.Source,bitmap,false);
+            Shots.Remember(Doc.Source,Doc.Current,bitmap);
+            Shots.Resolved(Doc.Source,false,true);
             Tell("Скопировано в буфер обмена");
         }catch(Exception ex){Tell("Не удалось скопировать. Повторите Ctrl+C. "+ex.Message);}
         finally{Wait(false);}
     }
     async void Save(bool saveAs,bool toFavorites=false){
-        if(busy)return;
+        if(busy || detection!=null)return;
         CommitText();Cancel();
-        string name=null;
-        if(saveAs){
-            var picker=new SaveFileDialog{FileName=Shots.Name(),DefaultExt=".png",Filter="Изображение PNG|*.png",OverwritePrompt=false};
-            if(picker.ShowDialog(window)!=true)return;
-            name=picker.FileName;
-            if(!string.Equals(Path.GetExtension(name),".png",StringComparison.OrdinalIgnoreCase) || File.Exists(name)){
-                Tell("Выберите новое имя файла с расширением .png");return;
-            }
-        }
         Wait(true);
         try {
+            var name=saveAs?Shots.PickFile(window):null;
+            if(saveAs && name==null)return;
             var shot=Doc.Source;
             await shot.Pending;
             if(toFavorites && Doc.Favorite==Doc.Current && Shots.Current(Doc.FavoriteFile)){
                 Tell("Уже в «Избранном». "+Doc.FavoriteFile.FullName);return;
             }
             var bitmap=Doc.Current.Flatten(shot.Image);
-            var directory=toFavorites?Path.Combine(Shots.Folder,"Избранное"):Shots.Destination(shot.App);
+            var directory=name!=null?null:toFavorites?Path.Combine(Shots.Folder,"Избранное"):Shots.Destination(shot.App);
             var prior=toFavorites || Shots.SaveCopy?null:shot.File;
             var saved=await Shots.WriteAsync(bitmap,directory,prior,name);
+            Shots.Remember(shot,Doc.Current,bitmap);
             if(toFavorites){
                 Doc.Favorite=Doc.Current;Doc.FavoriteFile=saved;
+                Shots.Resolved(shot,false,false,saved);
             } else {
                 shot.File=saved;
-                Shots.Resolved(shot,bitmap,true);
+                Shots.Resolved(shot,true,false);
             }
             Doc.Saved=Doc.Current;
             Refresh();
@@ -631,6 +664,7 @@ internal sealed class Editor {
             if(toFavorites){Tell("Копия в «Избранном». "+saved.FullName);return;}
             try {
                 await Shots.Copy(bitmap);
+                Shots.Resolved(shot,false,true);
                 Tell("Сохранено и скопировано. "+shot.File.FullName);
             }catch(Exception ex){Tell("PNG сохранён. Повторите копирование через Ctrl+C. "+ex.Message);}
         }catch(Exception ex){Tell("Не удалось сохранить. Повторите Ctrl+S или выберите другую папку. "+ex.Message);}

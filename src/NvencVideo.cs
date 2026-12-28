@@ -39,17 +39,57 @@ internal sealed partial class RegionVideo {
     }
     static string NvencPath(string path){return "\""+path+"\"";}
 
+    static void DeleteNvencPart(string file){
+        try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    static bool MergeNvenc(string exe,string videoPath,string audioPath,string muxPath,double trim,int timeout){
+        string mux=string.Format(CultureInfo.InvariantCulture,
+            "-nostdin -hide_banner -loglevel error -n -i {0} -i {1}"+
+            " -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k"+
+            " -af \"atrim=start={2:F6},asetpts=PTS-STARTPTS,apad\" -shortest {3}",
+            NvencPath(videoPath),NvencPath(audioPath),trim,NvencPath(muxPath));
+        try{
+            using(var merge=StartNvencProcess(exe,mux,false,delegate{})){
+                bool completed=merge.WaitForExit(timeout);
+                if(!completed)StopNvencProcess(merge);
+                merge.WaitForExit();
+                return completed && merge.ExitCode==0 && File.Exists(muxPath) && new FileInfo(muxPath).Length>=1024;
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}
+        return false;
+    }
+    internal static string SaveNvencAudio(string exe,string path,string videoPath,string audioPath,double trim,int timeout=45000){
+        var muxPath=Path.ChangeExtension(videoPath,".mux.mp4");
+        bool canMerge=trim>=0 && !File.Exists(muxPath);
+        if(canMerge && MergeNvenc(exe,videoPath,audioPath,muxPath,trim,timeout)){
+            File.Move(muxPath,path);
+            DeleteNvencPart(videoPath);
+            DeleteNvencPart(audioPath);
+            return null;
+        }
+        File.Move(videoPath,path);
+        if(canMerge)DeleteNvencPart(muxPath);
+        var audio=new FileInfo(audioPath);
+        if(!audio.Exists || audio.Length==0){
+            if(audio.Exists)DeleteNvencPart(audioPath);
+            return "MP4 без звука. Записать дорожку не удалось.";
+        }
+        // A failed rename must leave the original M4A intact, including on a name collision.
+        var separate=Path.ChangeExtension(path,".m4a");
+        try{File.Move(audioPath,separate);audioPath=separate;}
+        catch(IOException){}catch(UnauthorizedAccessException){}
+        return "MP4 без звука. Проверьте дорожку в той же папке — "+Path.GetFileName(audioPath);
+    }
+
     Task<string> RecordNvenc(string exe,string path,Drawing.Rectangle monitor,Drawing.Rectangle area,int fps,bool cursor,SoundCapture sound){
         return Task.Run(delegate{
             var partial=path+".partial-"+Guid.NewGuid().ToString("N");
             var videoPath=partial+".mp4";
             var audioPath=partial+".m4a";
-            var muxPath=partial+".mux.mp4";
             Process audio=null;
             var clock=new WgcRecordingClock();
             long audioStart=0;
             string audioError=null;
-            bool saved=false;
             string detail=null;
             try{
                 if(Stopping)return null;
@@ -69,7 +109,8 @@ internal sealed partial class RegionVideo {
                     sound.SetOrigin(audioStart);
                 }
 #if RECORDING_TEST
-                string source=string.Format(CultureInfo.InvariantCulture,"-re -f lavfi -i testsrc2=s={0}x{1}:r=90",
+                // Keep the synthetic source's startup burst from placing frame zero before audio.
+                string source=string.Format(CultureInfo.InvariantCulture,"-re -readrate_initial_burst 0.001 -f lavfi -i testsrc2=s={0}x{1}:r=90",
                     (area.Width+1)&~1,(area.Height+1)&~1);
                 string graph="format=bgra,hwupload,settb=1/10000000,showinfo=checksum=0";
 #else
@@ -109,38 +150,19 @@ internal sealed partial class RegionVideo {
                     sound.Finish((long)((Stopwatch.GetTimestamp()-audioStart)*(double)SoundMixer.Rate/Stopwatch.Frequency));
                     if(!audio.WaitForExit(6000))StopNvencProcess(audio);
                     audio.WaitForExit();
-                    if(audio.ExitCode!=0 || audioError!=null || clock.Origin<audioStart){
-                        SoundWarning="Видео сохранено без звука. Не удалось синхронизировать дорожку.";
-                    }else{
-                        double trim=(clock.Origin-audioStart)/(double)Stopwatch.Frequency;
-                        string mux=string.Format(CultureInfo.InvariantCulture,
-                            "-nostdin -hide_banner -loglevel error -n -i {0} -i {1}"+
-                            " -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 160k"+
-                            " -af \"atrim=start={2:F6},asetpts=PTS-STARTPTS,apad\" -shortest {3}",
-                            NvencPath(videoPath),NvencPath(audioPath),trim,NvencPath(muxPath));
-                        using(var merge=StartNvencProcess(exe,mux,false,line=>audioError=line)){
-                            if(!merge.WaitForExit(45000))StopNvencProcess(merge);
-                            merge.WaitForExit();
-                            if(merge.ExitCode==0 && File.Exists(muxPath) && new FileInfo(muxPath).Length>=1024){
-                                File.Move(muxPath,path);
-                                saved=true;
-                                SoundWarning=SoundWarning??sound.Warning;
-                                return path;
-                            }
-                            SoundWarning="Видео сохранено без звука. Не удалось собрать дорожку.";
-                        }
-                    }
-                }
-                File.Move(videoPath,path);
-                saved=true;
+                    double trim=audio.ExitCode!=0 || audioError!=null ? -1 : (clock.Origin-audioStart)/(double)Stopwatch.Frequency;
+                    string separate=SaveNvencAudio(exe,path,videoPath,audioPath,trim);
+                    if(sound.Warning!=null)SoundWarning=sound.Warning+(SoundWarning==null?"":" "+SoundWarning);
+                    if(separate!=null)SoundWarning=separate+(SoundWarning==null?"":"\n"+SoundWarning);
+                }else File.Move(videoPath,path);
                 return path;
             }finally{
                 if(audio!=null)StopNvencProcess(audio);
                 if(sound!=null)sound.Dispose();
                 if(audio!=null)audio.Dispose();
-                if(saved || !Elapsed.IsRunning){
-                    foreach(var known in new[]{videoPath,audioPath,muxPath})
-                        try{File.Delete(known);}catch(IOException){}catch(UnauthorizedAccessException){}
+                if(!Elapsed.IsRunning){
+                    DeleteNvencPart(videoPath);
+                    DeleteNvencPart(audioPath);
                 }
             }
         });

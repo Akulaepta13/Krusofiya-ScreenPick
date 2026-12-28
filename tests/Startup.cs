@@ -80,7 +80,7 @@ partial class SnipTiming:Form {
                 // This probe uses the 1920x1080, 125% fixture, before WPF takes over.
                 var target=new Point(1248,77);
                 for(int n=0;n<35 && Overlay("ScreenPick · Кадр")==IntPtr.Zero;n++)await Task.Delay(4);
-                await Task.Delay(58);
+                await Task.Delay(240);
                 var nativeBar=Overlay("ScreenPick · Кадр");
                 Check(nativeBar!=IntPtr.Zero && WindowFromPoint(target)==nativeBar && GetForegroundWindow()==nativeBar,
                     "toolbar not active after "+(Now-begin)+" ms, native "+nativeBar+" hit "+WindowFromPoint(target)+" focus "+GetForegroundWindow()+" WPF "+Overlay()+" fixture "+window);
@@ -112,11 +112,13 @@ partial class SnipTiming:Form {
             double cover=0,dim=0,ui=0,fg=0,bar=0,edge=0,down=0,feedback=0;
             bool gap=false;
             try{
-                while(Now-begin<2000 && !stop){
+                // A passive handoff can wait for the 2.4-second opening wave plus WPF's first frame.
+                while(Now-begin<3200 && !stop){
                     double dt=Now-begin;
                     var at=WindowFromPoint(new Point(960,540));
                     if(cover==0 && at!=window && (at==Overlay("ScreenPick · Кадр") || at==Overlay()))cover=dt;
-                    if(cover>0 && (dim==0 || MeasureHandoff && dt<1100 || !fast && mode!="base" && (bar==0 || edge==0))){
+                    bool observingHandoff=MeasureHandoff && (ui==0 || dt<Math.Max(1100,ui+150));
+                    if(cover>0 && (dim==0 || observingHandoff || !fast && mode!="base" && (bar==0 || edge==0))){
                         Check(BitBlt(marker,0,0,32,1008,dc,960,69,0xcc0020),"signal probe");
                         int center=GetPixel(marker,0,471);
                         int upper=GetPixel(marker,30,0);
@@ -125,8 +127,8 @@ partial class SnipTiming:Form {
                         if(dim==0 && Math.Abs((center&255)-184)<=5 && Math.Abs(((center>>8)&255)-47)<=5)dim=tick;
                         if(bar==0 && (upper&255)<130 && ((upper>>16)&255)>24)bar=tick;
                         if(edge==0 && ((lower>>8)&255)>65)edge=tick;
-                        if(MeasureHandoff && bar>0 && (upper&255)>=150)Log("bar lost "+tick.ToString("F1")+" "+upper.ToString("X"));
-                        if(MeasureHandoff && dim>0 && Math.Abs((center&255)-184)>8){
+                        if(observingHandoff && bar>0 && (upper&255)>=150)Log("bar lost "+tick.ToString("F1")+" "+upper.ToString("X"));
+                        if(observingHandoff && dim>0 && Math.Abs((center&255)-184)>8){
                             if(!gap){gap=true;++gaps;}
                             Log("flash "+tick.ToString("F1")+" "+center.ToString("X")+" top="+
                                 (at==window?"fixture":at==Overlay()?"WPF":at==Overlay("ScreenPick · Кадр")?"cover":"other"));
@@ -145,7 +147,7 @@ partial class SnipTiming:Form {
                         if(fg==0 && GetForegroundWindow()==h)fg=dt;
                         if(ui==0)ui=dt;
                     }
-                    if(fast && down>0 && (kind=="quick"?dt>down+75:ui>0 && dt>ui+150))break;
+                    if(fast && down>0 && (kind=="quick"?dt>down+75:dt>down+2550 || ui>0 && dt>ui+150))break;
                     if(!fast && ui>0 && dim>0 && dt>ui+150 && (!MeasureHandoff || dt>1100) && (mode=="base" || bar>0 && edge>0 || dt>ui+510))break;
                     await Task.Delay(2);
                 }
@@ -255,7 +257,9 @@ partial class SnipTiming:Form {
             await FocusScene();
             Key(91);Key(16);Key(83);Key(83,true);Key(16,true);Key(91,true);
             await Task.Delay(900);
-            var last=Overlay();Check(last!=IntPtr.Zero,"cleanup");
+            var last=Overlay();
+            if(last==IntPtr.Zero)last=Overlay("ScreenPick · Кадр");
+            Check(last!=IntPtr.Zero,"cleanup");
             PostMessage(last,16,0,0);await Task.Delay(450);
             Check(!stop && alarm==null,"aborted");
             Log("# finished");

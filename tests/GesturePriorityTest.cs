@@ -45,6 +45,40 @@ sealed partial class Motion {
             Point first,last;
             var frame=FlowFixture(false,out first,out last);
             ui.SetTestScreen(frame.PixelWidth,frame.PixelHeight);
+            FlowCheck(RecognitionDelay(true,true,2)==LightProfile.Lifetime &&
+                RecognitionDelay(true,true,2,700)==LightProfile.Lifetime-700 &&
+                RecognitionDelay(true,true,2,LightProfile.Lifetime)==380 &&
+                RecognitionDelay(true,true,4)==RecognitionDelay(true,true,2) &&
+                RecognitionDelay(true,true,8)==380 && RecognitionDelay(true,false,2)==380 &&
+                RecognitionDelay(false,true,2)==95,"respect the remaining wave only on constrained systems");
+            ui.activationKey="Win+Shift+S";ui.fromShortcut=true;ui.animate.IsChecked=true;
+            ui.StartFrame(frame);
+            var opening=ui.recognition;
+            FlowCheck(opening!=null && !ui.ocrDemand.Task.IsCompleted,"opening capture must not force OCR");
+            ui.SelectMode("type");
+            FlowCheck(ui.recognition==opening && ui.ocrDemand.Task.IsCompleted,
+                "explicit text request should bypass the wave without a second read");
+            ui.Dismiss(false);
+            ui.StartFrame(frame);
+            ui.Btn("translate").RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,0){RoutedEvent=Mouse.MouseEnterEvent});
+            FlowCheck(ui.ocrDemand.Task.IsCompleted==(MinWorkers<=4) && ui.mode=="frame" &&
+                !ui.warmedOcr && !ui.translateScreenRequested && ui.translationWork==null && requests.Count==0,
+                "anticipating text should only release a constrained local read");
+            ui.Dismiss(false);
+            ui.animate.IsChecked=false;
+            ui.activationKey="Win+Shift+R";ui.fromShortcut=true;
+            ui.StartFrame(frame);
+            ui.activationKey=null;ui.fromShortcut=false;
+            FlowCheck(ui.recognition==null && ui.ocrCancellation==null && ui.displayRecognition==null &&
+                ui.mode=="video" && ui.videoBar.Visibility==Visibility.Visible,"video should not queue OCR");
+            ui.SelectMode("type");
+            var resumed=ui.recognition;
+            FlowCheck(ui.frozen==frame && resumed!=null && ui.ocrDemand.Task.IsCompleted,
+                "text after video should read the same frame immediately");
+            ui.SelectMode("video");ui.SelectMode("frame");
+            FlowCheck(ui.recognition==resumed,"switching modes should reuse a pending read");
+            ui.Dismiss(false);
+            FlowCheck(ui.recognition==null && ui.ocrCancellation==null,"dismiss should release pending video-to-text OCR");
             ui.StartFrame(frame);
             ui.privateMode=true;ui.useGoogleTranslation=true;
             ui.PrepareTranslationPress();

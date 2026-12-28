@@ -13,11 +13,11 @@ using System.Windows.Threading;
 sealed partial class Motion {
     const int TranslationHitSize=38;
     const string TranslationPanelId="ScreenTranslation";
-    Border translationPanel,translationDetailsPanel;
+    Border translationPanel,translationDetailsPanel,translationStatusNote;
     StackPanel translationActions,translationFullActions,translationTools;
     Rectangle translationDivider;
     TextBox translationDetailsField;
-    TextBlock translationLanguageLabel,translationDetailsLabel;
+    TextBlock translationLanguageLabel,translationDetailsLabel,translationStatusLabel;
     Ellipse translationOverflowDot;
     Grid translationActivity;
     Button translationOriginalButton,translationResultButton,translationLanguageButton,translationDetailsButton,
@@ -153,6 +153,7 @@ sealed partial class Motion {
             AutomationProperties.SetName(translationLanguageButton,"Язык перевода: "+target);
         translationResultButton.IsEnabled=translationCopyButton.IsEnabled=translationDetailsButton.IsEnabled=hasResult;
         translationOriginalButton.IsEnabled=hasResult;
+        translationLanguageButton.IsEnabled=translationMoreButton.IsEnabled=hasResult || CanRetryTranslation;
         SelectTranslationAction(translationOriginalButton,showOriginal);
         SelectTranslationAction(translationResultButton,!showOriginal);
         string details=translationDetails?"К экрану":"Весь текст";
@@ -169,7 +170,32 @@ sealed partial class Motion {
         SetTranslationPanelStatus(status??(busy?"Перевожу экран":canRetry?"Есть пропуски":null));
         ShowTranslationActivity();
         LayoutTranslationPanel();
+        LayoutTranslationStatus();
         return TranslationPanelBounds;
+    }
+
+    bool ShowTranslationStatus {get{return !panelBusy && !panelHasResult && !string.IsNullOrEmpty(panelStatus);}}
+    void LayoutTranslationStatus(){
+        if(!ShowTranslationStatus){
+            if(translationStatusNote!=null)tips.Children.Remove(translationStatusNote);
+            return;
+        }
+        var area=PanelArea;
+        if(translationStatusNote==null){
+            translationStatusLabel=Label(panelStatus);
+            translationStatusNote=new Border{Child=translationStatusLabel,CornerRadius=new CornerRadius(12),
+                BorderThickness=new Thickness(1),IsHitTestVisible=false};
+            translationStatusNote.SetResourceReference(Border.BackgroundProperty,"Panel");
+            translationStatusNote.SetResourceReference(Border.BorderBrushProperty,"Separator");
+        }
+        translationStatusLabel.Text=panelStatus;
+        translationStatusNote.MaxWidth=Math.Min(360,Math.Max(1,area.Width-16));
+        translationStatusNote.Measure(new Size(translationStatusNote.MaxWidth,double.PositiveInfinity));
+        var size=translationStatusNote.DesiredSize;
+        Canvas.SetLeft(translationStatusNote,area.Left+(area.Width-size.Width)*.5);
+        Canvas.SetTop(translationStatusNote,Math.Max(area.Top,translationPanelBounds.Top-size.Height-6));
+        translationStatusNote.Visibility=panelPeek?Visibility.Hidden:Visibility.Visible;
+        if(translationStatusNote.Parent!=tips)tips.Children.Add(translationStatusNote);
     }
 
     void LayoutTranslationPanel(){
@@ -210,11 +236,13 @@ sealed partial class Motion {
     }
 
     void ShowTranslationActivity(){
-        translationDivider.Visibility=!panelBusy && (holdTranslationActivity || !panelRetry && string.IsNullOrEmpty(panelStatus))?
+        translationDivider.Visibility=!panelBusy && (holdTranslationActivity || !panelRetry &&
+            (string.IsNullOrEmpty(panelStatus) || ShowTranslationStatus))?
             Visibility.Visible:Visibility.Hidden;
         translationStopButton.Visibility=panelBusy?Visibility.Visible:Visibility.Hidden;
         translationRetryButton.Visibility=!panelBusy && !holdTranslationActivity && panelRetry?Visibility.Visible:Visibility.Hidden;
-        translationInfoButton.Visibility=!panelBusy && !panelRetry && !holdTranslationActivity && !string.IsNullOrEmpty(panelStatus)?
+        translationInfoButton.Visibility=!panelBusy && !panelRetry && !holdTranslationActivity &&
+            !ShowTranslationStatus && !string.IsNullOrEmpty(panelStatus)?
             Visibility.Visible:Visibility.Hidden;
     }
 
@@ -268,8 +296,11 @@ sealed partial class Motion {
             foreach(MenuItem item in menu.Items)item.IsEnabled=panelHasResult;
             menu.Items.Add(new Separator{Template=(ControlTemplate)host.FindResource("TranslationSeparator")});
         }
-        menu.Items.Add(TranslationMenuItem("Language.Ru","Русский",()=>ChooseTranslationLanguage("ru"),panelLanguage=="ru"));
-        menu.Items.Add(TranslationMenuItem("Language.En","English",()=>ChooseTranslationLanguage("en"),panelLanguage=="en"));
+        var russian=TranslationMenuItem("Language.Ru","Русский",()=>ChooseTranslationLanguage("ru"),panelLanguage=="ru");
+        var english=TranslationMenuItem("Language.En","English",()=>ChooseTranslationLanguage("en"),panelLanguage=="en");
+        russian.IsEnabled=english.IsEnabled=CanRetryTranslation;
+        menu.Items.Add(russian);
+        menu.Items.Add(english);
         return menu;
     }
 
@@ -385,6 +416,7 @@ sealed partial class Motion {
         if(translationMenu!=null)translationMenu.IsOpen=false;
         if(translationPanel!=null)translationPanel.Visibility=peek?Visibility.Hidden:Visibility.Visible;
         if(translationDetailsPanel!=null)translationDetailsPanel.Visibility=peek?Visibility.Hidden:Visibility.Visible;
+        if(translationStatusNote!=null)translationStatusNote.Visibility=peek?Visibility.Hidden:Visibility.Visible;
     }
     void RemoveTranslationPanel(){
         if(translationMenu!=null)translationMenu.IsOpen=false;
@@ -392,6 +424,7 @@ sealed partial class Motion {
         RemoveTranslationDetails();
         translationDetailsPanel=null;translationDetailsField=null;
         tips.Children.Remove(translationPanel);
+        if(translationStatusNote!=null)tips.Children.Remove(translationStatusNote);
         panelAvailable=translationPanelBounds=Rect.Empty;
         SetTranslationPanelStatus(null);
         panelHasResult=panelPeek=panelOverflow=panelBusy=panelRetry=holdTranslationActivity=false;

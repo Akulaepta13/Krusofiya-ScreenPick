@@ -20,8 +20,24 @@ sealed partial class Motion {
         if(!condition)throw new Exception(label);
     }
     internal static void TestPrintScreen(bool hosted){
+        var apps=ReadShotOptions(new[]{"offline=1"});
+        AssertPrint(!ReviewPrint(false,apps,"Sample",null) && ReviewPrint(true,apps,"Sample",null),
+            "only temporary local mode blocks direct PrintScreen");
         foreach(string chord in new[]{"Win+Shift+S","Win+Shift+T","Win+Shift+R","Ctrl+PrintScreen","extra","capture"})
-            AssertPrint(!TryPrintDesktop(chord,true),"routed "+chord);
+            AssertPrint(!TryPrintDesktop(chord,true,false,apps),"routed "+chord);
+        apps=ReadShotOptions(new[]{"localApp=Sample","localApp=sample","localApp="});
+        AssertPrint(apps.Count==1 && ReviewPrint(false,apps,"SAMPLE",null) &&
+            ReviewPrint(false,apps,"ScreenPick","sample") && ReviewPrint(false,apps,"",null) &&
+            !ReviewPrint(false,apps,"Other",null),"protected apps, overlay and unknown foreground");
+        bool quiet,editor;
+        apps=ReadShotOptions(new[]{"localApp=Sample","quiet=1","editorFirst=1"},out quiet,out editor);
+        AssertPrint(quiet && editor &&
+            ReviewShot(false,editor,false,apps,"Other") && ReviewShot(true,false,false,apps,"Other") &&
+            ReviewShot(false,false,true,apps,"Other") && ReviewShot(false,false,false,apps,"sample") &&
+            ReviewShot(false,false,false,apps,"") && !ReviewShot(false,false,false,apps,"Other"),
+            "cold capture must respect Shift, editor, private session and source identity");
+        ReadShotOptions(new[]{"quiet=0","editorFirst=0"},out quiet,out editor);
+        AssertPrint(!quiet && !editor,"capture preference reset");
         byte previousAlpha=0;
         for(int ms=0;ms<=180;ms++){
             byte value=ScreenFlash.Alpha(ms);
@@ -32,9 +48,22 @@ sealed partial class Motion {
         string tmp=Path.GetFullPath(Path.Combine("out","print-"+Guid.NewGuid().ToString("N")));
         ReadShotOptions(new[]{"clip=1","sort=1","folder="+tmp});
         AssertPrint(Shots.ClipboardOnly && Shots.Destination("Game.exe")==Path.Combine(tmp,"Game"),"shot preferences");
-        ReadShotOptions(new[]{"folder="+tmp});
-        AssertPrint(!Shots.ClipboardOnly && !Shots.SortByApp && Shots.Folder==tmp,"option reset");
-        Console.WriteLine("PASS PrintScreen routing, pulse and shot preferences");
+        apps=ReadShotOptions(new[]{"folder="+tmp});
+        AssertPrint(!Shots.ClipboardOnly && !Shots.SortByApp && Shots.Folder==tmp && apps.Count==0,"option reset");
+        var ignored=ReadShotOptions(new[]{"folder="+tmp+"new","clip=1","sort=1","quiet=1","localApp=Sample"},
+            out quiet,out editor,false);
+        AssertPrint(quiet && ignored.Contains("Sample") && Shots.Folder==tmp && !Shots.ClipboardOnly && !Shots.SortByApp,
+            "opening the panel after preview keeps current output settings");
+        int corner=Shots.Corner,preview=Shots.PreviewMs;
+        bool copy=Shots.SaveCopy;
+        try{
+            AssertPrint(!ReadShotPresentation(new[]{"corner=3","previewMs=0","copy=1","anim=0"},true) &&
+                Shots.Corner==3 && Shots.PreviewMs==0 && Shots.SaveCopy,"light session honors preview and copy settings");
+            AssertPrint(ReadShotPresentation(new[]{"previewMs=14000","corner=5"},true) &&
+                Shots.Corner==3 && Shots.PreviewMs==10000,"preview limits and default animations");
+            AssertPrint(!ReadShotPresentation(new string[0],false),"system reduced motion disables default preview effects");
+        }finally{Shots.Corner=corner;Shots.PreviewMs=preview;Shots.SaveCopy=copy;}
+        Console.WriteLine("PASS PrintScreen routing, privacy, pulse and shot preferences");
         if(!hosted)return;
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         var dispatcher=Dispatcher.CurrentDispatcher;
@@ -45,7 +74,7 @@ sealed partial class Motion {
             var foreground=GetForegroundWindow();
             var before=GetClipboardSequenceNumber();
             var clock=Stopwatch.StartNew();
-            AssertPrint(TryPrintDesktop("PrintScreen",pass!=2),"PrintScreen ignored");
+            AssertPrint(TryPrintDesktop("PrintScreen",pass!=2,false,apps),"PrintScreen ignored");
             long returned=clock.ElapsedMilliseconds;
             if(pass!=1)AssertPrint(ScreenFlash.Stop()==(pass==0),"pulse switch");
             var frame=new DispatcherFrame();

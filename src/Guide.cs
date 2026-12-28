@@ -30,6 +30,10 @@ sealed partial class Motion {
         view.Width=Math.Min(work.Width-8,Math.Min(view.Width,Math.Max(826,300+(work.Height-308)*16/9)));
         ReadTheme();
         PreferencePalette(view,lightTheme,SystemParameters.HighContrast);
+        if(!SystemParameters.HighContrast){
+            view.Resources["Soft"]=view.Resources["Muted"];
+            view.Resources[typeof(System.Windows.Controls.Primitives.ScrollBar)]=host.FindResource("TranslationScroll");
+        }
         view.Icon=((Image)view.FindName("dove")).Source=GuideImage("Dove.png");
         var photo=(Image)view.FindName("photo");
         photo.Source=GuideImage("Practice.jpg");
@@ -42,6 +46,16 @@ sealed partial class Motion {
         var body=(Grid)view.FindName("body");
         var lessons=(ListBox)view.FindName("lessons");
         var replay=(Button)view.FindName("replay");
+        var replayLabel=(TextBlock)view.FindName("replayLabel");
+        var lessonActions=(Panel)view.FindName("lessonActions");
+        var gestureTag=(Border)view.FindName("gestureTag");
+        ((Panel)view.FindName("header")).SizeChanged+=(s,e)=>{
+            bool narrow=e.NewSize.Width<410;
+            DockPanel.SetDock(lessonActions,e.NewSize.Width<240?Dock.Top:Dock.Right);
+            replayLabel.Visibility=narrow?Visibility.Collapsed:Visibility.Visible;
+            DockPanel.SetDock(gestureTag,narrow?Dock.Top:Dock.Left);
+            gestureTag.Margin=narrow?new Thickness(0,2,0,8):new Thickness(0,2,15,0);
+        };
         var heading=(TextBlock)view.FindName("heading");
         var instruction=(TextBlock)view.FindName("instruction");
         var start=(Button)view.FindName("start");
@@ -153,18 +167,24 @@ sealed partial class Motion {
             update(e.GetPosition(stage),true);
         };
         var trial=(Button)view.FindName("trial");
+        var trialHint=(TextBlock)view.FindName("trialHint");
         var hint=(TextBlock)view.FindName("defaultHint");
         var offlineBox=(CheckBox)view.FindName("offline");
         var privacy=(TextBlock)view.FindName("privacy");
         if(owner!=null){
-            trial.Visibility=hint.Visibility=offlineBox.Visibility=Visibility.Collapsed;
+            ((ColumnDefinition)view.FindName("actions")).Width=GridLength.Auto;
+            trial.Visibility=trialHint.Visibility=hint.Visibility=offlineBox.Visibility=Visibility.Collapsed;
             privacy.Text=privateMode?"Сейчас Google отключён.":"При поиске по фото Google Lens получает выделенный фрагмент.";
             start.Content="Готово";
             start.Click+=delegate{view.Close();};
         }else{
             bool accessible;
             bool active=CurrentStartup(out accessible);
-            if(active)trial.Content="Оставить как есть";
+            if(active || snipKeys || shortcut!=""){
+                trial.Content="Оставить как есть";
+                trialHint.Text="Текущие настройки клавиш и автозапуска сохранятся.";
+            }
+            AutomationProperties.SetHelpText(trial,trialHint.Text);
             if(!accessible){
                 start.IsEnabled=false;
                 hint.Text="Не удалось включить автозапуск. ScreenPick можно открыть из меню «Пуск».";

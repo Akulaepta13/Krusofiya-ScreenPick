@@ -11,14 +11,14 @@ sealed partial class Motion {
     int videoScreen;
     int[] monitorOrder=new int[0];
     Border videoBar;
-    StackPanel monitors;
+    WrapPanel monitors;
     Button screenVideo,systemSound,micSound;
     System.Windows.Shapes.Path systemSlash,micSlash;
     TextBlock soundState;
 
     void InitVideoPanel(){
         videoBar=Get<Border>("videoBar");
-        monitors=Get<StackPanel>("monitors");
+        monitors=Get<WrapPanel>("monitors");
         screenVideo=Btn("screenVideo");
         systemSound=Btn("systemSound");
         micSound=Btn("micSound");
@@ -56,7 +56,6 @@ sealed partial class Motion {
         }
         PositionVideoBar();
         BuildMonitorChips();
-        UpdateSoundUi();
         if(videoBar.Visibility!=Visibility.Visible){
             videoBar.Visibility=Visibility.Visible;
             if(animate.IsChecked==true){
@@ -68,6 +67,7 @@ sealed partial class Motion {
                 videoBar.Opacity=1;
             }
         }
+        UpdateSoundUi();
     }
 
     void BuildMonitorChips(){
@@ -151,5 +151,10 @@ sealed partial class Motion {
         System.Windows.Automation.AutomationProperties.SetName(systemSound,"Звук компьютера, "+(soundSystem?"включён":"выключен"));
         System.Windows.Automation.AutomationProperties.SetName(micSound,"Микрофон, "+(soundMic?"включён":"выключен"));
         soundState.Text=soundSystem&&soundMic?"Компьютер + микрофон":soundSystem?"Звук компьютера":soundMic?"Микрофон":"Без звука";
+        if(videoBar.Visibility!=Visibility.Visible)return;
+        // Keep both labelled audio controls. Only the duplicate summary is optional.
+        soundState.Visibility=Visibility.Visible;
+        videoBar.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        if(videoBar.DesiredSize.Width>host.Width)soundState.Visibility=Visibility.Collapsed;
     }
 }

@@ -436,7 +436,7 @@ sealed partial class Motion {
             Console.WriteLine("PASS picture routing, local text miss, forced photo and confirmation; network blocked in harness");
 
             int checks=0;
-            ui.previous=(IntPtr)1;ui.checkLetters=true;ui.privateMode=true;
+            ui.previous=(IntPtr)1;ui.checkLetters=true;ui.translator=null;
             var corrected=new TaskCompletionSource<string>();
             ui.testSourceText=s=>{checks++;return corrected.Task;};
             ui.LayoutDisplays(desk,new[]{new Drawing.Rectangle(0,0,460,460),new Drawing.Rectangle(460,0,460,460)},new Drawing.Point(-700,0));
@@ -456,7 +456,19 @@ sealed partial class Motion {
             FlowCheck(ui.TextShortcut(Key.A,ModifierKeys.Control) && ui.picked=="cСa" && checks==0,"Ctrl+A invoked UIA");
             ui.FlowDrag(start,end,true);
             FlowCheck(checks==1 && ui.picked=="cСa","manual local letter correction");
-            ui.FlowClick("Найти");
+            ui.privateMode=true;ui.ApplyPrivacy();
+            var privateActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
+            var captions=privateActions.Children.OfType<Button>()
+                .Select(System.Windows.Automation.AutomationProperties.GetName).ToArray();
+            FlowCheck(captions.SequenceEqual(new[]{"Копировать"}) && privateActions.Children.OfType<TextBlock>()
+                .Any(label=>label.Text.Contains("локальный пакет")) && ui.picked=="cСa","private text affordances");
+            ui.privateMode=false;ui.ApplyPrivacy();
+            var publicActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
+            FlowCheck(publicActions.Children.OfType<Button>().Any(button=>
+                System.Windows.Automation.AutomationProperties.GetName(button)=="Найти") &&
+                ui.picked=="cСa","search did not return to the existing text selection");
+            ui.privateMode=true;ui.ApplyPrivacy();
+            ui.Lookup(false);
             FlowCheck(requests.Count==before+3,"private search");
             int oldCopies=copies.Count;
             ui.FlowClick("Копировать");

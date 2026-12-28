@@ -58,7 +58,7 @@ Copy-Item -LiteralPath "packages\$model.onnx","packages\$model.yml",'docs\Paddle
 Copy-Item docs\ZXing-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.1.7'
+$tag='v1.1.8'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")

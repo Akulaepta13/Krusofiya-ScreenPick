@@ -88,8 +88,9 @@ internal static class DeliveryTest {
         var p=w.PointToScreen(new Point(w.ActualWidth*.5,w.ActualHeight*.5));
         return new Pixel((int)p.X,(int)p.Y);
     }
-    static async Task Click(Window at,Window recipient){
-        var p=Center(at);
+    static async Task Click(Window at,Window recipient,FrameworkElement target=null){
+        var screen=target==null?new Point():target.PointToScreen(new Point(target.ActualWidth*.5,target.ActualHeight*.5));
+        var p=target==null?Center(at):new Pixel((int)screen.X,(int)screen.Y);
         Forms.Cursor.Position=p;
         await Task.Delay(65);
         Check(WindowFromPoint(p)==Handle(recipient) && Forms.Cursor.Position==p && Forms.Control.MouseButtons==Forms.MouseButtons.None,
@@ -103,27 +104,42 @@ internal static class DeliveryTest {
         uint seq=GetClipboardSequenceNumber();
         Shots.Save(Frame(i),false,quiet);
         var w=Popup<Canvas>();
+        Check(w!=null,"thumbnail displayed "+i);
         var body=(Canvas)w.Content;
-        if(Shots.Animate && SystemParameters.ClientAreaAnimation){
+        if(Shots.Animate && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && Shots.PreviewMs>=400){
             double side=(Shots.Corner&1)==0?1:-1;
+            double vertical=Shots.Corner<2?1:-1;
             var center=Center(w);
             double x=side*body.RenderTransform.Value.OffsetX;
-            Check(x>0,"thumbnail starts on correct side "+i);
+            double y=vertical*body.RenderTransform.Value.OffsetY;
+            double scale=body.RenderTransform.Value.M11,opacity=body.Opacity;
+            Check(x>(1-scale)*body.ActualWidth*.5 && x<=body.Margin.Left &&
+                y>(1-scale)*body.ActualHeight*.5 && y<=body.Margin.Top &&
+                scale>0 && scale<1 && opacity>0 && opacity<1,"thumbnail starts inside corner "+i);
             int positions=0;
             var clock=Stopwatch.StartNew();
-            while(x>0 && clock.ElapsedMilliseconds<750){
+            while(!body.RenderTransform.Value.IsIdentity && clock.ElapsedMilliseconds<Shots.PreviewMs){
                 await Task.Delay(7);
-                double next=side*body.RenderTransform.Value.OffsetX;
+                var frame=body.RenderTransform.Value;
+                double next=side*frame.OffsetX,nextY=vertical*frame.OffsetY;
                 if(next<x)positions++;
-                if(next<0 || next>x || Center(w)!=center)throw new Exception("unstable slide");
-                x=next;
+                if(next<0 || next>x || nextY<0 || nextY>y || frame.M11<scale ||
+                    frame.M22!=frame.M11 || body.Opacity<opacity || Center(w)!=center)throw new Exception("unstable entrance");
+                x=next;y=nextY;scale=frame.M11;opacity=body.Opacity;
             }
-            Check(x==0 && positions>1,"settled at target, samples "+positions+", ms "+clock.ElapsedMilliseconds);
-        }else Check(body.RenderTransform.Value.IsIdentity,"no slide when disabled");
+            Check(body.RenderTransform.Value.IsIdentity && opacity==1 && positions>1,
+                "settled at target, samples "+positions+", ms "+clock.ElapsedMilliseconds);
+        }else Check(body.RenderTransform.Value.IsIdentity && body.Opacity==1,"no motion when disabled");
         await Until(()=>GetClipboardSequenceNumber()!=seq,"clipboard update "+i);
         await Task.Delay(80);
         Check(Match(Clipboard.GetImage(),i),"Bgr32 clipboard pixels "+i);
-        Check(w!=null && GetForegroundWindow()==Handle(fixture),"preview preserves focus "+i);
+        Check(GetForegroundWindow()==Handle(fixture),"preview preserves focus "+i);
+        var facing=(Border)body.Children[body.Children.Count-1];
+        Check(Math.Abs(body.ActualWidth-facing.ActualWidth)<=1,"card occupies the entire click width");
+        foreach(double edge in new[]{3.0,facing.ActualWidth-3}){
+            var p=facing.PointToScreen(new Point(edge,facing.ActualHeight*.5));
+            Check(WindowFromPoint(new Pixel((int)p.X,(int)p.Y))==Handle(quiet?fixture:w),"horizontal hit bounds "+i);
+        }
         return w;
     }
     static void Hide(Window w){
@@ -135,6 +151,15 @@ internal static class DeliveryTest {
     }
     static async Task Series(){
         Shots.ClipboardOnly=true;
+        int duration=Shots.PreviewMs;
+        try{
+            Shots.PreviewMs=200;
+            Shots.Preview(new Shots.Shot(Frame(1)),true);
+            var brief=Popup<Canvas>();
+            Check(brief!=null && ((Canvas)brief.Content).RenderTransform.Value.IsIdentity,
+                "short preview is readable without an entrance");
+            await Until(()=>Popup<Canvas>()==null,"short preview closes");
+        }finally{Shots.PreviewMs=duration;}
         Window w=null;
         for(int i=1;i<=4;i++){
             if(w!=null)Hide(w);
@@ -143,9 +168,15 @@ internal static class DeliveryTest {
             var corner=Center(w);var mid=Center(fixture);
             Check((corner.X<mid.X)==((Shots.Corner&1)!=0) && (corner.Y<mid.Y)==(Shots.Corner>=2),"thumbnail corner "+Shots.Corner);
             var stack=((Canvas)w.Content).Children.Cast<Border>().Reverse().ToList();
-            Check(stack.Count==Math.Min(i,3) && stack.Select((b,j)=>
-                Match((BitmapSource)((ImageBrush)((Border)b.Child).Background).ImageSource,i-j)).All(v=>v),
-                "ordered images "+i+" count "+stack.Count);
+            var front=(Grid)stack[0].Child;
+            var frame=(ImageBrush)((Border)front.Children[0]).Background;
+            var series=(List<Shots.Shot>)typeof(Shots).GetField("series",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
+            Check(stack.Count==Math.Min(i,3) && stack.Skip(1).All(b=>b.Child==null && b.Background is SolidColorBrush) &&
+                Match((BitmapSource)frame.ImageSource,i) && frame.Stretch==Stretch.Uniform &&
+                series.Count==stack.Count && series.Select((s,j)=>Match(s.Image,i-j)).All(v=>v),
+                "latest thumbnail and ordered source images "+i+" count "+stack.Count);
+            double gap=Shots.Corner<2?((Canvas)w.Content).ActualHeight-Canvas.GetTop(stack[0])-stack[0].ActualHeight:Canvas.GetTop(stack[0]);
+            Check(Math.Abs(gap)<=1,"stack grows away from anchor");
         }
         Shots.Corner=0;
         await Until(()=>Popup<Canvas>()==null,"automatic fade and close");
@@ -216,20 +247,28 @@ internal static class DeliveryTest {
             try {
                 await Until(()=>ready.WaitOne(0),"other process locked clipboard",1500);
                 Shots.Save(Frame(7),false,false);
-                await Until(()=>Shots.CanRetry && Popup<Border>()!=null,"copy failed and retry notice appeared");
+                await Until(()=>Shots.CanRetry && RecoveryNotice()!=null,"copy failed and retry notice appeared");
                 Check(seq==GetClipboardSequenceNumber(),"failed copy did not clear clipboard");
                 string path=Directory.GetFiles(Shots.Folder,"*.png").Single();
                 using(var f=File.OpenRead(path))Check(Match(BitmapFrame.Create(f),7),"disk save succeeds under clipboard lock");
+                var labels=((StackPanel)((Border)RecoveryNotice().Content).Child).Children.OfType<TextBlock>();
+                Check(labels.Any(t=>t.Text.Contains(Path.GetFileName(path))),"notice identifies the saved PNG");
             } finally {stop.Set();holder.WaitForExit(1000);}
             Check(holder.HasExited && holder.ExitCode==0,"clipboard released");
         }
         await Task.Delay(210);
-        await Click(Popup<Border>(),Popup<Border>());
+        var notice=RecoveryNotice();
+        var panel=(StackPanel)((Border)notice.Content).Child;
+        var retry=panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(b=>(string)b.Content=="Повторить");
+        await Click(notice,notice,retry);
         await Until(()=>seq!=GetClipboardSequenceNumber() && !Shots.CanRetry,"retry via real notification click");
         await Task.Delay(160);
         Check(Match(Clipboard.GetImage(),7) && Directory.GetFiles(Shots.Folder,"*.png").Length==1,
             "retry delivered exact image without duplicate file");
         Shots.Hide();
+    }
+    static Window RecoveryNotice(){
+        return Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.IsVisible && w.Title=="ScreenPick · Ошибка сохранения или копирования");
     }
     static void PasteInWord(){
         var type=Type.GetTypeFromProgID("Word.Application");

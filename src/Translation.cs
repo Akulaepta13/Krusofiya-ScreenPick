@@ -17,7 +17,8 @@ sealed partial class Motion {
     bool UseLocalTranslation {get{return translator!=null && (privateMode || !useGoogleTranslation);}}
     string phraseTranslation;
     void UpdateTranslationHint(){
-        string hint=UseLocalTranslation?"Перевести экран на этом ПК":"Перевести экран через Google";
+        string hint=UseLocalTranslation?"Перевести экран на этом ПК":
+            privateMode?"Для перевода экрана нужен локальный пакет":"Перевести экран через Google";
         Btn("translate").ToolTip=hint;
         System.Windows.Automation.AutomationProperties.SetName(Btn("translate"),hint);
     }

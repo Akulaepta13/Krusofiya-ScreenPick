@@ -348,10 +348,11 @@ internal sealed class SoundCapture:IDisposable {
     Action endCallback;
 
     internal int Opened {get;private set;}
-    internal string Warning {get;private set;}
+    internal volatile bool SystemLost,MicLost;
+    internal volatile string Warning;
 #if RECORDING_TEST && !REAL_SOUND
     internal static bool TestFailMic;
-    internal static int TestLoseSystemAfterMs;
+    internal static int TestLoseSystemAfterMs,TestLoseMicAfterMs;
 #endif
 
     internal SoundCapture(bool system,bool microphone){
@@ -504,8 +505,14 @@ internal sealed class SoundCapture:IDisposable {
                 RunLive(sources,mixer,chunk);
 #endif
             }catch(Exception ex){
-                startError=ex;
-                ready.Set();
+                if(!ready.IsSet){
+                    startError=ex;
+                    ready.Set();
+                }else if(!abort){
+                    SetWarning("Запись звука прервалась.");
+                    SystemLost=useSystem;
+                    MicLost=useMic;
+                }
             }finally{
                 foreach(var s in sources)s.Release();
                 if(enumerator!=null)Marshal.ReleaseComObject(enumerator);
@@ -542,6 +549,7 @@ internal sealed class SoundCapture:IDisposable {
 
     internal void SetWarning(string message){
         if(Warning==null)Warning=message;
+        else if(!Warning.Contains(message))Warning+=" "+message;
     }
 
     void RunLive(List<Source> sources,SoundMixer mixer,Action<byte[],long> chunk){
@@ -549,10 +557,8 @@ internal sealed class SoundCapture:IDisposable {
         while(!abort){
             long o=Interlocked.Read(ref originHns);
             if(o!=0 && mixer.Origin==0)mixer.SetOrigin(o);
-            for(int i=0;i<sources.Count;i++){
-                var s=sources[i];
-                if(s.Lost)continue;
-                while(true){
+            foreach(var s in sources)try{
+                while(!s.Lost){
                     uint nextFrames;
                     int hr=s.Capture.GetNextPacketSize(out nextFrames);
                     if(hr<0){MarkLost(s);break;}
@@ -576,10 +582,10 @@ internal sealed class SoundCapture:IDisposable {
                             }
                         }
                     }finally{
-                        s.Capture.ReleaseBuffer(frames);
+                        if(s.Capture.ReleaseBuffer(frames)<0)MarkLost(s);
                     }
                 }
-            }
+            }catch(COMException){MarkLost(s);}
             if(mixer.Origin!=0){
                 chunks.Clear();
                 mixer.Pump(SoundMixer.Hns(Stopwatch.GetTimestamp()),chunks);
@@ -606,9 +612,10 @@ internal sealed class SoundCapture:IDisposable {
 
     void MarkLost(Source s){
         s.Lost=true;
+        SetWarning(s.Loopback?"Запись звука компьютера прервалась.":"Запись микрофона прервалась.");
+        if(s.Loopback)SystemLost=true;
+        else MicLost=true;
         s.Release();
-        SetWarning(s.Loopback?"Звук компьютера прервался: устройство отключено."
-            :"Микрофон отключился. Видео и остальной звук сохранены.");
     }
 
 #if RECORDING_TEST && !REAL_SOUND
@@ -620,7 +627,6 @@ internal sealed class SoundCapture:IDisposable {
         float[] sysBuf=new float[480*2],micFloat=null;
         short[] micRaw=new short[441];
         double micPhase=0;
-        bool sysLost=false;
         while(!abort){
             long o=Interlocked.Read(ref originHns);
             if(o!=0 && mixer.Origin==0)mixer.SetOrigin(o);
@@ -628,10 +634,9 @@ internal sealed class SoundCapture:IDisposable {
                 long nowHns=SoundMixer.Hns(Stopwatch.GetTimestamp());
                 long elapsedHns=nowHns-mixer.Origin;
                 double elapsedSec=elapsedHns/10000000.0;
-                if(useSystem && !sysLost){
+                if(useSystem && !SystemLost){
                     if(TestLoseSystemAfterMs>0 && elapsedSec*1000>=TestLoseSystemAfterMs){
-                        sysLost=true;
-                        SetWarning("Звук компьютера прервался: устройство отключено.");
+                        MarkLost(new Source{Loopback=true});
                     }else{
                         long targetSys=(long)(elapsedSec*48000);
                         while(sysSample+480<=targetSys){
@@ -652,7 +657,9 @@ internal sealed class SoundCapture:IDisposable {
                         }
                     }
                 }
-                if(useMic){
+                if(useMic && !MicLost && TestLoseMicAfterMs>0 && elapsedSec*1000>=TestLoseMicAfterMs)
+                    MarkLost(new Source());
+                if(useMic && !MicLost){
                     long targetMic=(long)(elapsedSec*44100*1.001);
                     while(micSample+441<=targetMic){
                         for(int i=0;i<441;i++){

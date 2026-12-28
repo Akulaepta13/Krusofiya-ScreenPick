@@ -35,10 +35,29 @@ sealed partial class Motion {
         image.CopyPixels(new Int32Rect(187,150,1,1),sample,4,0);
         return sample[0];
     }
+    static void CheckSwitchLayout(Window view,CheckBox box){
+        var root=(FrameworkElement)view.Content;
+        var card=(Border)((StackPanel)box.Parent).Parent;
+        var focus=new Control{Style=box.FocusVisualStyle};
+        foreach(double width in new[]{view.MinWidth,936}){
+            var size=new Size(width,680);
+            root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
+            focus.Measure(box.RenderSize);focus.Arrange(new Rect(box.RenderSize));
+            var outline=(Border)VisualTreeHelper.GetChild(focus,0);
+            var inset=box.TranslatePoint(outline.TranslatePoint(new Point(),focus),card);
+            double right=card.ActualWidth-inset.X-outline.ActualWidth;
+            double bottom=card.ActualHeight-inset.Y-outline.ActualHeight;
+            ExpectWindow(inset.X>=3 && inset.Y>=3 && Math.Abs(inset.X-inset.Y)<1.1 &&
+                Math.Abs(inset.X-right)<1.1 && Math.Abs(inset.Y-bottom)<1.1,"even switch focus inset "+width);
+        }
+    }
     static void CheckUpdateLayout(Window view,bool compact){
         var root=(FrameworkElement)view.Content;
         var size=compact?new Size(view.MinWidth,view.MinHeight):new Size(936,680);
         root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
+        var quit=(Button)view.FindName("quit");
+        ExpectWindow(quit.Visibility==Visibility.Visible && quit.ActualWidth>150 && quit.ActualHeight>=35 &&
+            System.Windows.Automation.AutomationProperties.GetAcceleratorKey(quit)=="Ctrl+Q","visible exit "+size);
         var card=(Border)((StackPanel)view.FindName("rows")).Children[0];
         var primary=(Button)card.FindName("primary");
         var link=(Button)card.FindName("secondary");
@@ -78,7 +97,7 @@ sealed partial class Motion {
             var notice=(Button)view.FindName("updateNotice");
             var dot=(FrameworkElement)view.FindName("updateDot");
             var rows=(StackPanel)view.FindName("rows");
-            ExpectWindow(menu.Items.Count==8 && view.FindName("quit")==null && notice.Visibility==Visibility.Collapsed,"clean first visit");
+            ExpectWindow(menu.Items.Count==8 && notice.Visibility==Visibility.Collapsed,"clean first visit");
             ExpectWindow(view.AllowsTransparency,"settings supports whole-window fade");
             ExpectWindow(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro opens first");
             CheckUpdateLayout(view,false);
@@ -152,6 +171,7 @@ sealed partial class Motion {
             menu.SelectedIndex=1;
             var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),"Снимать интерфейс ScreenPick");
             ExpectWindow(!captureInterface && capture.IsChecked==false,"interface capture defaults off");
+            CheckSwitchLayout(view,capture);
             foreach(bool enabled in new[]{true,false}){
                 capture.IsChecked=enabled;
                 capture.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));

@@ -37,7 +37,7 @@ sealed partial class Motion {
         int on=1;
         DwmSetWindowAttribute(window,transitionsForcedDisabled,ref on,sizeof(int));
     }
-    bool snipKeys=true,offline,checkLetters,captureInterface;
+    bool snipKeys,offline,checkLetters,captureInterface;
     readonly Windows.UI.ViewManagement.UISettings systemColors=new Windows.UI.ViewManagement.UISettings();
     bool lightTheme,contrastTheme;
     void ReadTheme(){
@@ -51,12 +51,16 @@ sealed partial class Motion {
         surface.glass=Palette(host,light,high);
         field.Background=new SolidColorBrush(light?Color.FromArgb(22,38,67,118):Color.FromArgb(34,255,255,255)){Opacity=.04};
     }
-    readonly System.Collections.Generic.HashSet<string> localApps=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    System.Collections.Generic.HashSet<string> localApps=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
     string sourceApp="";
+    bool appliedPrivateMode;
     bool privateMode {get{return offline || localSession || localApps.Contains(sourceApp);}set{localSession=value;}}
     void ApplyPrivacy(){
+        bool localOnly=privateMode;
+        bool changed=appliedPrivateMode!=localOnly;
+        appliedPrivateMode=localOnly;
         UpdateTranslationHint();
-        if(privateMode){
+        if(localOnly){
             recentTranslations=null;
             bool translating=translateScreenRequested || translationWork!=null;
             InvalidateGesture();translateScreenRequested=false;
@@ -68,7 +72,9 @@ sealed partial class Motion {
                 else PaintTranslation(translatedLanguage);
             }
         }
-        preload.IsEnabled=!privateMode && boot==null;
+        if(changed && !showing && !closingPanel && !string.IsNullOrEmpty(picked) && phraseTranslation==null)
+            RefreshTextActions();
+        preload.IsEnabled=!localOnly && boot==null;
     }
     static string ApplicationName(IntPtr window){
         try{
@@ -89,11 +95,19 @@ sealed partial class Motion {
     string mode="frame";
     IntPtr previous;
     int version;
-    void Setup(){
+    void Setup(Hotkeys sessionKeys=null,Action<string> sessionAction=null,bool deferInput=false){
         host.ShowInTaskbar=false;host.Topmost=true;
-        keys=new Hotkeys(host,delegate{ActivateKey(keys.Active);});
+        keys=sessionKeys??new Hotkeys(host,delegate{ActivateKey(keys.Active);});
         var handle=new WindowInteropHelper(host).Handle;
         DisableWindowTransition(handle);
+        host.Closed+=delegate {Application.Current.Shutdown();};
+        InitGestures();
+        ShowUpdateBadge();
+        if(!deferInput)SetupInput(sessionAction);
+    }
+    void SetupInput(Action<string> sessionAction){
+        keys.StopEarlyHook();
+        var handle=new WindowInteropHelper(host).Handle;
         keys.Cancel=delegate{
             if(!host.IsVisible || PrefsOpen || showing || pending || frozen==null)return false;
             if(closingPanel || !host.ShowActivated || !host.IsEnabled)return false;
@@ -106,33 +120,24 @@ sealed partial class Motion {
             return true;
         };
         if(keys.Bind(shortcut))shortcut=keys.Active;
-        host.Closed+=delegate {Application.Current.Shutdown();};
 #if !PREVIEW && !LOAD
-        SetSnipKeys(snipKeys);
+        SetSnipKeys(snipKeys,sessionAction);
 #endif
-        InitGestures();
-        ShowUpdateBadge();
     }
     void ActivateKey(string chord){
         if(installingUpdate)return;
-        if(TryPrintDesktop(chord,animate.IsChecked==true,captureInterface))return;
-        if(captureInterface && host.IsVisible && !host.ShowActivated && chord!="Win+Shift+R" && chord!="Win+Shift+T"){
-            repeatAfterHandoff=true;
-            return;
-        }
+        StartKey(chord);
+    }
+    void StartKey(string chord){
+        if(TryPrintDesktop(chord,animate.IsChecked==true,localSession,localApps,this))return;
         activationKey=chord;fromShortcut=true;
-        try{if(chord=="Win+Shift+R")VideoMode();else Capture();}
+        try{if(chord=="Win+Shift+R" && Recording)StopRecording();else Capture();}
         finally{activationKey=null;fromShortcut=false;}
     }
-    void VideoMode(){
-        if(Recording){StopRecording();return;}
-        Capture();
-        if(frozen!=null)SelectMode("video");
-    }
     string SnipStatus {get;set;}
-    void SetSnipKeys(bool enabled){
+    void SetSnipKeys(bool enabled,Action<string> sessionAction=null){
         keys.VideoKey=Recording || RegionVideo.Available();
-        snipKeys=enabled && keys.Snipping(ActivateKey);
+        snipKeys=enabled && keys.Snipping(sessionAction??ActivateKey);
         if(!enabled)keys.Snipping(null);
         SnipStatus=snipKeys?"Включены":enabled?"Не удалось включить":"Отключены";
     }
@@ -141,12 +146,33 @@ sealed partial class Motion {
         shortcut=keys.Active;return true;
     }
     void Quit(){if(!closed)host.Close();}
-    void LoadSettings(){
+    static string[] ReadSettings(){
+        try{return File.ReadAllLines(settingsFile);}
+        catch(FileNotFoundException){return new string[0];}
+        catch(DirectoryNotFoundException){return new string[0];}
+        catch(IOException){return null;}
+        catch(UnauthorizedAccessException){return null;}
+    }
+    static bool ReadShotPresentation(string[] lines,bool animateDefault){
+        bool animateShots=animateDefault;
+        foreach(var row in lines){
+            if(row.StartsWith("anim=",StringComparison.Ordinal))animateShots=row=="anim=1";
+            if(row.StartsWith("copy=",StringComparison.Ordinal))Shots.SaveCopy=row=="copy=1";
+            int value;
+            if(row.StartsWith("corner=",StringComparison.Ordinal) && int.TryParse(row.Substring(7),out value) && value>=0 && value<4)
+                Shots.Corner=value;
+            if(row.StartsWith("previewMs=",StringComparison.Ordinal) && int.TryParse(row.Substring(10),out value))
+                Shots.PreviewMs=Math.Max(0,Math.Min(10000,value));
+        }
+        return animateShots;
+    }
+    void LoadSettings(string[] lines=null,bool outputLoaded=false){
         try{
-            if(!File.Exists(settingsFile))return;
-            string[] lines=File.ReadAllLines(settingsFile);
+            if(lines==null)lines=ReadSettings();
+            if(lines==null || lines.Length==0)return;
             ReadShortcuts(lines,out shortcut,out snipKeys);
-            ReadShotOptions(lines);
+            localApps=ReadShotOptions(lines,out quiet,out editorFirst,!outputLoaded);
+            animate.IsChecked=outputLoaded?Shots.Animate:ReadShotPresentation(lines,animate.IsChecked==true);
             captureInterface=Array.IndexOf(lines,"captureInterface=1")>=0;
             foreach(string row in lines){
                 var pair=row.Split(new[]{'='},2);
@@ -154,8 +180,6 @@ sealed partial class Motion {
                 string value=pair[1];bool on=value=="1";
                 switch(pair[0]){
                     case "theme":theme=value=="light"||value=="dark"?value:"system";break;
-                    case "corner":int c;if(int.TryParse(value,out c) && c>=0 && c<4)Shots.Corner=c;break;
-                    case "anim":animate.IsChecked=on;break;
                     case "warm":preload.IsChecked=on;break;
                     case "color":color=on;break;
                     case "searchLeft":searchLeft=on;break;
@@ -165,13 +189,8 @@ sealed partial class Motion {
                     case "updates":automaticUpdates=on;break;
                     case "guideVisits":guideVisits=value=="2"?2:value=="1"?1:0;break;
                     case "skipUpdate":skippedVersion=value;break;
-                    case "quiet":quiet=on;break;
-                    case "localApp":if(value.Length>0)localApps.Add(value);break;
                     case "light":int power;if(int.TryParse(value,out power))intensity=Math.Max(.15,Math.Min(1.15,power/100.0));break;
                     case "lang":lang=value=="en"?"en":"ru";break;
-                    case "copy":Shots.SaveCopy=on;break;
-                    case "editorFirst":editorFirst=on;break;
-                    case "previewMs":int ms;if(int.TryParse(value,out ms))Shots.PreviewMs=Math.Max(0,Math.Min(10000,ms));break;
                     case "videoFps":videoFps=value=="30"?30:60;break;
                     case "videoNvenc":videoNvenc=on;break;
                     case "recordCursor":recordCursor=on;break;
@@ -217,12 +236,15 @@ sealed partial class Motion {
     static TextBlock Label(string value){
         return new TextBlock{Text=value,FontSize=14,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(10,7,10,7)};
     }
-    void SelectMode(string name){
+    void SelectMode(string name,bool newFrame=false){
         mode=name;
         foreach(string other in new[]{"frame","video","lens","type","translate"})Btn(other).Tag=other==name?"active":null;
         if(!desktop)return;
         if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
         ClearSelection();input.Focus();
+        // A direct video capture needs no words. Start on the same frame if the user switches tools.
+        if(mode!="video" && frozen!=null && (newFrame || recognition==null))
+            StartRecognition(newFrame && fromShortcut && activationKey=="Win+Shift+S" && animate.IsChecked==true);
         translateScreenRequested=mode=="translate";
         if(translateScreenRequested && UseLocalTranslation && recognition!=null && !recognition.IsCompleted)
             translator.Warm(lang);
@@ -273,13 +295,13 @@ sealed partial class Motion {
     }
     [DllImport("user32.dll",EntryPoint="GetAsyncKeyState")] static extern short ButtonState(int code);
     BitmapSource earlyFrame;
-    bool earlyButtonFree,repeatAfterHandoff;
+    bool earlyButtonFree;
     void Capture(){
         if(closed || installingUpdate)return;
         double began=Immediate.Now;
         if(ScreenFlash.Stop())FlushDesktop();
         bool snapshot=fromShortcut && activationKey!="Win+Shift+R" && activationKey!="Win+Shift+T";
-        bool quick=snapshot && (earlyFrame!=null?earlyButtonFree:ButtonState(1)>=0);
+        bool quick=snapshot && (earlyFrame!=null?earlyButtonFree:!MouseButtonDown(1));
         var initial=earlyFrame;earlyFrame=null;
         var bounds=Forms.SystemInformation.VirtualScreen;
         var cursor=initial==null?Forms.Cursor.Position:earlyCursor??Forms.Cursor.Position;
@@ -323,13 +345,13 @@ sealed partial class Motion {
             else if(fastEntry){
                 dock.IsHitTestVisible=true;
                 dock.Opacity=1;
-                if(animate.IsChecked==true && color)
+                if(activationKey!="Win+Shift+S" && animate.IsChecked==true && color)
                     edges.PlayFrom(.86*intensity,firstLight);
             }else needsBar=true;
             host.Show();
             if(!host.ShowActivated)return;
             FocusCapture(hwnd);
-            if(quick && !dragging && ButtonState(1)<0 && GetForegroundWindow()==hwnd){
+            if(quick && !dragging && MouseButtonDown(1) && GetForegroundWindow()==hwnd){
                 var pos=Forms.Cursor.Position;
                 var point=host.PointFromScreen(new Point(pos.X,pos.Y));
                 if(bounds.Contains(pos) && !new Rect(dock.TranslatePoint(new Point(),host),dock.RenderSize).Contains(point))

@@ -50,6 +50,8 @@ sealed partial class Motion {
         if(window.Resources.Contains("NightSky"))window.Resources["Sky"]=window.Resources[light?"DaySky":"NightSky"];
         var converter=new BrushConverter();
         for(int i=0;i<names.Length;i++)window.Resources[names[i]]=contrast?system[i]:converter.ConvertFromString(palette[i]);
+        window.Resources["DisabledInk"]=contrast?SystemColors.GrayTextBrush:window.Resources["Muted"];
+        window.Resources["DisabledRule"]=contrast?SystemColors.GrayTextBrush:window.Resources["Rule"];
     }
     void OpenPrefs(){
         if(installingUpdate || closingPanel)return;
@@ -70,20 +72,26 @@ sealed partial class Motion {
                 view.Icon=logo;
                 ((Image)view.FindName("brand")).Source=logo;
             }
+        Action quit=delegate{
+            if(!view.IsHitTestVisible || installingUpdate)return;
+            if(BusyForUpdate()){
+                MessageBox.Show(view,"Завершите запись, сохранение снимка или редактирование.","ScreenPick");
+                return;
+            }
+            string prompt=snipKeys || shortcut!=""?"Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска.":"Выйти из ScreenPick?";
+            if(MessageBox.Show(view,prompt,
+                "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes &&
+                Shots.ConfirmExit(view)){
+                ClosePrefs();Quit();
+            }
+        };
+        ((Button)view.FindName("quit")).Click+=delegate{quit();};
         view.KeyDown+=(s,e)=>{
             if(!view.IsHitTestVisible){e.Handled=true;return;}
             if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat)ExitPrefs();return;}
             if(e.Key!=Key.Q || Keyboard.Modifiers!=ModifierKeys.Control)return;
             e.Handled=true;
-            if(e.IsRepeat || installingUpdate)return;
-            if(BusyForUpdate()){
-                MessageBox.Show(view,"Завершите запись, сохранение снимка или редактирование.","ScreenPick");
-                return;
-            }
-            if(MessageBox.Show(view,"Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска.",
-                "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes){
-                ClosePrefs();Quit();
-            }
+            if(!e.IsRepeat)quit();
         };
         if(host.IsVisible){
             view.Owner=host;view.WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -371,6 +379,7 @@ sealed partial class Motion {
         }
         var custom=Group(rows,"Ваше сочетание");
         var entry=new Button{MinWidth=124};
+        entry.SetResourceReference(FrameworkElement.StyleProperty,"Shortcut");
         AutomationProperties.SetName(entry,"Назначить сочетание для снимка");
         var remove=new Button{Content="Убрать",Margin=new Thickness(6,0,0,0)};
         AutomationProperties.SetName(remove,"Удалить сочетание для снимка");
@@ -388,8 +397,6 @@ sealed partial class Motion {
             if(keys!=null)keys.Assigning=null;
             bool assigned=shortcut!="";
             entry.Content=assigned?shortcut.Replace("+"," + "):"Назначить";
-            entry.SetResourceReference(Control.BackgroundProperty,"Accent");
-            entry.SetResourceReference(Control.ForegroundProperty,"OnAccent");
             remove.Visibility=assigned?Visibility.Visible:Visibility.Collapsed;
             result.Text=message??(assigned?(keys!=null && keys.Active!=shortcut?"Сочетание занято. Назначьте другое.":"Для замены нажмите кнопку справа.")
                 :"Работает независимо от клавиш «Ножниц».");
@@ -486,11 +493,7 @@ sealed partial class Motion {
         };
         automatic.Click+=delegate{sync();};sync();
         Switch(files,"Сохранять правки отдельной копией",Shots.SaveCopy,b=>Shots.SaveCopy=b);
-        if(Shots.CanRetry){
-            var retry=new Button{Content="Повторить"};
-            retry.Click+=delegate{ClosePrefs();Shots.Retry();};
-            Pair(files,"Не все снимки сохранены",retry);
-        }
+        Row(files,Shots.RecoveryOptions());
         var thumb=Group(rows,"Миниатюра");
         FrameworkElement corner=null,pass=null;
         Action update=delegate{

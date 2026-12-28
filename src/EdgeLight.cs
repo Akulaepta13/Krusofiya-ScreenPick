@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 internal static class LightProfile {
     internal static double Now {get{return Stopwatch.GetTimestamp()*1000d/Stopwatch.Frequency;}}
     internal const double Meet=600, Lifetime=2400, Depth=62;
+    internal const double HeadTail=40+190; // Distance from the front to the back of its broad highlight.
     internal static readonly int[][] Colors={
             new[]{0x79a4ff,0x68ebff,0xab96ff},new[]{0x79a4ff,0xe7a4ff,0xffbb94},
             new[]{0xab96ff,0xe4b7ff,0x92a4ff,0x83f4ff},new[]{0xffbb94,0xfbabbf,0xffba8b,0xff9ac8},
@@ -17,9 +18,10 @@ internal static class LightProfile {
         return u*u*(3-2*u);
     }
 
-    internal static byte[] Texture(int[] colors){
-        const int w=193,h=(int)Depth;
-        var pixels=new byte[w*h*4];
+    internal const int TextureWidth=193;
+    internal static int[] Texture(int[] colors){
+        const int w=TextureWidth,h=(int)Depth;
+        var pixels=new int[w*h];
         for(int y=0;y<h;y++) {
             double a=.47*Math.Exp(-y/5.0)+.53*Math.Exp(-y/22.0);
             a*=1-Smooth(y,36,62);
@@ -27,15 +29,16 @@ internal static class LightProfile {
             double saturation=.78*(1-white);
             for(int x=0;x<w;x++) {
                 double u=Math.Max(0,Math.Min(1,1.32*x/(w-1)-.16))*(colors.Length-1);
-                int i=Math.Min((int)u,colors.Length-2),p=(y*w+x)*4;
+                int i=Math.Min((int)u,colors.Length-2);
+                int pixel=(int)Math.Round(a*255)<<24;
                 double mix=Smooth(u,i,i+1);
                 for(int c=0;c<3;c++) {
                     int v=colors[i]>>(8*c)&255, next=colors[i+1]>>(8*c)&255;
                     double channel=v+(next-v)*mix;
                     channel=Math.Max(0,channel-saturation*(255-channel));
-                    pixels[p+c]=(byte)Math.Round(a*(channel+(255-channel)*white));
+                    pixel|=(int)Math.Round(a*(channel+(255-channel)*white))<<(8*c);
                 }
-                pixels[p+3]=(byte)Math.Round(a*255);
+                pixels[y*w+x]=pixel;
             }
         }
         return pixels;
@@ -125,11 +128,11 @@ internal sealed class EdgeLight : FrameworkElement {
             double x=distance-offset;
             if(x<=-108 || alpha==0){Opacity=0;return;}
             drift.Matrix=new Matrix(1,0,0,depth,shift*length,0);
-            if(x<length+230) {
+            if(x<length+LightProfile.HeadTail) {
                 travel.X=x;
                 OpacityMask=x<length+142?front:null;
-            } else if(travel.X!=length+230) {
-                travel.X=length+230;
+            } else if(travel.X!=length+LightProfile.HeadTail) {
+                travel.X=length+LightProfile.HeadTail;
                 OpacityMask=null;
             }
             Opacity=alpha;
@@ -138,7 +141,7 @@ internal sealed class EdgeLight : FrameworkElement {
 
     // Bake the colour and the transverse falloff once, not a blur pass per frame.
     static BitmapSource Texture(int[] colors) {
-        const int w=193,h=(int)Depth;
+        const int w=LightProfile.TextureWidth,h=(int)Depth;
         var pixels=LightProfile.Texture(colors);
         var image=BitmapSource.Create(w,h,96,96,PixelFormats.Pbgra32,null,pixels,w*4);
         image.Freeze();

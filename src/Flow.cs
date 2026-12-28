@@ -160,7 +160,7 @@ sealed partial class Motion {
     readonly TranslateTransform captionOffset=new TranslateTransform();
     readonly RectangleGeometry dockCut=new RectangleGeometry{RadiusX=31,RadiusY=31};
     readonly RectangleGeometry revealCut=new RectangleGeometry{RadiusX=31,RadiusY=31};
-    StackPanel actions;
+    Grid actions;
     DockPanel pageHeader;
     FrameworkElement symbol;
     int transition,earliestPaint;
@@ -293,7 +293,7 @@ sealed partial class Motion {
             FinishOpen(id);return;
         }
         var root=Get<Grid>("root");
-        actions=Get<StackPanel>("tools");
+        actions=Get<Grid>("tools");
         symbol=Get<FrameworkElement>("symbol");
         pageHeader=header;title.RenderTransform=captionOffset;
         transition=id;

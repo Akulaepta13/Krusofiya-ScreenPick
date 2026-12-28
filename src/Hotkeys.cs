@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -121,9 +123,12 @@ internal sealed class Hotkeys : Forms.NativeWindow, IDisposable {
     delegate IntPtr ShortcutFilter(int code,IntPtr message,IntPtr data);
     ShortcutFilter filter;
     IntPtr hook;
+    Dispatcher hookPump;
+    Thread hookThread;
     Action<string> snip;
     internal Func<bool> Cancel {get;set;}
     internal bool VideoKey {get;set;}
+    internal Dispatcher EarlyDispatcher {get{return hookPump??dispatcher;}}
     int held;
     const int Shot=0x53,Video=0x52,Text=0x54,Print=0x2c;
     static bool Down(int vk){return GetAsyncKeyState(vk)<0;}
@@ -162,19 +167,47 @@ internal sealed class Hotkeys : Forms.NativeWindow, IDisposable {
             if(Assigning!=null)Assigning(SnipName(vk));else snip(SnipName(vk));
         },DispatcherPriority.Normal);
     }
+    bool InstallHook(){
+        filter=MatchShortcut;
+        hook=SetWindowsHookEx(13,filter,GetModuleHandle(null),0);
+        if(hook==IntPtr.Zero)LastError=Marshal.GetLastWin32Error();
+        return hook!=IntPtr.Zero;
+    }
+    bool RemoveHook(){
+        if(hook==IntPtr.Zero)return true;
+        if(!UnhookWindowsHookEx(hook)){LastError=Marshal.GetLastWin32Error();return false;}
+        hook=IntPtr.Zero;return true;
+    }
+    internal bool SnippingBeforeUi(Action<string> action){
+        dispatcher.VerifyAccess();
+        var ready=new TaskCompletionSource<Dispatcher>();
+        hookThread=new Thread(delegate(){ready.SetResult(Dispatcher.CurrentDispatcher);Dispatcher.Run();}){IsBackground=true};
+        hookThread.Start();
+        hookPump=ready.Task.GetAwaiter().GetResult();
+        snip=action;
+        if(hookPump.Invoke((Func<bool>)InstallHook))return true;
+        StopEarlyHook();snip=null;
+        return false;
+    }
+    internal void StopEarlyHook(){
+        dispatcher.VerifyAccess();
+        if(hookPump==null)return;
+        hookPump.Invoke((Action)delegate{
+            RemoveHook();
+            hookPump.BeginInvokeShutdown(DispatcherPriority.Send);
+        });
+        hookThread.Join();
+        hookPump=null;hookThread=null;hook=IntPtr.Zero;
+        foreach(int key in new[]{Shot,Video,Print,Text})if(!Down(key))held&=~ShortcutFlag(key,true);
+    }
     internal bool Snipping(Action<string> action){
         dispatcher.VerifyAccess();
         if(action==null){
             snip=null;held=0;
-            if(hook!=IntPtr.Zero && UnhookWindowsHookEx(hook))hook=IntPtr.Zero;
-            return hook==IntPtr.Zero;
+            return RemoveHook();
         }
         if(disposed)return false;
-        if(hook==IntPtr.Zero){
-            filter=MatchShortcut;
-            hook=SetWindowsHookEx(13,filter,GetModuleHandle(null),0);
-        }
-        if(hook==IntPtr.Zero){LastError=Marshal.GetLastWin32Error();return false;}
+        if(hook==IntPtr.Zero && !InstallHook())return false;
         snip=action;return true;
     }
 
@@ -182,7 +215,7 @@ internal sealed class Hotkeys : Forms.NativeWindow, IDisposable {
     public void Dispose() {
         if(disposed)return;
         dispatcher.VerifyAccess();
-        disposed=true;
+        StopEarlyHook();disposed=true;
         Snipping(null);
         if(window!=null)window.Closed-=Closed;
         if(id!=0 && !UnregisterHotKey(hwnd,id))LastError=Marshal.GetLastWin32Error();

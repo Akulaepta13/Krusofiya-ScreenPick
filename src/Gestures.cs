@@ -102,7 +102,7 @@ sealed partial class Motion {
     Point Pixel(Point p){return new Point(Clamp((p.X-panX)/ScaleX,frozen.PixelWidth),Clamp((p.Y-panY)/ScaleY,frozen.PixelHeight));}
     Point View(Point p){return new Point(p.X*ScaleX+panX,p.Y*ScaleY+panY);}
     Rect View(Rect r){return new Rect(View(r.TopLeft),View(r.BottomRight));}
-    static BitmapSource Crop(BitmapSource image,Rect box){
+    static BitmapSource Crop(BitmapSource image,Rect box,Action copied=null){
         var r=Int32Rect.Empty;
         r.X=(int)Math.Floor(box.Left);r.Y=(int)Math.Floor(box.Top);
         r.Width=Math.Min(image.PixelWidth,(int)Math.Ceiling(box.Right))-r.X;
@@ -111,6 +111,7 @@ sealed partial class Motion {
         int stride=(r.Width*image.Format.BitsPerPixel+7)/8;
         byte[] bytes=new byte[checked(r.Height*stride)];
         image.CopyPixels(r,bytes,stride,0);
+        if(copied!=null)copied();
         var part=BitmapSource.Create(r.Width,r.Height,96,96,image.Format,image.Palette,bytes,stride);
         part.Freeze();return part;
     }
@@ -131,6 +132,8 @@ sealed partial class Motion {
         host.PreviewKeyUp+=(s,e)=>ReleaseModifier(e.Key==Key.System?e.SystemKey:e.Key);
         host.PreviewKeyDown+=GestureKeys;
         var translate=Btn("translate");
+        Btn("type").MouseEnter+=AnticipateText;
+        translate.MouseEnter+=AnticipateText;
         translate.PreviewMouseLeftButtonDown+=delegate{PrepareTranslationPress();};
         translate.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Space && !e.IsRepeat)PrepareTranslationPress();};
         host.Deactivated+=delegate{copyAfterConfirmation=false;CancelPendingCopy();PeekTranslation(false);};
@@ -177,8 +180,7 @@ sealed partial class Motion {
         zoom=1;panX=panY=0;UpdateZoom();
         videoScreen=DefaultVideoScreen();
         qr=null;
-        SelectMode("frame");
-        StartRecognition(fromShortcut && activationKey=="Win+Shift+S" && animate.IsChecked==true);
+        SelectMode(activationKey=="Win+Shift+R"?"video":"frame",newFrame:true);
     }
     static BitmapSource OcrFrame(BitmapSource frame,System.Drawing.Rectangle rect){
         return Crop(frame,ScreenRect(rect));
@@ -187,6 +189,18 @@ sealed partial class Motion {
         CancelGestureRecognition();
         if(ocrCancellation==null)return;
         ocrCancellation.Cancel();ocrCancellation.Dispose();ocrCancellation=null;
+    }
+    void AnticipateText(object sender,MouseEventArgs e){
+        // Start only the local screen read. Hover never opens a tool or submits text.
+        if(mode=="frame" && !dragging && !closingPanel && ocrDemand!=null && MinWorkers<=4)
+            ocrDemand.TrySetResult(true);
+    }
+    static int RecognitionDelay(bool openingCapture,bool wave,int workers,double elapsed=0){
+        if(!openingCapture)return 95;
+        // Protect the panel clip (376 ms) and, with few workers, the whole wave.
+        // Count time already spent in the native intro on a cold start.
+        if(wave && workers<=4)return (int)Math.Max(380,LightProfile.Lifetime-elapsed);
+        return 380;
     }
     void StartRecognition(bool openingCapture=false){
         CancelRecognition();
@@ -199,8 +213,9 @@ sealed partial class Motion {
         var frame=frozen;
         translationOcrGate=(long)frame.PixelWidth*frame.PixelHeight>=LocalOcr.SequentialFramePixels?
             new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously):null;
-        // The opening panel clip takes 376 ms. Gesture crops run independently of this delay.
-        var delay=Task.WhenAny(Task.Delay(openingCapture?380:95,token),ocrDemand.Task);
+        // Explicit text requests bypass the wait. Gesture crops run independently.
+        int wait=RecognitionDelay(openingCapture,color,MinWorkers,fastEntry?LightProfile.Now-firstLight:0);
+        var delay=Task.WhenAny(Task.Delay(wait,token),ocrDemand.Task);
         if(!Multiple){
             recognition=ReadDisplay(frame,null,delay,token);
             ReadWords(version,recognition);
@@ -497,8 +512,11 @@ sealed partial class Motion {
     void Wheel(object sender,MouseWheelEventArgs e){
         if(showing || closingPanel || frozen==null || dragging || PrefsOpen || dock.IsMouseOver || (videoBar!=null && videoBar.IsMouseOver) || tips.IsMouseOver)return;
         e.Handled=true;
-        Point p=e.GetPosition(host),a=Pixel(p);
-        zoom=Math.Max(.55,Math.Min(5,zoom*Math.Pow(1.14,e.Delta/120.0)));
+        ZoomAt(e.GetPosition(host),e.Delta);
+    }
+    void ZoomAt(Point p,int delta){
+        Point a=Pixel(p);
+        zoom=Math.Max(.55,Math.Min(5,zoom*Math.Pow(1.14,delta/120.0)));
         panX=p.X-a.X*ScaleX;panY=p.Y-a.Y*ScaleY;
         if(Math.Abs(1-zoom)<.001){zoom=1;panX=panY=0;}
         UpdateZoom();
@@ -905,11 +923,22 @@ sealed partial class Motion {
     }
     void FinishShot(bool edit,Point? release=null){
         if(mode=="video"){BeginRecording();return;}
-        var picture=frozen;var box=region;
-        bool open=edit || localSession || localApps.Contains(sourceApp) || editorFirst;
+        Point? origin=host.IsVisible?(Point?)host.PointToScreen(release??View(region.BottomRight)):null;
+        DeliverShot(frozen,region,edit,origin,IntPtr.Zero);
+    }
+    static bool ReviewShot(bool edit,bool editorFirst,bool local,HashSet<string> apps,string source){
+        return edit || editorFirst || ReviewPrint(local,apps,source,null);
+    }
+    void DeliverShot(BitmapSource picture,Rect box,bool edit,Point? origin,IntPtr cover){
+        bool open=ReviewShot(edit,editorFirst,localSession,localApps,sourceApp);
         Shots.Animate=animate.IsChecked==true;
-        Shots.Origin=host.IsVisible?(Point?)host.PointToScreen(release??View(region.BottomRight)):null;
-        Dismiss(!open);
+        Shots.Origin=origin;
+        if(cover==IntPtr.Zero || host.IsVisible)Dismiss(!open);
+        if(cover!=IntPtr.Zero){
+            fastEntry=false;
+            host.ShowActivated=true;host.Topmost=true;
+            if(!open && previous!=IntPtr.Zero && GetForegroundWindow()==cover)SetForegroundWindow(previous);
+        }
         try{
             var saved=Crop(picture,box);
             if(open)Shots.Open(saved);
@@ -976,9 +1005,16 @@ sealed partial class Motion {
         }finally{if(copy==copyVersion)copyingText=false;}
     }
     void TextActions(Point point,string status=null){
-        var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText),ActionButton("Найти",()=>Lookup(false)),
-            ActionButton("Перевести",Translate)};
-        items[2].ToolTip=UseLocalTranslation?"Перевести на этом ПК":"Google получит выделенный текст";
+        bool local=UseLocalTranslation;
+        var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText)};
+        if(!privateMode)items.Add(ActionButton("Найти",()=>Lookup(false)));
+        if(!privateMode || local){
+            var translate=ActionButton("Перевести",Translate);
+            translate.ToolTip=local?"Перевести на этом ПК":"Google получит выделенный текст";
+            items.Add(translate);
+        }
+        if(privateMode && status==null)
+            status=local?"Поиск Google отключён в локальном режиме":"Поиск отключён. Для перевода нужен локальный пакет.";
         var val=picked.Trim();
         if(Http(val))items.Add(ActionButton("Открыть",delegate{OpenLink(val);}));
         else if(System.Text.RegularExpressions.Regex.IsMatch(val,@"^[\w. +\-]+@[\w\-]+(\.[\w\-]+)+$") && val.IndexOf(' ')<0)
@@ -986,6 +1022,10 @@ sealed partial class Motion {
         if(qr!=null && picked==qr)items.Insert(0,Label(qr.Substring(0,Math.Min(qr.Length,64))));
         if(status!=null)items.Add(Label(status));
         Strip(point,items.ToArray());
+    }
+    void RefreshTextActions(string status=null){
+        if(pickedWords!=null)SelectedTextActions(status);
+        else TextActions(new Point(PanelCenter,PanelArea.Top+148),status);
     }
     void OpenLink(string url){
         try{
@@ -998,8 +1038,9 @@ sealed partial class Motion {
         if(closingPanel || string.IsNullOrWhiteSpace(picked))return;
         if(translate && UseLocalTranslation && picked.Length<=4500){TranslatePhrase();return;}
         if(privateMode || picked.Length>4500){
-            string status=privateMode?"В локальном режиме доступно копирование":"Выбери фрагмент до 4500 символов.";
-            if(pickedWords!=null)SelectedTextActions(status);else TextActions(new Point(PanelCenter,PanelArea.Top+148),status);
+            string status=picked.Length>4500?"Выбери фрагмент до 4500 символов.":
+                translate?"Онлайн-перевод отключён в локальном режиме":"Поиск Google отключён в локальном режиме";
+            RefreshTextActions(status);
             return;
         }
         side=true;

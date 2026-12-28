@@ -26,9 +26,10 @@ sealed partial class Motion {
     Ellipse updateBadge;
     string skippedVersion;
 
-    bool BusyForUpdate(){
-        return Recording || Shots.Busy || Application.Current.Windows.Cast<Window>().Any(w=>w.IsVisible && w.FindName("stage")!=null);
+    static bool EditorVisible(){
+        return Application.Current!=null && Application.Current.Windows.Cast<Window>().Any(w=>w.IsVisible && w.FindName("stage")!=null);
     }
+    bool BusyForUpdate(){return Recording || Shots.Working || EditorVisible();}
     void PollUpdateCache(){
         if(applyingUpdate || !automaticUpdates || (!host.IsVisible && !PrefsOpen))return;
         if(updateStamp==Updates.CacheTime(updateCache))return;
@@ -200,6 +201,10 @@ sealed partial class Motion {
                 if(BusyForUpdate()){
                     SetStatus(card,"Обновление отложено",busy,WarnIcon);
                     if(!primary.IsVisible)Shots.Status("Обновление отложено",busy);
+                    return;
+                }
+                if(!Shots.ConfirmExit(preferences) || BusyForUpdate()){
+                    SetStatus(card,"Обновление отложено","Восстановление снимков доступно в разделе «Снимки».",WarnIcon);
                     return;
                 }
                 RevealDesktop();

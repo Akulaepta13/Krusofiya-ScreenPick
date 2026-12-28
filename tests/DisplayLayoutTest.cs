@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32.SafeHandles;
@@ -35,7 +36,7 @@ sealed partial class Motion {
             var expected=new byte[width*height*4];
             new Random(638).NextBytes(expected);
             for(int n=0;n<3;n++){
-                BitmapSource image;
+                BitmapSource image,local;
                 using(var native=new Immediate(new[]{"anim=0"}))
                 using(var target=Process.GetCurrentProcess())
                 using(var bytes=new MemoryStream())
@@ -44,6 +45,12 @@ sealed partial class Motion {
                     native.bounds=new Drawing.Rectangle(0,0,width,height);
                     native.AllocateRaw(width,height);
                     Marshal.Copy(expected,0,native.raw.Data,expected.Length);
+                    Drawing.Rectangle screen;
+                    Drawing.Point cursor;
+                    IntPtr source;
+                    double light;
+                    local=native.LocalFrame(out screen,out cursor,out source,out light);
+                    CheckDisplay(screen==new Drawing.Rectangle(0,0,width,height),"same-process frame coordinates");
                     CheckDisplay(native.WriteFramePixels(write,target),"section must be sent without streaming pixels");
                     write.Flush();bytes.Position=0;
                     CheckDisplay(read.ReadInt32()==-width && read.ReadInt32()==height,"expected compact frame packet");
@@ -56,6 +63,8 @@ sealed partial class Motion {
                 }
                 CheckDisplay(image.IsFrozen && image.Format==PixelFormats.Bgr32 &&
                     Task.Run(()=>Pixels(image)).GetAwaiter().GetResult().SequenceEqual(expected),"section outlived by frozen pixels");
+                CheckDisplay(local.IsFrozen && Task.Run(()=>Pixels(local)).GetAwaiter().GetResult().SequenceEqual(expected),
+                    "same-process frame survives disposal of the native cover");
             }
             using(var fallback=new MemoryStream())
             using(var write=new BinaryWriter(fallback))
@@ -87,13 +96,282 @@ sealed partial class Motion {
                             brightest=Math.Max(brightest,System.Runtime.InteropServices.Marshal.ReadByte(canvas.Data,offset+1));
                         }
                         CheckDisplay(brightest>115,"missing native crest at "+ms+" ms, scale "+dpi);
+                        if(ms==740){
+                            // Repainting only the crest must composite the same overlapping
+                            // layers as a full perimeter draw, leaving the rest untouched.
+                            int half=native.D(520*native.CrestScale(bounds.Width)),h=native.D(63);
+                            int stride=1920*4;
+                            var expected=new byte[h*stride];
+                            Marshal.Copy(canvas.Data,expected,0,expected.Length);
+                            FillRect(canvas.DC,ref box,GetStockObject(4));
+                            var clip=CreateRectRgn(960-half,0,960+half,h);
+                            try{
+                                SelectClipRgn(canvas.DC,clip);
+                                native.DrawLight(canvas.DC,ms,bounds);GdiFlush();
+                                var actual=new byte[expected.Length];
+                                Marshal.Copy(canvas.Data,actual,0,actual.Length);
+                                for(int y=0;y<h;y++){
+                                    int start=y*stride+(960-half)*4;
+                                    for(int k=start;k<start+8*half;k++)
+                                        if(actual[k]!=expected[k])throw new Exception("clipped crest differs from full frame");
+                                }
+                                CheckDisplay(actual[0]==0,"partial repaint changed a distant corner");
+                            }finally{SelectClipRgn(canvas.DC,IntPtr.Zero);DeleteObject(clip);}
+                        }
                     }
                 }
                 CheckDisplay(!native.interaction.Task.IsCompleted,"expected passive opening");
+                native.started=1000;
+                CheckDisplay(native.StartWait(1400)==0,"no delayed panel outside the cold wave");
+                native.dragStarted=new TaskCompletionSource<bool>();
+                double crestEnd=native.started+LightProfile.Meet+LightProfile.Crest.End;
+                native.panelTime=native.started;
+                native.lastGlow=crestEnd-7;
+                CheckDisplay(native.NextEdges(crestEnd-1)==Edges.Crest && native.NextEdges(crestEnd)==Edges.Upper,
+                    "the first fade refresh must clear the top crest");
+                native.lastGlow=crestEnd;native.paintedUpper=true;
+                CheckDisplay(native.NextEdges(crestEnd+7)==Edges.Lower && native.NextEdges(crestEnd+17)==Edges.All,
+                    "alternate only on fast refreshes and catch up after a late tick");
+                native.lastGlow=native.started+LightProfile.Lifetime-7;
+                CheckDisplay(native.NextEdges(native.lastGlow+7)==Edges.All,"clear all edges on the last frame");
+                native.cancelTime=crestEnd;native.lastGlow=crestEnd;
+                CheckDisplay(native.NextEdges(crestEnd+7)==Edges.All,"closing must update all edges");
+                native.cancelTime=0;native.fading=crestEnd-native.started;
+                native.lastGlow=crestEnd+175;
+                CheckDisplay(native.NextEdges(crestEnd+181)==Edges.All,"drag fade needs a complete final clear");
+                native.lastGlow=crestEnd+181;
+                CheckDisplay(native.NextEdges(crestEnd+188)==Edges.None,"keep the panel moving without repainting empty edges");
+                native.fading=-1;
+                CheckDisplay(native.StartWait(1400)==crestEnd-1400 && native.StartWait(crestEnd-1)==1 &&
+                    native.StartWait(crestEnd)==0,"delay the passive panel until the last crest, not the edge fade");
+                native.Shortcut("Win+Shift+T");native.Shortcut("settings");
+                CheckDisplay(native.StartWait(1400)==0 && native.pendingKey=="settings",
+                    "a new command wakes the cover and preserves the latest request");
                 native.Repeat();
                 CheckDisplay(native.RepeatShot && native.interaction.Task.IsCompleted,"repeat must interrupt the handoff wait");
             }
+            using(var native=new Immediate(new[]{"anim=1","color=1"})){
+                var wheel=System.Windows.Forms.Message.Create(native.Handle,522,new IntPtr(-120<<16),
+                    new IntPtr((360<<16)|((-625)&65535)));
+                native.WndProc(ref wheel);
+                CheckDisplay(native.interaction.Task.IsCompleted && native.wheel==-120 && native.x==-625 && native.y==360,
+                    "early wheel must interrupt the intro and retain signed coordinates and delta");
+            }
             Console.WriteLine("PASS cold opening, moving crests at 100/125/150% and immediate repeat");
+        }
+
+        void SendPointer(int msg,int px,int py){
+            var message=System.Windows.Forms.Message.Create(Handle,msg,IntPtr.Zero,new IntPtr((py<<16)|(px&65535)));
+            WndProc(ref message);
+        }
+        internal static void CheckEarlySnip(){
+            using(var n=new Immediate(new[]{"anim=1","color=1"})){
+                n.ignoreCtrl=n.ignoreAlt=true;
+                n.dragStarted=new TaskCompletionSource<bool>();n.started=1000;
+                CheckDisplay(n.StartWait(1800)>0,"cover is still waiting near the crest");
+                n.Begin(1,365,345);
+                CheckDisplay(n.StartWait(1800)==0 && n.StartMode(true)==FrameStart.Snip && n.HoldsForFrame(true),
+                    "a late primary press uses the lightweight path and keeps ownership through release");
+                n.Shortcut("Win+Shift+S");
+                n.SendPointer(514,391,387);
+                CheckDisplay(n.pendingKey=="Win+Shift+S" && !n.AwaitGesture(true).CompletedSnip(1920,1080).IsEmpty,
+                    "a second shortcut during a drag must not discard the first selection");
+                n.AnimateEntrance();
+                CheckDisplay(n.entranceClock==null,"a deferred start must not revive a released surface");
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.buffer=new Dib(2,2);
+                n.ignoreCtrl=n.ignoreAlt=true;
+                n.ignoreShift=true;
+                CheckDisplay(n.StartMode(true)==FrameStart.Panel,"idle opening must prepare WPF");
+                n.interaction.TrySetResult(true);
+                n.Begin(1,670,452);
+                n.dragStarted=new TaskCompletionSource<bool>();
+                n.entranceClock=System.Threading.Thread.CurrentThread;
+                n.SendPointer(512,380,295);
+                CheckDisplay(n.StartMode(true)==FrameStart.Snip && n.StartMode(false)==FrameStart.Panel &&
+                    n.HoldsForFrame(true) && !n.HoldsForFrame(false) && n.x==380 && n.y==295 &&
+                    n.HandoffPriority(true)==System.Windows.Threading.DispatcherPriority.Background && n.entranceClock!=null,
+                    "native drag must survive an early wake without pausing the entrance");
+                var release=n.heldRelease=new TaskCompletionSource<bool>();
+                n.SendPointer(514,360,254);
+                n.SendPointer(533,0,0);
+                CheckDisplay(n.released && n.rectangleReady && !n.HoldsForFrame(true) && n.StartMode(true)==FrameStart.SnipReady &&
+                    n.StartMode(false)==FrameStart.Panel && release.Task.IsCompleted &&
+                    n.x==360 && n.y==254,"frame must finish at the mouse-up pixel");
+                CheckDisplay(n.entranceClock!=null && n.buffer!=null &&
+                    n.HandoffPriority(true)==System.Windows.Threading.DispatcherPriority.Normal &&
+                    n.HandoffPriority(false)==System.Windows.Threading.DispatcherPriority.Background,
+                    "ready snip accelerates handoff without freezing the fade or dropping its pixels");
+                var gesture=n.AwaitGesture(true);
+                using(var bytes=new MemoryStream())
+                using(var write=new BinaryWriter(bytes))
+                using(var read=new BinaryReader(bytes))
+                using(var reply=new StringWriter()){
+                    gesture.Write(write);write.Flush();bytes.Position=0;
+                    var output=Console.Out;
+                    try{
+                        Console.SetOut(reply);
+                        var received=FirstGesture.ReadPayload(read);
+                        CheckDisplay(gesture.CompletedSnip(1920,1080)==new Rect(360,254,310,198) &&
+                            received.CompletedSnip(1920,1080)==gesture.CompletedSnip(1920,1080) &&
+                            received.cover==n.Handle && bytes.Position==bytes.Length && reply.ToString().Length==0,
+                            "native snip reads the complete gesture without requesting it");
+                        bytes.Position=0;
+                        var panel=FirstGesture.Read(read);
+                        CheckDisplay(panel.cover==n.Handle && bytes.Position==bytes.Length &&
+                            reply.ToString()=="gesture"+Environment.NewLine,"panel still requests the gesture before reading it");
+                        bytes.SetLength(bytes.Length-1);bytes.Position=0;
+                        bool truncated=false;
+                        try{FirstGesture.ReadPayload(read);}
+                        catch(EndOfStreamException){truncated=true;}
+                        CheckDisplay(truncated && reply.ToString()=="gesture"+Environment.NewLine,
+                            "a truncated snip must fail without acknowledging the image");
+                    }finally{Console.SetOut(output);}
+                }
+                n.handedOff=true;
+                n.Shortcut("Win+Shift+S");n.Shortcut("PrintScreen");
+                CheckDisplay(!n.Cancel() && !n.RepeatShot && n.pendingKey=="PrintScreen",
+                    "coalesce late shortcuts without modifying the accepted gesture");
+            }
+            foreach(int msg in new[]{31,533,28,126,16})
+            foreach(int key in new[]{1,2}){
+                using(var n=new Immediate(new[]{"anim=0"})){
+                    n.buffer=new Dib(2,2);
+                    n.ignoreCtrl=n.ignoreAlt=true;
+                    n.interaction.TrySetResult(true);
+                    var release=n.heldRelease=new TaskCompletionSource<bool>();
+                    n.Begin(key,340,380);
+                    n.SendPointer(msg,0,0);
+                    n.SendPointer(key==1?514:517,480,532);
+                    CheckDisplay(n.StartMode(true)==FrameStart.Cancel && !n.released &&
+                        release.Task.IsCompleted,"late up after cancellation "+msg+", button "+key);
+                }
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.buffer=new Dib(2,2);
+                n.Begin(2,365,345);
+                CheckDisplay(n.StartMode(true)==FrameStart.Panel && n.interaction.Task.IsCompleted &&
+                    !n.HoldsForFrame(true),"do not hold right-button recognition");
+                n.handedOff=true;
+                n.SendPointer(533,0,0);
+                CheckDisplay(!n.cancelled,"capture changed by the child after handoff");
+                n.SendPointer(517,391,387);
+                CheckDisplay(!n.rectangleReady,"right drag must not prioritize the snip handoff");
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.ignoreCtrl=n.ignoreAlt=true;
+                n.dragStarted=new TaskCompletionSource<bool>();
+                n.entranceClock=System.Threading.Thread.CurrentThread;
+                n.Begin(1,365,345);
+                n.SendPointer(514,367,347);
+                CheckDisplay(!n.rectangleReady && n.released && n.StartMode(true)==FrameStart.Snip && n.entranceClock!=null &&
+                    n.HandoffPriority(true)==System.Windows.Threading.DispatcherPriority.Background,
+                    "a tiny click must wait for potential double-click input");
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.ignoreCtrl=n.ignoreAlt=true;
+                n.dragStarted=new TaskCompletionSource<bool>();
+                n.entranceClock=System.Threading.Thread.CurrentThread;
+                n.Begin(1,365,345);n.edit=true;
+                n.SendPointer(514,450,425);
+                CheckDisplay(n.edit && n.entranceClock!=null && n.StartMode(true)==FrameStart.SnipReady &&
+                    n.AwaitGesture(true).edit,"a ready snip must carry Shift to the editor");
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.ignoreCtrl=n.ignoreAlt=true;
+                n.Begin(1,1,345);
+                n.SendPointer(514,-15,425);
+                CheckDisplay(!n.rectangleReady,"a clipped sliver is not a finished rectangle");
+            }
+            using(var n=new Immediate(new[]{"anim=0"})){
+                n.Begin(1,365,345);n.ctrl=true;
+                CheckDisplay(n.StartMode(true)==FrameStart.Panel && !n.HoldsForFrame(true),"Ctrl belongs to WPF");
+                n.ctrl=false;n.alt=true;
+                CheckDisplay(n.StartMode(true)==FrameStart.Panel && !n.HoldsForFrame(true),"Alt belongs to WPF");
+                n.SendPointer(514,391,387);
+            }
+            var drag=new FirstGesture{button=1,chosen=-1,released=true,x0=670,y0=452,x=360,y=254};
+            CheckDisplay(drag.CompletedSnip(1920,1080)==new Rect(360,254,310,198),"reverse or fractional DPI snip");
+            drag.x=-3;drag.y=1200;
+            CheckDisplay(drag.CompletedSnip(1920,1080)==new Rect(0,452,670,628),"clip to source frame");
+            drag.x=668;
+            CheckDisplay(drag.CompletedSnip(1920,1080).IsEmpty,"tiny click must keep panel alive");
+            drag.x=230;drag.released=false;
+            CheckDisplay(drag.CompletedSnip(1920,1080).IsEmpty,"still held");
+            drag.released=true;drag.button=2;
+            CheckDisplay(drag.CompletedSnip(1920,1080).IsEmpty,"right button is not a capture");
+            drag.button=1;drag.chosen=3;
+            CheckDisplay(drag.CompletedSnip(1920,1080).IsEmpty,"toolbar must handle its own gesture");
+            Console.WriteLine("PASS cold snip, mouse-up, lost capture, clipping and tool routing");
+        }
+
+        internal static void CheckCompactEntrance(){
+            if(System.Windows.Forms.SystemInformation.HighContrast)return;
+            using(var native=new Immediate(new[]{"anim=0","theme=dark"})){
+                double dpi=Math.Max(1,GetDpiForWindow(native.Handle)/96d);
+                foreach(int logicalWidth in new[]{450,720}){
+                    int width=(int)Math.Round(logicalWidth*dpi),height=(int)Math.Ceiling(80*dpi);
+                    var bounds=new Drawing.Rectangle(0,0,width,height);
+                    native.bounds=bounds;
+                    native.screens=new[]{bounds};
+                    native.initialCursor=bounds.Location;
+                    native.LocatePanel("Win+Shift+S");
+                    bool compact=logicalWidth==450;
+                    int x=native.D(native.left+29),y=native.D(native.top+29);
+                    CheckDisplay(native.Hit(x,y)==-1,"an unpainted panel cannot handle input");
+                    using(var bitmap=new Dib(width,height)){
+                        int count=width*height*4;
+                        var before=Enumerable.Repeat((byte)35,count).ToArray();
+                        Marshal.Copy(before,0,bitmap.Data,count);
+                        native.DrawPanel(bitmap.DC,500,500);
+                        CheckDisplay(native.Hit(x,y)==(compact?-1:0),"cold toolbar captured a hidden button or lost a visible one");
+                        GdiFlush();
+                        var after=new byte[count];
+                        Marshal.Copy(bitmap.Data,after,0,count);
+                        CheckDisplay(after.SequenceEqual(before)==compact,"cold toolbar rendering disagrees with its hit area");
+                    }
+                }
+            }
+            using(var native=new Immediate(new[]{"anim=1","theme=dark"})){
+                int width=native.D(720),height=native.D(80);
+                var bounds=new Drawing.Rectangle(0,0,width,height);
+                native.bounds=bounds;
+                native.screens=new[]{bounds};
+                native.initialCursor=bounds.Location;
+                native.LocatePanel("Win+Shift+S");
+                native.buffer=new Dib(width,height);
+                int wholeX=native.D(native.left+172);
+                native.DrawPanel(native.buffer.DC,60,60);
+                int y=native.D(native.paintedTop+29);
+                CheckDisplay(native.Hit(wholeX,y)==9,"whole icon is still invisible on the painted frame");
+                native.SendPointer(513,wholeX,y);native.SendPointer(514,wholeX,y);
+                CheckDisplay(native.chosen<0 && !native.cancelled,"backdrop press must not launch whole");
+                native.DrawPanel(native.buffer.DC,110,110);
+                y=native.D(native.paintedTop+29);
+                int settingsX=native.D(native.left+336+native.fieldWidth);
+                CheckDisplay(native.Hit(native.D(native.left+30),y)==-1 && native.Hit(settingsX,y)==-1 && native.Hit(wholeX,y)==3,
+                    "an opened icon must be clickable while clipped controls stay inactive");
+                native.SendPointer(513,wholeX,y);native.SendPointer(514,wholeX,y);
+                CheckDisplay(native.chosen==3 && !native.cancelled,"normal toolbar mouse-up releases capture");
+                native.SendPointer(513,wholeX,y);
+                CheckDisplay(native.HoldsForFrame(true),"toolbar press retains ownership after interaction wake");
+                native.SendPointer(533,0,0);
+                CheckDisplay(native.cancelled,"a lost toolbar press must not survive the native window");
+            }
+            using(var native=new Immediate(new[]{"anim=1","theme=dark"}))
+            using(var canvas=new Dib(1920,1080)){
+                var bounds=new Drawing.Rectangle(0,0,1920,1080);
+                native.bounds=bounds;native.screens=new[]{bounds};native.initialCursor=bounds.Location;
+                native.LocatePanel("Win+Shift+S");native.DrawPanel(canvas.DC,500,500);
+                int x=native.D(native.left+30),y=native.D(native.top+29);
+                native.lastMouse=new Drawing.Point(x,y);
+                native.SendPointer(512,x,y);
+                CheckDisplay(!native.interaction.Task.IsCompleted,"stationary mouse over a visible control must keep the wave native");
+                native.SendPointer(512,x+1,y);
+                CheckDisplay(native.interaction.Task.IsCompleted,"real movement over the toolbar must wake the panel");
+            }
+            Console.WriteLine("PASS cold toolbar hit targets match the painted frame on normal and compact displays");
         }
     }
     sealed class FragmentedFrame:MemoryStream {
@@ -117,9 +395,19 @@ sealed partial class Motion {
         Console.WriteLine("PASS frozen Bgr32 from fragmented pipe, exact pixels, trailing data and truncated frame");
     }
     internal static void CheckDisplayLayout(){
+        var profile=Path.GetDirectoryName(settingsFile);
+        Directory.CreateDirectory(profile);
+        try{
+            using(var locked=new FileStream(settingsFile,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                CheckDisplay(ReadSettings()==null,"locked settings must not be treated as a new unprotected profile");
+        }finally{File.Delete(settingsFile);Directory.Delete(profile);}
         CheckFrameTransfer();
+        CheckInterruptedOpening();
         Immediate.CheckSectionHandoff();
         Immediate.CheckOpening();
+        Immediate.CheckEarlySnip();
+        Immediate.CheckCompactEntrance();
+        CheckCompactDockLayout();
         var desk=new Drawing.Rectangle(-1920,-120,4480,1560);
         var left=RelativeToDesktop(new Drawing.Rectangle(-1920,-120,1920,1080),desk);
         var right=RelativeToDesktop(new Drawing.Rectangle(0,0,2560,1440),desk);
@@ -180,6 +468,52 @@ sealed partial class Motion {
                 Pixels(new FormatConvertedBitmap(original,PixelFormats.Gray8,null,0))),"OCR grayscale");
             Console.WriteLine("PASS "+format+" pixels and Gray8 OCR input");
         }
+    }
+    static void CheckInterruptedOpening(){
+        var ui=new Motion(false);
+        try{
+            ui.firstLight=LightProfile.Now-730;
+            foreach(int key in new[]{1,2})
+                foreach(bool up in new[]{true,false})
+                    new FirstGesture{button=key,released=up}.ResumeOpening(ui);
+            new FirstGesture{repeatShot=true}.ResumeOpening(ui);
+            CheckDisplay(!ui.edges.Started,"dragging or recapturing must not relight the wave after handoff");
+            ui.firstLight=LightProfile.Now-LightProfile.Lifetime;
+            new FirstGesture().ResumeOpening(ui);
+            CheckDisplay(!ui.edges.Started,"do not start a renderer for an expired wave");
+            ui.firstLight=LightProfile.Now-730;
+            new FirstGesture{tab=1}.ResumeOpening(ui);
+            CheckDisplay(ui.edges.Started && ui.edges.Ready,"early navigation should retain the unexpired pulse");
+        }finally{ui.host.Close();}
+        Console.WriteLine("PASS opening light during handoff, drag, repeat, fade and keyboard input");
+    }
+    static void CheckCompactDockLayout(){
+        var ui=new Motion(false);
+        try{
+            var root=ui.Get<Grid>("root");
+            foreach(int width in new[]{1220,450,375,320}){
+                var first=new Drawing.Rectangle(0,0,width,430);
+                var second=new Drawing.Rectangle(width,40,width,430);
+                var bounds=new Drawing.Rectangle(0,0,2*width,470);
+                ui.host.Width=bounds.Width;ui.host.Height=bounds.Height;
+                foreach(var screen in new[]{first,second}){
+                    ui.LayoutDisplays(bounds,new[]{first,second},new Drawing.Point(screen.Left+24,screen.Top+24));
+                    root.Measure(new Size(ui.host.Width,ui.host.Height));
+                    root.Arrange(new Rect(0,0,ui.host.Width,ui.host.Height));
+                    root.UpdateLayout();
+                    foreach(var control in new FrameworkElement[]{ui.dock,ui.field,ui.Btn("frame"),ui.Btn("settings"),ui.Btn("exit")}){
+                        var box=new Rect(control.TranslatePoint(new Point(),root),control.RenderSize);
+                        CheckDisplay(ui.PanelArea.Contains(box),"capture toolbar crossed the display edge: "+control.Name+" "+box);
+                    }
+                    var expand=ui.Btn("expand");
+                    double before=ui.sheet.Width;
+                    expand.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    CheckDisplay(width>=1220?expand.Visibility==Visibility.Visible && ui.sheet.Width>before:
+                        expand.Visibility==Visibility.Collapsed && ui.sheet.Width==before,"search width toggle cannot widen the window");
+                }
+            }
+        }finally{ui.host.Close();}
+        Console.WriteLine("PASS capture and search on compact left and right displays");
     }
     static byte[] Pixels(BitmapSource image){
         int stride=image.PixelWidth*image.Format.BitsPerPixel/8;

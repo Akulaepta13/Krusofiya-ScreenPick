@@ -108,7 +108,39 @@ sealed partial class Motion {
         keys=null;
     }
 
+    static void CheckNarrowGuide(Window window){
+        var offlineBox=(CheckBox)window.FindName("offline");
+        var label=Descendants<TextBlock>(offlineBox).Single(c=>c.Text=="Работать без Google");
+        RequirePref(label.TextWrapping==TextWrapping.Wrap && label.ActualWidth>80 &&
+            label.TranslatePoint(new Point(label.ActualWidth,0),offlineBox).X<=offlineBox.ActualWidth+1,"offline label fits narrow guide");
+        var replay=(Button)window.FindName("replay");
+        RequirePref(((TextBlock)window.FindName("replayLabel")).Visibility==Visibility.Collapsed &&
+            System.Windows.Automation.AutomationProperties.GetName(replay).StartsWith("Повторить"),"compact replay keeps accessible label");
+        var start=(Button)window.FindName("start");
+        var trial=(Button)window.FindName("trial");
+        RequirePref(start.TranslatePoint(new Point(),trial).Y>=trial.ActualHeight-1,"narrow setup actions wrap");
+    }
+    static void CheckPreferenceActions(StackPanel rows,int page){
+        if(page==0){
+            var entry=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить сочетание для снимка");
+            RequirePref(entry.ReadLocalValue(Control.ForegroundProperty)==DependencyProperty.UnsetValue &&
+                entry.ReadLocalValue(Control.BackgroundProperty)==DependencyProperty.UnsetValue,"shortcut hover can change both colors");
+        }
+        if(page==2){
+            var full=Descendants<Button>(rows).Single(b=>b.Content as string=="Записать весь экран");
+            var border=full.BorderBrush;
+            full.IsEnabled=false;
+            RequirePref(full.Cursor==Cursors.Arrow && full.BorderBrush!=border && full.Background==Brushes.Transparent,"recording disables full screen action visibly");
+            full.IsEnabled=true;
+        }
+        if(page==5){
+            var selected=Descendants<RadioButton>(rows).First(b=>b.IsChecked==true);
+            RequirePref(selected.FocusVisualStyle!=null,"selected theme shows keyboard focus");
+        }
+    }
     void CheckGuide(){
+        bool enabled=snipKeys;
+        string key=shortcut;
         Func<string,string> clip=uri=>DefaultCapture.ActionFor(new[]{"--screenclip",uri});
         RequirePref(clip("ms-screenclip:")=="capture" && clip("ms-screenclip:?clippingMode=Rectangle")=="capture","Windows clip");
         RequirePref(clip("MS-SCREENCLIP://capture/Image?user-agent=test")=="capture" &&
@@ -134,20 +166,33 @@ sealed partial class Motion {
                     RequirePref(((TextBlock)window.FindName("instruction")).Text.Length>20,"lesson instructions");
                 }
                 RequirePref(titles.Count==7 && boot==null && !host.IsVisible,"local lessons");
+                window.Width=632;
+                window.UpdateLayout();
+                CheckNarrowGuide(window);
                 ((CheckBox)window.FindName("offline")).IsChecked=true;
-                ((Button)window.FindName("trial")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var trial=(Button)window.FindName("trial");
+                RequirePref(((TextBlock)window.FindName("trialHint")).IsVisible && !string.IsNullOrEmpty(
+                    System.Windows.Automation.AutomationProperties.GetHelpText(trial)),"trial behavior explained");
+                trial.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }catch(Exception ex){failed=ex;window.Close();}
         });
-        snipKeys=false;
         bool accepted=Guide(null);
         if(failed!=null)throw failed;
-        RequirePref(accepted && !snipKeys && offline,"independent first run choices");
+        RequirePref(accepted && snipKeys==enabled && shortcut==key && offline,"independent first run choices");
     }
 
     internal async Task CheckPreferences(){
         InitGestures();
         animate.IsChecked=false;
+        RequirePref(!snipKeys && shortcut=="","new profile does not register shortcuts");
+        ReadShortcuts(new string[0],out shortcut,out snipKeys);
+        RequirePref(!snipKeys && shortcut=="","resident with no profile");
         CheckGuide();
+        ReadShortcuts(new[]{"key=Ctrl+Alt+S"},out shortcut,out snipKeys);
+        RequirePref(snipKeys && shortcut=="Ctrl+Alt+S","legacy shortcuts");
+        CheckGuide();
+        ReadShortcuts(new[]{"snip=0","key=Ctrl+Alt+S"},out shortcut,out snipKeys);
+        RequirePref(!snipKeys && shortcut=="Ctrl+Alt+S","explicit opt-out");
         offline=false;
         RequirePref(intensity==1.15 && Path.GetFileName(settingsFile)=="prefs-settings.ini","default brightness and isolated settings");
         File.WriteAllLines(settingsFile,new[]{"light=115","localApp=Sample","warm=0","key=Ctrl+Alt+S","delay=300","lang=ru","anim=1","color=1","snip=1","clip=0"});
@@ -170,12 +215,15 @@ sealed partial class Motion {
         RequirePref(PrefsOpen && !host.IsVisible && boot==null && menu.IsKeyboardFocusWithin,"standalone window, no capture");
         OpenPrefs();RequirePref(view==preferences,"opened duplicate");
         RequirePref(view.Icon!=null && ((Image)view.FindName("brand")).Source!=null,"branded preferences");
-        RequirePref(view.FindName("quit")==null && view.FindName("guide")==null,"no accidental exit or permanent tutorial");
+        var quit=(Button)view.FindName("quit");
+        RequirePref(quit.IsVisible && quit.IsEnabled && quit.Content as string=="Выйти из ScreenPick" &&
+            view.FindName("guide")==null,"visible exit and no permanent tutorial");
         RequirePref(menu.Items.Count==8 && guideVisits==1,"intro on first visit");
         RequirePref(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro first");
         for(int position=0;position<menu.Items.Count;position++){
             menu.SelectedIndex=position;view.UpdateLayout();
             int i=(int)((ListBoxItem)menu.SelectedItem).Tag;
+            CheckPreferenceActions(rows,i);
             RequirePref(rows.ActualWidth>400 && rows.ActualHeight>100,"empty page "+i);
             var item=(ListBoxItem)menu.SelectedItem;
             RequirePref(item.Focus() && item.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) &&

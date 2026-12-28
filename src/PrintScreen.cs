@@ -1,18 +1,34 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 
 sealed partial class Motion {
-    static bool TryPrintDesktop(string chord,bool animateFlash,bool withInterface=false){
+    static bool ReviewPrint(bool local,HashSet<string> apps,string foreground,string overlay){
+        return local || apps.Count!=0 && (string.IsNullOrEmpty(foreground) || apps.Contains(foreground) || apps.Contains(overlay));
+    }
+    static bool TryPrintDesktop(string chord,bool animateFlash,bool local,HashSet<string> apps,Motion ui=null){
         if(chord!="PrintScreen")return false;
         try{
+            var foreground=apps.Count!=0 || Shots.SortByApp?GetForegroundWindow():IntPtr.Zero;
+            string app=foreground!=IntPtr.Zero?ApplicationName(foreground):"";
+            bool review=ReviewPrint(local,apps,app,ui!=null && ui.host.IsVisible?ui.sourceApp:null) ||
+                apps.Count!=0 && ui!=null && EditorVisible();
+            // The resident blocks while a session is running. Keep editors in the UI process.
+            if(review && ui==null)return false;
+            bool withInterface=ui!=null && ui.captureInterface;
             if(ScreenFlash.Stop() | (!withInterface && Shots.Hide()))FlushDesktop();
             var bounds=Forms.SystemInformation.VirtualScreen;
             var image=Grab(bounds,animateFlash,withInterface);
-            if(Shots.SortByApp)Shots.SourceApp=ApplicationName(GetForegroundWindow());
-            Shots.Publish(image,false);
+            if(apps.Count!=0 && foreground!=GetForegroundWindow()){
+                if(ui==null)return false;
+                review=true;
+            }
+            if(Shots.SortByApp)Shots.SourceApp=app;
+            if(review)Shots.Open(image);
+            else Shots.Publish(image,false);
         }catch(Exception ex){Shots.Status("Не удалось снять экран",ex.Message);}
         return true;
     }

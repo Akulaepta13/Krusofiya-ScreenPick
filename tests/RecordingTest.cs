@@ -131,7 +131,7 @@ static class RecordingTest {
         Console.WriteLine("PASS mixer and converter unit tests");
     }
 
-    static void Main(string[] args){
+    [STAThread] static void Main(string[] args){
         bool longRun=Array.IndexOf(args,"--long")>=0;
         TestArea();
         TestMixer();
@@ -193,17 +193,10 @@ static class RecordingTest {
             Check(faulted && !File.Exists(failPath) && failSound.Opened==0,"mic failure");
         }finally{SoundCapture.TestFailMic=false;}
 
-        // Device loss mid-recording
-        SoundCapture.TestLoseSystemAfterMs=2000;
-        try{
-            var losePath=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
-            var loseRec=new RegionVideo(null,losePath,area,false,30,false,null,new SoundCapture(true,false));
-            Check(SpinWait.SpinUntil(()=>loseRec.Elapsed.IsRunning || loseRec.Finished.IsCompleted,10000),"lose first sample");
-            Thread.Sleep(3500);
-            loseRec.Stop();
-            Check(loseRec.Finished.Wait(6000) && loseRec.Finished.Result==losePath,"lose graceful stop");
-            Check(loseRec.SoundWarning!=null && File.Exists(losePath),"lose warning and file saved");
-        }finally{SoundCapture.TestLoseSystemAfterMs=0;}
+        string sample=VerifyDeviceLoss(root,area,exe,true,false);
+        VerifyDeviceLoss(root,area,exe,false,true);
+        VerifyDeviceLoss(root,area,exe,true,true);
+        if(exe!=null)VerifyNvencSave(sample,exe);
 
         // Immediate stop after start
         var immPath=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
@@ -212,6 +205,82 @@ static class RecordingTest {
         immRec.Stop();
         Check(immRec.Finished.Wait(6000),"immediate stop <=6s");
         Console.WriteLine("PASS all RecordingTest checks");
+    }
+
+    static string VerifyDeviceLoss(string root,Drawing.Rectangle area,string exe,bool loseSystem,bool loseMic){
+        var path=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
+        var sound=new SoundCapture(true,true);
+        sound.SetWarning("Предыдущее предупреждение.");
+        var sys=Motion.RecordingIcon(true,System.Windows.Media.Brushes.White);
+        var mic=Motion.RecordingIcon(false,System.Windows.Media.Brushes.White);
+        var size=new System.Windows.Controls.TextBlock{Text="Весь экран"};
+        var firstSys=sys.Data;
+        var firstMic=mic.Data;
+        SoundCapture.TestLoseSystemAfterMs=loseSystem?800:0;
+        SoundCapture.TestLoseMicAfterMs=loseMic?950:0;
+        var rec=new RegionVideo(null,path,area,false,30,false,null,sound);
+        try{
+            Motion.UpdateRecordingSound(sound,sys,mic,size);
+            Check(size.Text=="Весь экран","previous warning does not mark healthy sources lost");
+            Check(SpinWait.SpinUntil(()=>sound.SystemLost==loseSystem && sound.MicLost==loseMic,10000),"device loss observed");
+            Motion.UpdateRecordingSound(sound,sys,mic,size);
+            Check(!rec.Finished.IsCompleted && size.Text!="Весь экран","timer warning before stop");
+            Check((firstSys!=sys.Data)==loseSystem && (firstMic!=mic.Data)==loseMic,"only lost icons change");
+            Check(sys.ToolTip.ToString().Contains("прервалась")==loseSystem &&
+                mic.ToolTip.ToString().Contains("прервалась")==loseMic,"truthful timer hints");
+            Thread.Sleep(1400);
+        }finally{
+            rec.Stop();
+            SoundCapture.TestLoseSystemAfterMs=SoundCapture.TestLoseMicAfterMs=0;
+        }
+        Check(rec.Finished.Wait(6000) && rec.Finished.Result==path && File.Exists(path),"loss graceful stop");
+        Check(rec.SoundWarning.Contains("Предыдущее") && rec.SoundWarning.Contains("компьютера")==loseSystem &&
+            rec.SoundWarning.Contains("микрофона")==loseMic,"loss warning survives other warnings");
+        if(exe!=null){
+            var bytes=RunToolBytes(exe,"-v error -i \""+path+"\" -map 0:a:0 -ac 1 -ar 48000 -f s16le pipe:1");
+            var pcm=new short[bytes.Length/2];
+            Buffer.BlockCopy(bytes,0,pcm,0,bytes.Length);
+            Check(pcm.Length>=96000,"audio timeline retained");
+            foreach(int hz in new[]{440,1000}){
+                bool lost=hz==440?loseSystem:loseMic;
+                double before=GoertzelAmp(pcm,19200,33600,hz),after=GoertzelAmp(pcm,76800,96000,hz);
+                Check(before>.05 && (lost?after<.01:after>.05),"tone "+hz+" before="+before+" after="+after);
+            }
+        }
+        Console.WriteLine("PASS device loss system="+loseSystem+" mic="+loseMic);
+        return path;
+    }
+
+    static void VerifyNvencSave(string sample,string exe){
+        var video=sample+".video.mp4";
+        var audio=sample+".audio.m4a";
+        RunTool(exe,"-v error -n -i \""+sample+"\" -map 0:v:0 -c:v copy \""+video+"\" -map 0:a:0 -c:a aac -b:a 160k \""+audio+"\"");
+        foreach(string mode in new[]{"success","timeout","launch","error","collision"}){
+            string path=sample+"-"+mode+".mp4",v=path+".part.mp4",a=path+".part.m4a";
+            var separate=Path.ChangeExtension(path,".m4a");
+            File.Copy(video,v);
+            File.Copy(audio,a);
+            if(mode=="error")Directory.CreateDirectory(Path.ChangeExtension(v,".mux.mp4"));
+            if(mode=="collision")File.WriteAllText(separate,"existing");
+            var warning=RegionVideo.SaveNvencAudio(mode=="launch"?exe+".missing":exe,path,v,a,
+                mode=="collision"?-1:0,mode=="timeout"?0:15000);
+            Check(File.Exists(path) && !File.Exists(v),mode+" video saved");
+            if(mode=="success"){
+                Check(warning==null && !File.Exists(a) && !File.Exists(separate),"successful mux cleanup");
+            }else{
+                if(mode=="collision"){
+                    Check(File.ReadAllText(separate)=="existing","do not overwrite a previous M4A");
+                    separate=a;
+                }
+                Check(warning!=null && warning.Contains(Path.GetFileName(separate)),mode+" audio location");
+                Check(new FileInfo(separate).Length==new FileInfo(audio).Length,mode+" complete M4A");
+                Check(new FileInfo(path).Length==new FileInfo(video).Length,mode+" original video");
+            }
+            var decode=mode=="success"?path:separate;
+            var pcm=RunToolBytes(exe,"-v error -i \""+decode+"\" -map 0:a:0 -ac 1 -ar 48000 -f s16le pipe:1");
+            Check(pcm.Length>=192000,mode+" decodable audio");
+            Console.WriteLine("PASS NVENC save "+mode);
+        }
     }
 
     static string RunTool(string exe,string args){

@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
 using Drawing=System.Drawing;
+using SoundIcon=System.Windows.Shapes.Path;
 
 internal sealed partial class RegionVideo {
     volatile Process encoder;
@@ -154,8 +155,35 @@ internal sealed partial class RegionVideo {
     }
 }
 
-#if !RECORDING_TEST
 sealed partial class Motion {
+    internal static SoundIcon RecordingIcon(bool system,Brush color){
+        var icon=new SoundIcon{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
+            Stroke=color,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+        SetRecordingIcon(icon,system,false);
+        return icon;
+    }
+    static void SetRecordingIcon(SoundIcon icon,bool system,bool lost){
+        string shape=system?"M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"
+            :"M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8";
+        string label=system?(lost?"Запись звука компьютера прервалась":"Записывается звук компьютера")
+            :(lost?"Запись микрофона прервалась":"Записывается микрофон");
+        icon.Data=Geometry.Parse(shape+(lost?" M3 3L21 21":""));
+        if(lost)icon.Stroke=Brushes.OrangeRed;
+        icon.ToolTip=label;
+        System.Windows.Automation.AutomationProperties.SetName(icon,label);
+    }
+    internal static void UpdateRecordingSound(SoundCapture sound,SoundIcon system,SoundIcon mic,TextBlock size){
+        bool sysLost=sound.SystemLost,micLost=sound.MicLost;
+        if(!sysLost && !micLost)return;
+        string label=sysLost && micLost?"Без звука":sysLost?"Нет звука\nкомпьютера":"Микрофон\nнедоступен";
+        if(size.Text==label)return;
+        if(sysLost)SetRecordingIcon(system,true,true);
+        if(micLost)SetRecordingIcon(mic,false,true);
+        size.FontSize=12;
+        size.Text=label;
+        size.ToolTip=sound.Warning;
+    }
+#if !RECORDING_TEST
     int videoFps=60;
     bool recordCursor=true;
     bool videoNvenc;
@@ -246,19 +274,12 @@ sealed partial class Motion {
             DockPanel.SetDock(action,Dock.Right);
             size.TextAlignment=TextAlignment.Center;
             var row=new DockPanel{Children={dot,time}};
-            double barWidth=234;
-            if(system){
-                row.Children.Add(new System.Windows.Shapes.Path{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
-                    Stroke=host.Foreground,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-                    Data=Geometry.Parse("M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"),ToolTip="Записывается звук компьютера"});
-                barWidth+=24;
-            }
-            if(mic){
-                row.Children.Add(new System.Windows.Shapes.Path{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
-                    Stroke=host.Foreground,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-                    Data=Geometry.Parse("M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8"),ToolTip="Записывается микрофон"});
-                barWidth+=24;
-            }
+            var sound=system||mic?new SoundCapture(system,mic):null;
+            var systemIcon=system?RecordingIcon(true,host.Foreground):null;
+            var micIcon=mic?RecordingIcon(false,host.Foreground):null;
+            double barWidth=234+(system?24:0)+(mic?24:0);
+            if(system)row.Children.Add(systemIcon);
+            if(mic)row.Children.Add(micIcon);
             row.Children.Add(action);
             row.Children.Add(size);
             bar=new Window{Title="ScreenPick · Запись экрана",WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
@@ -285,7 +306,7 @@ sealed partial class Motion {
                 SetWindowDisplayAffinity(new WindowInteropHelper(bar).Handle,0x11);
             if(animate.IsChecked==true)bar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,145));
             var path=Path.Combine(directory,"ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4");
-            if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task,(system||mic)?new SoundCapture(system,mic):null);
+            if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task,sound);
             for(int count=3;count>0;count--){
                 time.Text="Через "+count;
                 await Task.Delay(1000);
@@ -298,7 +319,7 @@ sealed partial class Motion {
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
                 (area.Width%2==0 && area.Height%2==0);
             video=prepared??new RegionVideo(exe,path,area,direct,fps,cursor,
-                sound:nvenc && (system||mic)?new SoundCapture(system,mic):null,
+                sound:sound,
                 nvencMonitor:nvenc?(Drawing.Rectangle?)monitor.Bounds:null);
             start.SetResult(true);
             RecordingState("Остановить запись");
@@ -307,14 +328,16 @@ sealed partial class Motion {
             action.Content=new Border{Width=13,Height=13,CornerRadius=new CornerRadius(3),Background=host.Foreground};
             action.ToolTip="Остановить и сохранить";
             System.Windows.Automation.AutomationProperties.SetName(action,"Остановить и сохранить");
-            timer.Tick+=delegate{time.Text=video.Stopping?"Сохраняю":!clock.IsRunning?"Запуск":clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");};
+            timer.Tick+=delegate{
+                time.Text=video.Stopping?"Сохраняю":!clock.IsRunning?"Запуск":clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");
+                if(sound!=null)UpdateRecordingSound(sound,systemIcon,micIcon,size);
+            };
             timer.Start();
             string saved=await video.Finished;
             if(saved==null)return;
             windowsVideoFailed=false;
             if(video.SoundWarning!=null){
-                if(host.IsVisible)Notice("Видео сохранено · "+video.SoundWarning);
-                else Shots.Status("Видео сохранено",video.SoundWarning+" "+saved);
+                Shots.Status("Видео сохранено",video.SoundWarning+"\n"+saved,true);
             }else if(host.IsVisible)Notice("Видео сохранено");
             else Shots.Status("Видео сохранено",saved);
         }catch(Exception ex){
@@ -354,5 +377,5 @@ sealed partial class Motion {
         video.Stop();
         try{video.Finished.Wait(5500);}catch(AggregateException){}
     }
-}
 #endif
+}
