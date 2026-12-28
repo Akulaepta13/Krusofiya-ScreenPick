@@ -1,6 +1,6 @@
 # ScreenPick in motion · ScreenPick в действии
 
-[**Seven lessons for 1.1.8 · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
+[**Seven lessons for 1.1.8 · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
 
 [![ScreenPick · Win + Shift + S](media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
@@ -45,8 +45,8 @@ These animations use the first-run lessons. You can practice on the photo withou
 
 ### 06　Translate · Перевод экрана
 
-**Перевести экран**　In the app, Google receives recognized text. The translation appears over the original.<br>
-Нажми кнопку перевода. В рабочем режиме Google получит распознанный текст, а перевод появится поверх оригинала.
+**Перевести экран**　The translation appears over the original. Google receives recognized text only for online translation. For offline translation, download Russian and English in **Настройки → Поиск и перевод**.<br>
+Нажми кнопку перевода. Перевод появится поверх оригинала. При онлайн-переводе Google получит распознанный текст. Для перевода на компьютере скачай русский и английский в разделе **Настройки → Поиск и перевод**.
 
 ![Northern lights becomes Северное сияние](media/translate.webp)
 

@@ -2,7 +2,7 @@
 
 Capture a highlight, copy subtitles or look up an object without leaving the video.
 
-**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.1.9](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.9)　·　[Русский](README.ru.md)
+**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.1.10](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.10)　·　[Русский](README.ru.md)
 
 [![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
@@ -26,7 +26,9 @@ In the editor, click an annotation to move it or change its properties. For over
 | ![Selecting and copying the words Northern lights](docs/media/copy.webp) | ![Practice selection of a mountain for Lens](docs/media/lens.webp) |
 | Right-drag from a word or press **Win + Shift + T** to select text. | Right-drag from the background. Releasing the button sends the selection to **Google Lens**. |
 
-The lessons simulate search results offline. To disable Google search and translation in the app, check **Работать без Google** on first launch.
+The lessons simulate search results offline. To disable Google search and translation, check **Работать без Google** on first launch.
+
+To translate between Russian and English offline, open **Настройки → Поиск и перевод → Русский ↔ Английский** and select **Скачать и включить**. The optional download is about 535 MB and takes about 600 MB on disk.
 
 <details>
 <summary>Updates, Windows defaults and restoring Snipping Tool</summary>
@@ -41,7 +43,7 @@ To go back to Snipping Tool, turn off **Использовать горячие 
 
 </details>
 
-Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/SHA256SUMS.txt)
+Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/SHA256SUMS.txt)
 
 An experimental NVIDIA NVENC mode is available in Settings → Video recording. It is off by default and requires FFmpeg with WGC capture support.
 
