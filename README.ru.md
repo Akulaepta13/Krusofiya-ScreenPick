@@ -2,7 +2,7 @@
 
 Сними момент из игры, скопируй субтитры или найди предмет из видео прямо поверх плеера.
 
-**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.1.10](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.1.10)　·　[English](README.md)
+**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/Krusofiya-ScreenPick-1.2.0-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/Krusofiya-ScreenPick-1.2.0-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.2.0](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.2.0)　·　[English](README.md)
 
 [![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](docs/media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
@@ -16,7 +16,7 @@
 
 Чтобы выделять область по **PrtSc**, открой **Настройки → Клавиши**. Нажми на сочетание рядом с «Выделить область», затем нажми **PrtSc** и выбери **Поменять местами**.
 
-В редакторе щёлкни по любой пометке, чтобы сдвинуть её или изменить свойства. Если одна пометка закрывает другую, выбери нужную в списке **Пометки**.
+В редакторе сразу потяни за новую фигуру, стрелку или подпись, чтобы её сдвинуть. В **Слоях** можно выбрать объект и перетащить его выше или ниже за шесть точек. Штрихи кисти, маркера и размытия закреплены. **Ctrl + Z** отменяет действие, **Ctrl + Shift + Z** возвращает его.
 
 | Снимок и миниатюра | Стрелка и размытие |
 | --- | --- |
@@ -43,7 +43,7 @@ ScreenPick проверяет GitHub раз в сутки. Нажми на ше�
 
 </details>
 
-Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/SHA256SUMS.txt)
+Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/SHA256SUMS.txt)
 
 В «Настройки → Запись видео» можно включить экспериментальный NVIDIA NVENC. Режим выключен по умолчанию, ему нужен FFmpeg с поддержкой захвата WGC.
 
