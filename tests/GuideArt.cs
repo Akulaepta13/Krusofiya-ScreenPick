@@ -31,8 +31,8 @@ internal sealed partial class Editor {
                 var b=editor.modes[i];
                 var center=b.TranslatePoint(new Point(b.ActualWidth/2,b.ActualHeight/2),root);
                 var p=editor.stage.TranslatePoint(new Point(),root);
-                if(Math.Abs(center.X-36)>4 || Math.Abs(center.Y-(i==0?225.5:i==1?147.5:186.5))>4 ||
-                   Math.Abs(p.X-133)>2 || Math.Abs(p.Y-61)>2 || Math.Abs(editor.picture.Scale-6.0/7)>.003)
+                if(Math.Abs(center.X-28)>2 || Math.Abs(center.Y-(i==0?79:i==1?121:205))>2 ||
+                   Math.Abs(p.X-125)>2 || Math.Abs(p.Y-63)>2 || Math.Abs(editor.picture.Scale-421.0/484)>.003)
                     throw new InvalidOperationException("Update the editor lesson coordinates for "+center+" / "+p);
             }
             var png=new PngBitmapEncoder();

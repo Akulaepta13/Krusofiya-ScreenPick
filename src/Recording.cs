@@ -1,4 +1,5 @@
 using System;
+using ScreenPick;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -157,17 +158,16 @@ internal sealed partial class RegionVideo {
 
 sealed partial class Motion {
     internal static SoundIcon RecordingIcon(bool system,Brush color){
-        var icon=new SoundIcon{Width=14,Height=14,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform,
-            Stroke=color,StrokeThickness=1.6,StrokeLineJoin=PenLineJoin.Round,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+        var icon=Tabler.Symbol(null,14);
+        icon.Margin=new Thickness(0,0,10,0);
+        icon.Stroke=color;
         SetRecordingIcon(icon,system,false);
         return icon;
     }
     static void SetRecordingIcon(SoundIcon icon,bool system,bool lost){
-        string shape=system?"M4 9h4l5-4v14l-5-4H4z M16.5 8.5a5 5 0 0 1 0 7 M19 6a8.5 8.5 0 0 1 0 12"
-            :"M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z M5 11a7 7 0 0 0 14 0 M12 18v3 M8 21h8";
         string label=system?(lost?"Запись звука компьютера прервалась":"Записывается звук компьютера")
             :(lost?"Запись микрофона прервалась":"Записывается микрофон");
-        icon.Data=Geometry.Parse(shape+(lost?" M3 3L21 21":""));
+        icon.Data=system?(lost?Tabler.VolumeOff:Tabler.Volume):(lost?Tabler.MicrophoneOff:Tabler.Microphone);
         if(lost)icon.Stroke=Brushes.OrangeRed;
         icon.ToolTip=label;
         System.Windows.Automation.AutomationProperties.SetName(icon,label);
@@ -192,8 +192,7 @@ sealed partial class Motion {
     void RecordingState(string label){
         var button=Btn("video");
         if(cameraIcon==null)cameraIcon=button.Content;
-        button.Content=Recording ? new Border{Width=15,Height=15,CornerRadius=new CornerRadius(4),
-            Background=Brushes.OrangeRed} : cameraIcon;
+        button.Content=Recording?new SoundIcon{Style=null,Data=Tabler.Square,Width=15,Height=15,Stretch=Stretch.Uniform,Fill=Brushes.OrangeRed}:cameraIcon;
         button.ToolTip=label;
         System.Windows.Automation.AutomationProperties.SetName(button,label);
     }
@@ -265,7 +264,7 @@ sealed partial class Motion {
             var size=new TextBlock{Text=whole==null?area.Width+" × "+area.Height:"Весь экран",FontSize=13,VerticalAlignment=VerticalAlignment.Center,
                 Foreground=(Brush)host.FindResource("Soft"),Margin=new Thickness(0,0,9,0)};
             var dot=new Border{Width=10,Height=10,CornerRadius=new CornerRadius(5),Background=Brushes.OrangeRed,Margin=new Thickness(15,0,0,0)};
-            var action=new Button{Width=36,Height=36,Tag="round",Content="✕",ToolTip="Отменить запись",Margin=new Thickness(0,0,5,0)};
+            var action=new Button{Width=36,Height=36,Tag="round",Content=Tabler.ButtonSymbol(Tabler.Close,13),ToolTip="Отменить запись",Margin=new Thickness(0,0,5,0)};
             System.Windows.Automation.AutomationProperties.SetName(action,"Отменить запись");
             action.Click+=delegate{StopRecording();};
             DockPanel.SetDock(action,Dock.Right);
@@ -292,17 +291,21 @@ sealed partial class Motion {
                 if(bar!=recordingBar)return;
                 recordingBar=null;
                 RecordingState("Запись видео");
+                RestorePinnedIfIdle();
             };
             recordingBar=bar;
             RecordingState("Отменить отсчёт");
+            // Recording can also start directly from settings, without a capture overlay.
+            Shots.Hide();
             if(host.IsVisible)Dismiss();
             PlaceRecordingBar(bar,monitor.WorkingArea,area);
             time.Text="Через 3";
+            if(animate.IsChecked==true && Shots.MotionAllowed)
+                Shots.StartMotion(bar,UIElement.OpacityProperty,Glide(0,1,145));
             bar.Show();
             // Only the timer is excluded. Older Windows versions would record a black rectangle.
             if(area.Contains(monitor.WorkingArea) && FileVersionInfo.GetVersionInfo(Path.Combine(Environment.SystemDirectory,"user32.dll")).FileBuildPart>=19041)
                 SetWindowDisplayAffinity(new WindowInteropHelper(bar).Handle,0x11);
-            if(animate.IsChecked==true)bar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,145));
             var path=Path.Combine(directory,"ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4");
             if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task,sound);
             for(int count=3;count>0;count--){
@@ -323,7 +326,7 @@ sealed partial class Motion {
             RecordingState("Остановить запись");
             var clock=video.Elapsed;
             time.Text=clock.IsRunning?"00:00":"Запуск";
-            action.Content=new Border{Width=13,Height=13,CornerRadius=new CornerRadius(3),Background=host.Foreground};
+            action.Content=new SoundIcon{Style=null,Data=Tabler.Square,Width=13,Height=13,Stretch=Stretch.Uniform,Fill=host.Foreground};
             action.ToolTip="Остановить и сохранить";
             System.Windows.Automation.AutomationProperties.SetName(action,"Остановить и сохранить");
             timer.Tick+=delegate{
@@ -352,6 +355,7 @@ sealed partial class Motion {
                 if(video!=null)video.Stop();
                 video=null;recordingBar=null;bar.Close();
                 RecordingState("Запись видео");
+                RestorePinnedIfIdle();
             }
         }
     }

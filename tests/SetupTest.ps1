@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Installer = 'out\Krusofiya-ScreenPick-1.1.10-x64-Setup.exe',
+    [string]$Installer = 'out\Krusofiya-ScreenPick-1.2.0-x64-Setup.exe',
     [string]$PreviousInstaller
 )
 $ErrorActionPreference = 'Stop'
@@ -49,21 +49,21 @@ try {
     if ($PreviousInstaller) {
         $initial = $PreviousInstaller
     } elseif ($env:GITHUB_ACTIONS -eq 'true') {
-        $initial = "$PWD\out\upgrade-from-1.1.9.exe"
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.9/Krusofiya-ScreenPick-1.1.9-x64-Setup.exe' -OutFile $initial
+        $initial = "$PWD\out\upgrade-from-1.1.10.exe"
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Setup.exe' -OutFile $initial
     }
     if ($upgrade) {
         $profileFile = Join-Path $env:LOCALAPPDATA 'Krusofiya\CircleSnip\settings.ini'
         if (Test-Path -LiteralPath $profileFile) { throw 'Use a disposable runner with no existing settings' }
-        if ((Get-FileHash -LiteralPath $initial).Hash -ne 'F018994AF7519DB8921F2B8F264D53D884E8F3D77F020552A858F2FA4FAE735E') { throw 'Legacy installer hash mismatch' }
+        if ((Get-FileHash -LiteralPath $initial).Hash -ne '5804F74DF98CA353C5371C995558391A7BE3CA1348817F8ED5E5015E50147942') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     Assert-ScreenPickRegistration
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
     # Simulate the old resident's lock and let Setup replace the actual test installation.
     if ($upgrade) {
-        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.9.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed verified original 1.1.9'
+        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.10.0') { throw 'Legacy installation failed' }
+        Write-Output 'PASS installed verified original 1.1.10'
         $null = New-Item -ItemType Directory -Path (Split-Path $profileFile) -Force
         $options = @('guide=1','updates=0','offline=1','snip=0','key=Ctrl+Alt+F11','theme=dark','lang=en','videoFps=30')
         [IO.File]::WriteAllLines($profileFile,[string[]]$options)
@@ -88,6 +88,15 @@ try {
                 Start-Sleep -Milliseconds 150
             }
             if ($i -eq 100) { throw 'Setup did not resume the resident and open Settings' }
+            $exit = [Threading.EventWaitHandle]::OpenExisting('Local\Krusofiya.ScreenPick.Settings.Setup')
+            try {
+                foreach ($instance in $resumed) { $null = $instance.Handle }
+                if (!$exit.Set()) { throw 'Could not request exit for manual Setup' }
+                foreach ($instance in $resumed) {
+                    if (!$instance.WaitForExit(5000) -or $instance.ExitCode -ne 0) { throw 'Setup exit request failed' }
+                }
+            } finally { $exit.Dispose() }
+            Write-Output 'PASS manual Setup closes the idle installed resident and its settings'
         } finally {
             foreach ($instance in $resumed) {
                 if (!$instance.HasExited) { $instance.Kill() }
@@ -101,7 +110,7 @@ try {
         }
         Write-Output 'PASS update acknowledgement, in-place install, restart, profile, shortcuts and handler registration'
     }
-    foreach ($name in 'ScreenPick.exe','WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','zxing.dll','LICENSE','LICENSE.txt','NOTICE.txt','BRAND.md','ZXing-LICENSE.txt') {
+    foreach ($name in 'ScreenPick.exe','WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.Wpf.dll','zxing.dll','LICENSE','LICENSE.txt','NOTICE.txt','BRAND.md','ZXing-LICENSE.txt','Tabler-LICENSE.txt') {
         if ((Get-FileHash "$target\$name").Hash -ne (Get-FileHash "bin\$name").Hash) { throw "Changed file: $name" }
     }
     $ocrFiles=@('onnxruntime.dll','onnxruntime_providers_shared.dll','Microsoft.ML.OnnxRuntime.dll',
@@ -110,8 +119,8 @@ try {
     foreach($name in $ocrFiles){
         if((Get-FileHash -LiteralPath "$target\$name").Hash -ne (Get-FileHash -LiteralPath "bin\$name").Hash){throw "Changed OCR file: $name"}
     }
-    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.1.10.0' -or
-        (Get-ItemProperty $reg).DisplayVersion -ne '1.1.10') { throw 'Version mismatch' }
+    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.0.0' -or
+        (Get-ItemProperty $reg).DisplayVersion -ne '1.2.0') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
     if (Test-Path -LiteralPath "$target\unins000.exe") {

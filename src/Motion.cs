@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Markup;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -78,8 +77,7 @@ sealed partial class Motion {
         live=value;
     }
     internal Motion(bool first) {
-        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Motion.xaml"))
-            host=(Window)XamlReader.Load(stream);
+        host=ScreenPick.WindowMarkup.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Motion.xaml"));
         ScreenPick.KeyboardCue.Track(host);
         ShapeDock(host);
         var screen=System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).Bounds;
@@ -109,6 +107,12 @@ sealed partial class Motion {
         page.SizeChanged+=delegate {
             page.Clip=new RectangleGeometry(new Rect(0,0,page.ActualWidth,page.ActualHeight),22,22);
         };
+        dock.SizeChanged+=(s,e)=>{
+            // Typing can widen the bar before its entrance completes. The search clip uses screen coordinates.
+            var mask=dock.Clip as RectangleGeometry;
+            if(e.WidthChanged && mask!=null && mask!=dockCut)
+                mask.Transform=new ScaleTransform(e.NewSize.Width/(compact+DockFixedWidth),1);
+        };
         input.TextChanged+=delegate {
             bool any=input.Text.Length>0;
             var visibility=any?Visibility.Hidden:Visibility.Visible;
@@ -124,7 +128,6 @@ sealed partial class Motion {
                 field.BeginAnimation(FrameworkElement.WidthProperty,Glide(field.ActualWidth>0?field.ActualWidth:compact,end,animate.IsChecked==true?198:1));
             }
             if(any && !settingText && (translationWork!=null || translateScreenRequested))ClearSelection();
-            if(any && !showing && dock.Clip!=null)dock.Clip=null;
             if(any && !privateMode && !settingText && preload.IsChecked==true && boot==null) Prepare();
         };
         field.Background=new SolidColorBrush(Color.FromArgb(34,255,255,255)){Opacity=.04};
@@ -225,13 +228,16 @@ sealed partial class Motion {
         if(closed || showing)return;
         dock.IsHitTestVisible=true;
         var bar=Get<Grid>("tools");
-        bar.BeginAnimation(UIElement.OpacityProperty,null);bar.Opacity=1;
+        bool resume=returning && dock.Opacity>0 && animate.IsChecked==true;
+        if(resume && bar.Opacity<1)Fade(bar,bar.Opacity,1,126);
+        else{bar.BeginAnimation(UIElement.OpacityProperty,null);bar.Opacity=1;}
         dock.Clip=null;
         double start=returning?dock.Opacity:.48;
         if(animate.IsChecked!=true)elapsed=0;
-        Fade(dock,start,1,animate.IsChecked!=true?1:returning?194:146,returning?48:0);
+        Fade(dock,start,1,animate.IsChecked!=true?1:returning?194:146,returning && !resume && animate.IsChecked==true?48:0);
         var move=(TranslateTransform)dock.RenderTransform;
-        move.Y=0;move.BeginAnimation(TranslateTransform.YProperty,Glide(returning?-7:-14,0,animate.IsChecked==true?345:1));
+        double from=resume?move.Y:returning?-7:-14;
+        move.Y=0;move.BeginAnimation(TranslateTransform.YProperty,Glide(from,0,animate.IsChecked==true?345:1));
         if(!returning && elapsed>0 && color)edges.Play(.86*intensity,elapsed);
         else if(!returning)Edges(.86);
         int delay=20;
@@ -246,9 +252,9 @@ sealed partial class Motion {
             delay+=40;
         }
         if(returning || compactDock || animate.IsChecked!=true)return;
-        var clip=new RectangleGeometry{RadiusX=DockRadius,RadiusY=DockRadius};
-        dock.Clip=clip;
         double w=compact+DockFixedWidth;
+        var clip=new RectangleGeometry(new Rect(w*.35,0,w*.30,57),DockRadius,DockRadius);
+        dock.Clip=clip;
         var open=new RectAnimationUsingKeyFrames();
         open.KeyFrames.Add(new DiscreteRectKeyFrame(new Rect(w*.35,0,w*.30,57),TimeSpan.Zero));
         open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(0,0,w,57),TimeSpan.FromMilliseconds(300),new KeySpline(.31,0,.45,1)));
@@ -260,7 +266,15 @@ sealed partial class Motion {
         dock.CacheMode=quiet?frameCache:null;
         if(showing || !dock.IsHitTestVisible)return;
         var y=(TranslateTransform)dock.RenderTransform;
-        if(immediate){dock.Opacity=quiet?.32:1;y.Y=quiet?-6:0;return;}
+        if(immediate){
+            dock.BeginAnimation(UIElement.OpacityProperty,null);
+            y.BeginAnimation(TranslateTransform.YProperty,null);
+            if(videoBar!=null && videoBar.Visibility==Visibility.Visible){
+                videoBar.BeginAnimation(UIElement.OpacityProperty,null);
+                videoBar.Opacity=quiet?.32:1;
+            }
+            dock.Opacity=quiet?.32:1;y.Y=quiet?-6:0;return;
+        }
         dock.BeginAnimation(UIElement.OpacityProperty,Glide(dock.Opacity,quiet?.32:1,animate.IsChecked==true?124:1));
         y.BeginAnimation(TranslateTransform.YProperty,Glide(y.Y,quiet?-6:0,animate.IsChecked==true?153:1));
         if(videoBar!=null && videoBar.Visibility==Visibility.Visible)
@@ -282,11 +296,15 @@ sealed partial class Motion {
         Btn("manual").Visibility=Visibility.Collapsed;
         ((TranslateTransform)Get<Border>("shine").RenderTransform).BeginAnimation(TranslateTransform.XProperty,null);
         input.IsReadOnly=false;
-        ResetMotion();
+        bool interrupted=open && !sheet.IsHitTestVisible && !fresh && !restoring && animate.IsChecked==true;
         sheet.IsHitTestVisible=false;
-        if(held)RetreatPage(side,serial);
-        else if(move)Retract(side);
-        else Fade(sheet,sheet.Opacity,0,animate.IsChecked==true && !fresh && !restoring?94:1);
+        if(interrupted)FadeOpening();
+        else{
+            ResetMotion();
+            if(held)RetreatPage(side,serial);
+            else if(move)Retract(side);
+            else Fade(sheet,sheet.Opacity,0,animate.IsChecked==true && !fresh && !restoring?94:1);
+        }
         if(web!=null && web.Session!=null){
             web.Focusable=false;
             web.Session.Cancel();

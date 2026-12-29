@@ -40,7 +40,7 @@ sealed partial class Motion {
                 var path=box==null?app.Get<System.Windows.Shapes.Path>("loupe"):(System.Windows.Shapes.Path)((Canvas)box.Child).Children[0];
                 var icon=Tools[i]=path.Data.CloneCurrentValue();
                 var bounds=icon.Bounds;
-                double stroke=box==null?1.9:path.StrokeThickness;
+                double stroke=path.StrokeThickness;
                 double scale=box==null?(path.Width-stroke)/Math.Max(bounds.Width,bounds.Height):box.Width/24;
                 double dx=box==null?-(bounds.X+bounds.Width*.5):-12,dy=box==null?-(bounds.Y+bounds.Height*.5):-12;
                 double x=i<6?DockInset+DockStep*(i+.5):i==6?20.5:DockDivider+DockStep*(i-6.5);

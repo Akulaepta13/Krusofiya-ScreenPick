@@ -246,7 +246,7 @@ sealed partial class Motion {
         mode=name;
         foreach(string other in new[]{"frame","video","lens","type","translate"})Btn(other).Tag=other==name?"active":null;
         if(!desktop)return;
-        if(videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;videoBar.BeginAnimation(UIElement.OpacityProperty,null);videoBar.Opacity=1;}
+        if(newFrame && videoBar!=null){videoBar.Visibility=Visibility.Collapsed;videoBar.IsHitTestVisible=true;}
         ClearSelection();input.Focus();
         // A direct video capture needs no words. Start on the same frame if the user switches tools.
         if(mode!="video" && frozen!=null && (newFrame || recognition==null))
@@ -322,7 +322,7 @@ sealed partial class Motion {
             if(include)initial=Grab(bounds,layered:true);
             if(PrefsOpen){ClosePrefs();if(!include)FlushDesktop();}
             if(host.IsVisible){
-                Dismiss(reuseHost:reuse);
+                Dismiss(reuseHost:reuse,restorePin:false);
                 if(!reuse)FlushDesktop();
             }
             if(!reuse){
@@ -362,7 +362,10 @@ sealed partial class Motion {
                     BeginDrag(MouseButton.Left,point,false);
             }
         }catch(Exception ex){Shots.Status("Захват недоступен",ex.Message);}
-        finally{if(Recording)recordingBar.Show();}
+        finally{
+            if(Recording)recordingBar.Show();
+            else RestorePinnedIfIdle();
+        }
     }
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr hwnd);
@@ -422,7 +425,10 @@ sealed partial class Motion {
         await Task.Delay(duration);
         if(!closed && version==stamp && closingPanel)Dismiss();
     }
-    void Dismiss(bool restoreFocus=true,bool keepSettings=false,bool reuseHost=false){
+    void RestorePinnedIfIdle(){
+        if(!closed && !Recording && !host.IsVisible)Shots.RestorePinned();
+    }
+    void Dismiss(bool restoreFocus=true,bool keepSettings=false,bool reuseHost=false,bool restorePin=true){
         closingPanel=false;fastEntry=false;needsBar=false;
         CancelRecognition();
         if(!desktop){host.Close();return;}
@@ -450,5 +456,6 @@ sealed partial class Motion {
         field.BeginAnimation(FrameworkElement.WidthProperty,null);field.Width=compact;target=compact;
         if(!pending && boot!=null && !boot.IsCompleted)++serial;
         if(priming){priming=false;homeReady=false;if(web!=null && web.Session!=null)web.Session.Stop();}
+        if(restorePin)RestorePinnedIfIdle();
     }
 }

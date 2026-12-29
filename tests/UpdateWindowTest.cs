@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Forms=System.Windows.Forms;
 
 static class UpdateWindowTest {
     [STAThread] static void Main(){
@@ -18,6 +19,53 @@ static class UpdateWindowTest {
 
 sealed partial class Motion {
     static void ExpectWindow(bool ok,string label){if(!ok)throw new Exception(label);}
+    sealed partial class Immediate {
+        internal void CheckPanelCursor(){
+            if(sprites[0]==null)return; // High contrast goes straight to WPF.
+            left=12;top=20;fieldWidth=IdleSearchWidth;modes=3;motion=true;
+            using(var surface=new Dib(1200,220)){
+                foreach(double scale in new[]{1,1.25,2}){
+                    dpi=scale;
+                    DrawPanel(surface.DC,100,100);
+                    CheckPointer(DockInset+22,Forms.Cursors.Cross);
+                    DrawPanel(surface.DC,300,300);
+                    for(int i=0;i<6;i++)
+                        CheckPointer(DockInset+DockStep*i+22,Forms.Cursors.Hand);
+                    CheckPointer(DockFieldX+16,Forms.Cursors.Hand);
+                    CheckPointer(DockFieldX+60,Forms.Cursors.IBeam);
+                    CheckPointer(DockFieldX-5,Forms.Cursors.Arrow);
+                    int options=DockFieldX+IdleSearchWidth+DockDivider;
+                    CheckPointer(options+22,Forms.Cursors.Hand);
+                    CheckPointer(options+66,Forms.Cursors.Hand);
+                    CheckPointer(options+100,Forms.Cursors.Cross);
+                    button=1;
+                    CheckPointer(options+22,Forms.Cursors.Cross);
+                    button=0;
+                }
+            }
+            Console.WriteLine("PASS native toolbar cursors during entry at 100, 125 and 200 percent");
+        }
+        void CheckPointer(int offset,Forms.Cursor expected){
+            ExpectWindow(PanelCursor(D(left+offset),D(top+28))==expected,"native cursor at "+offset+" scale "+dpi);
+        }
+    }
+    static void CheckSelectionReturn(){
+        var marker=new Selection();
+        var area=new Rect(0,0,200,90);
+        var pixels=new System.Windows.Media.Imaging.WriteableBitmap(200,90,96,96,PixelFormats.Bgr32,null);
+        var sample=new byte[16];
+        marker.Measure(area.Size);marker.Arrange(area);
+        foreach(int x in new[]{180,140,84,68,50,47,112}){
+            var start=new Point(50,15);
+            marker.Show(pixels,area,new Rect(start,new Point(x,75)),false,null,false,true,start);
+            marker.UpdateLayout();
+            var frame=new System.Windows.Media.Imaging.RenderTargetBitmap(200,90,96,96,PixelFormats.Pbgra32);
+            frame.Render(marker);
+            frame.CopyPixels(new Int32Rect(x-2,40,4,1),sample,16,0);
+            ExpectWindow(Math.Max(sample[4],sample[8])>=120,"missing WPF edge at "+x);
+        }
+        marker.Clear();
+    }
     static void CheckTranslationFiles(){
         var bytes=new byte[]{97,98,99};
         const string hash="BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
@@ -123,6 +171,42 @@ sealed partial class Motion {
         image.CopyPixels(new Int32Rect(187,150,1,1),sample,4,0);
         return sample[0];
     }
+    void CheckMotionInterruptions(Window view,ListBox menu){
+        // Synchronous changes cover the interval before WPF advances its first clock tick.
+        var thumb=new Border{RenderTransform=new TranslateTransform(7,0)};
+        MoveThumb(thumb,true,true);
+        ExpectWindow(thumb.RenderTransform.Value.OffsetX==-12,"switch preserves its screen position on reversal");
+        MoveThumb(thumb,false,true);
+        ExpectWindow(thumb.RenderTransform.Value.OffsetX==7,"immediate switch reversal must not jump");
+        MoveThumb(thumb,true,false);
+        ExpectWindow(thumb.RenderTransform.Value.IsIdentity,"switch settles immediately with motion disabled");
+
+        var page=(FrameworkElement)view.FindName("page");
+        animate.IsChecked=true;
+        menu.SelectedIndex=4;
+        var move=page.RenderTransform;
+        menu.SelectedIndex=5;
+        ExpectWindow(ReferenceEquals(move,page.RenderTransform),"navigation must not restart the same panel transition");
+        bool previous=color;
+        var photo=GuideImage("Practice.jpg");
+        foreach(bool enabled in new[]{false,true}){
+            color=enabled;
+            var canvas=new Canvas();
+            var demo=new GuideMotion(canvas,photo,SettingsMotion,this,new ScaleTransform());
+            demo.Play(0);
+            var light=(EdgeLight)canvas.Children[canvas.Children.Count-1];
+            light.Measure(new Size(1120,630));light.Arrange(new Rect(0,0,1120,630));
+            light.Frame(180);
+            bool lit=VisualTreeHelper.GetOpacity((Visual)VisualTreeHelper.GetChild(light,0))>0;
+            demo.Stop();
+            ExpectWindow(lit==(enabled && SettingsMotion),"first-run tutorial respects edge light preference");
+        }
+        color=previous;
+        animate.IsChecked=false;
+        menu.SelectedIndex=1;
+        ExpectWindow(page.Opacity==1 && page.RenderTransform.Value.IsIdentity,"reduced motion cancels an interrupted page entrance");
+        Console.WriteLine("PASS switch reversals, rapid section changes, guide lighting and interrupted page entrance");
+    }
     static void CheckSwitchLayout(Window view,CheckBox box){
         var root=(FrameworkElement)view.Content;
         var card=(Border)((StackPanel)box.Parent).Parent;
@@ -159,10 +243,25 @@ sealed partial class Motion {
     internal void CheckUpdateWindow(){
         desktop=true;
         InitGestures();
+        using(var first=new Immediate(new[]{"anim=1","color=0"}))first.CheckPanelCursor();
+        CheckSelectionReturn();
         CheckDockPalette();
         registered=true;
         animate.IsChecked=false;
         try{
+            ExpectWindow(CanExitForSetup(this),"idle setup handoff");
+            using(translationDownload=new System.Threading.CancellationTokenSource()){
+                ExpectWindow(!CanExitForSetup(this),"setup during language download");
+            }
+            translationDownload=null;
+            applyingUpdate=true;
+            ExpectWindow(!CanExitForSetup(this),"competing update");
+            applyingUpdate=false;
+            var pendingEditor=new Window();
+            ExpectWindow(!CanExitForSetup(this),"setup while another window owns the document");
+            pendingEditor.Close();
+            ExpectWindow(CanExitForSetup(this),"setup after document closes");
+            Console.WriteLine("PASS manual setup waits for outstanding work");
             Updates.Remember(updateCache,Updates.Current);
             animate.IsChecked=true;
             var resumed=CreatePreferences(true);
@@ -249,18 +348,19 @@ sealed partial class Motion {
             var card=(Border)((StackPanel)view.FindName("rows")).Children[0];
             var glyph=(System.Windows.Shapes.Path)card.FindName("symbol");
             animate.IsChecked=true;
-            SetStatus(card,"Ищем обновления…","ScreenPick",RefreshIcon,true);
+            SetStatus(card,"Ищем обновления…","ScreenPick",ScreenPick.Tabler.Refresh,true);
+            ExpectWindow(glyph.Data==ScreenPick.Tabler.Refresh,"update spinner uses the shared refresh glyph");
             ExpectWindow(glyph.RenderTransform.HasAnimatedProperties==SystemParameters.ClientAreaAnimation,"system motion preference");
             refreshUpdates();
             ExpectWindow(!glyph.RenderTransform.HasAnimatedProperties,"stop spinner");
             animate.IsChecked=false;
-            SetStatus(card,"Ищем обновления…","ScreenPick",RefreshIcon,true);
+            SetStatus(card,"Ищем обновления…","ScreenPick",ScreenPick.Tabler.Refresh,true);
             ExpectWindow(!glyph.RenderTransform.HasAnimatedProperties,"motion disabled");
             RevealDesktop();LoadSettings();
             view=CreatePreferences();
             ExpectWindow(((ListBox)view.FindName("sections")).Items.Count==7 && !host.IsVisible,"intro retired");
             menu=(ListBox)view.FindName("sections");
-            menu.SelectedIndex=1;
+            CheckMotionInterruptions(view,menu);
             var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),"Снимать интерфейс ScreenPick");
             ExpectWindow(!captureInterface && capture.IsChecked==false,"interface capture defaults off");
             CheckSwitchLayout(view,capture);
@@ -277,11 +377,16 @@ sealed partial class Motion {
             var mic=FindAction<CheckBox>(videoRows,"Микрофон");
             ExpectWindow(system!=null && mic!=null && system.IsChecked==false && mic.IsChecked==false,
                 "audio is off by default");
+            ExpectWindow(systemIcon.Data==ScreenPick.Tabler.VolumeOff && micIcon.Data==ScreenPick.Tabler.MicrophoneOff,
+                "both audio icons start muted");
             system.IsChecked=true;
             system.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            ExpectWindow(systemIcon.Data==ScreenPick.Tabler.Volume && micIcon.Data==ScreenPick.Tabler.MicrophoneOff,
+                "only the system audio icon changes");
             ExpectWindow(soundState.Text=="Звук компьютера" && !soundMic,"settings update only system audio on toolbar");
             mic.IsChecked=true;
             mic.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            ExpectWindow(micIcon.Data==ScreenPick.Tabler.Microphone,"enabled microphone icon");
             ExpectWindow(soundState.Text=="Компьютер + микрофон","settings enable both sources");
             soundSystem=soundMic=false;
             LoadSettings();

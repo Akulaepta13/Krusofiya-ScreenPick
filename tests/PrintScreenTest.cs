@@ -19,7 +19,42 @@ sealed partial class Motion {
     static void AssertPrint(bool condition,string label){
         if(!condition)throw new Exception(label);
     }
+    sealed partial class Immediate {
+        internal void CheckReverseDrag(){
+            const int width=320,height=210;
+            bounds=new System.Drawing.Rectangle(-4000,-4000,width,height);
+            screens=new[]{new System.Drawing.Rectangle(0,0,width,height)};
+            raw=new Dib(width,height);shade=new Dib(width,height);buffer=new Dib(width,height);
+            damage=CreateRectRgn(0,0,0,0);
+            SetWindowPos(Handle,IntPtr.Zero,bounds.X,bounds.Y,width,height,0x54);
+            button=1;x=x0=90;y=y0=40;
+            Func<int,int,int> pixel=(u,v)=>Marshal.ReadInt32(buffer.Data,4*(v*width+u))&0xffffff;
+            foreach(int background in new[]{4,0}){
+                var all=new Box{r=width,b=height};
+                FillRect(raw.DC,ref all,GetStockObject(background));
+                Dim(raw,shade,width,height);Redraw(0,0,width,height);
+                foreach(int p in new[]{286,262,180,179,110,91,90,89,20,93,225}){
+                    MoveTo(p,170);UpdateWindow(Handle);GdiFlush();
+                    int edge=p>x0?p-1:p;
+                    AssertPrint(pixel(edge,100)==0xffffff,"moving side lost at "+p);
+                    if(p>x0){
+                        AssertPrint(pixel(p,100)==0x808080,"missing neutral keyline during drag");
+                        AssertPrint(pixel(p+1,100)==pixel(310,100),"stale strip after shrinking");
+                    }
+                }
+                MoveTo(215,y0);UpdateWindow(Handle);GdiFlush();
+                AssertPrint(pixel(150,y0)==0xffffff,"horizontal line disappeared");
+            }
+            var gesture=new FirstGesture{button=1,released=true,chosen=-1,x0=x0,y0=y0,x=150,y=85};
+            AssertPrint(gesture.CompletedSnip(width,height)==new Rect(90,40,60,45),"outline changed crop");
+            gesture.x=x0;
+            AssertPrint(gesture.CompletedSnip(width,height).IsEmpty,"line accepted as a shot");
+        }
+    }
     internal static void TestPrintScreen(bool hosted){
+        SetProcessDpiAwarenessContext(new IntPtr(-4));
+        using(var cover=new Immediate(new[]{"anim=0"}))cover.CheckReverseDrag();
+        Console.WriteLine("PASS reverse drag on light and dark frames, crossing both axes and exact crop");
         var apps=ReadShotOptions(new[]{"offline=1"});
         var empty=ShortcutMap.Read(new string[0]);
         AssertPrint(!empty.Enabled && empty.Command("PrintScreen")==null,"missing profile");
@@ -132,7 +167,6 @@ sealed partial class Motion {
         }finally{Shots.Corner=corner;Shots.PreviewMs=preview;Shots.SaveCopy=copy;Shots.Animate=animate;}
         Console.WriteLine("PASS PrintScreen routing, privacy, pulse and shot preferences");
         if(!hosted)return;
-        SetProcessDpiAwarenessContext(new IntPtr(-4));
         var dispatcher=Dispatcher.CurrentDispatcher;
         System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
         Directory.CreateDirectory(tmp);

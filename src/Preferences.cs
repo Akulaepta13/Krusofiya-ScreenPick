@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Markup;
+using ScreenPick;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
@@ -20,13 +20,18 @@ sealed partial class Motion {
     bool editorFirst;
     int guideVisits;
     const int UpdatesSection=6,IntroSection=7;
-    const string KeyboardIcon="M4,5H20Q22,5 22,7V17Q22,19 20,19H4Q2,19 2,17V7Q2,5 4,5M6,10H6.1M10,10H10.1M14,10H14.1M18,10H18.1M8,15H16";
     bool PrefsOpen { get { return preferences!=null && preferences.IsVisible; } }
+    bool SettingsMotion { get { return animate.IsChecked==true && SystemParameters.ClientAreaAnimation; } }
+    static void SettlePage(FrameworkElement page){
+        page.BeginAnimation(UIElement.OpacityProperty,null);
+        page.Opacity=1;
+        page.RenderTransform=Transform.Identity;
+    }
     void ClosePrefs(){if(preferences!=null)preferences.Close();}
     async void ExitPrefs(int duration=ExitMs){
         var view=preferences;
         if(view==null || !view.IsHitTestVisible)return;
-        if(!view.IsVisible || animate.IsChecked!=true || !SystemParameters.ClientAreaAnimation){
+        if(!view.IsVisible || !SettingsMotion){
             ClosePrefs();return;
         }
         view.IsHitTestVisible=false;
@@ -76,10 +81,7 @@ sealed partial class Motion {
     }
     Window CreatePreferences(bool updated=false){
         var screen=SystemParameters.WorkArea;
-        Window view;
-        var assembly=Assembly.GetExecutingAssembly();
-        using(var reader=new System.IO.StreamReader(assembly.GetManifestResourceStream("Preferences.xaml")))
-            view=(Window)XamlReader.Parse(reader.ReadToEnd().Replace("@assembly",assembly.GetName().Name));
+        var view=WindowMarkup.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Preferences.xaml"));
         ScreenPick.KeyboardCue.Track(view);
         preferences=view;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Dove.png"))
@@ -132,13 +134,11 @@ sealed partial class Motion {
         var rows=(StackPanel)view.FindName("rows");
         var preview=(Grid)view.FindName("preview");
         var replay=(Button)view.FindName("replay");
-        var settingsIcon=(Canvas)((Viewbox)Btn("settings").Content).Child;
-        ((System.Windows.Shapes.Path)view.FindName("settingsGlyph")).Data=((System.Windows.Shapes.Path)settingsIcon.Children[0]).Data;
         var sample=new EdgeLight{Width=1192,Height=384};
         ((Viewbox)view.FindName("previewLight")).Child=sample;
         preview.SizeChanged+=delegate{preview.Clip=ScreenPick.SmoothBorder.Shape(new Rect(preview.RenderSize),21);};
         Action play=delegate{
-            if(animate.IsChecked==true && color && preview.IsVisible)sample.Play(.86*intensity);
+            if(SettingsMotion && color && preview.IsVisible)sample.Play(.86*intensity);
             else sample.Stop();
         };
         replay.Click+=delegate{play();};
@@ -150,21 +150,12 @@ sealed partial class Motion {
         };
         ListBoxItem keyboardItem=null;
         var names=new[]{"Клавиши","Снимки","Запись видео","Поиск и перевод","Приватность","Интерфейс","Обновления","Первый запуск"};
-        var paths=new[]{
-            KeyboardIcon,
-            "M5,3H19Q21,3 21,5V19Q21,21 19,21H5Q3,21 3,19V5Q3,3 5,3M3,17L8,12 14,18M12,16L17,11 21,15M15,8H15.1",
-            "M5 5H13Q15 5 15 7V17Q15 19 13 19H5Q3 19 3 17V7Q3 5 5 5M15 10L21 6V18L15 14",
-            "M18,10A8,8 0 1 0 18,10.01M16,16L22,22",
-            "M12,2L20,5V11Q20,18 12,22Q4,18 4,11V5ZM9,12L11,14 15,10",
-            "M3,10V5Q3,3 5,3H10M14,3H19Q21,3 21,5V10M21,14V19Q21,21 19,21H14M10,21H5Q3,21 3,19V14M8,12H16M12,8V16",
-            "M3 10A9 9 0 1 1 5 18 M3 4V10H9 M12 7V17 M8 13L12 17 16 13",
-            "M3 7Q3 4 6 4H18Q21 4 21 7V17Q21 20 18 20H6Q3 20 3 17Z M10 8L16 12 10 16Z"
-        };
+        var paths=new[]{Tabler.Keyboard,Tabler.Photo,Tabler.Video,Tabler.Language,
+            Tabler.ShieldCheck,Tabler.Adjustments,Tabler.Refresh,Tabler.Movie};
         bool lessons=guideVisits<2;
         for(int i=0;i<names.Length-(lessons?0:1);i++){
-            var icon=new System.Windows.Shapes.Path{Data=Geometry.Parse(paths[i]),Width=24,Height=24,
-                Margin=new Thickness(0,0,10,0),StrokeThickness=1.75,StrokeLineJoin=PenLineJoin.Round,
-                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
+            var icon=Tabler.Symbol(paths[i],24);
+            icon.Margin=new Thickness(0,0,10,0);
             icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new Binding("Foreground"){
                 RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(ListBoxItem),1)});
             var item=new ListBoxItem {Tag=i,Content=new StackPanel{Orientation=Orientation.Horizontal,
@@ -205,8 +196,10 @@ sealed partial class Motion {
             }
             ((ScrollViewer)view.FindName("pane")).ScrollToTop();
             var page=(StackPanel)view.FindName("page");
-            if(!updated && animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
-                var move=new TranslateTransform();
+            // The same panel hosts every section. Let rapid navigation share one entrance.
+            if(updated || !SettingsMotion)SettlePage(page);
+            else if(page.Opacity==1 && page.RenderTransform.Value.OffsetY==0){
+                var move=new TranslateTransform(0,5);
                 page.RenderTransform=move;
                 move.BeginAnimation(TranslateTransform.YProperty,Glide(5,0,180));
                 Fade(page,.58,1,152);
@@ -270,29 +263,35 @@ sealed partial class Motion {
         AutomationProperties.SetName(box,name);
         if(note!=null)AutomationProperties.SetHelpText(box,note);
         box.Click+=delegate{
-            set(box.IsChecked==true);Persist();
-            if(animate.IsChecked==true && box.IsLoaded){
-                var thumb=(FrameworkElement)box.Template.FindName("thumb",box);
-                if(thumb==null)return;
-                var offset=new TranslateTransform();
-                thumb.RenderTransform=offset;
-                offset.BeginAnimation(TranslateTransform.XProperty,Glide(box.IsChecked==true?-19:19,0,155));
-            }
+            bool requested=box.IsChecked==true;
+            set(requested);Persist();
+            if(!box.IsLoaded)return;
+            var thumb=(FrameworkElement)box.Template.FindName("thumb",box);
+            if(thumb!=null)MoveThumb(thumb,requested,SettingsMotion && requested==box.IsChecked);
         };
         Row(rows,box);
         return box;
     }
-    FrameworkElement Choice(Panel rows,string name,string[] values,int selected,Action<int> set,string[] labels=null){
+    static void MoveThumb(FrameworkElement thumb,bool on,bool moving){
+        // Alignment changes immediately. Preserve the in-flight position until the next WPF tick.
+        double from=thumb.RenderTransform.Value.OffsetX+(on?-19:19);
+        if(!moving || Math.Abs(from)<.01){thumb.RenderTransform=Transform.Identity;return;}
+        var offset=new TranslateTransform(from,0);
+        thumb.RenderTransform=offset;
+        offset.BeginAnimation(TranslateTransform.XProperty,Glide(from,0,155));
+    }
+    FrameworkElement Choice(Panel rows,string name,string[] values,int selected,Action<int> set,Geometry[] icons=null){
         var options=new StackPanel{Orientation=Orientation.Horizontal};
         KeyboardNavigation.SetDirectionalNavigation(options,KeyboardNavigationMode.Cycle);
         for(int i=0;i<values.Length;i++){
             int index=i;
             var option=new RadioButton{Content=values[i],IsChecked=i==selected,Margin=new Thickness(i==0?0:3,0,0,0)};
-            if(labels!=null){
-                option.FontSize=18;option.Padding=new Thickness(14,2,14,2);
-                option.ToolTip=labels[i];
+            if(icons!=null){
+                option.Content=Tabler.ButtonSymbol(icons[i],14);
+                option.Padding=new Thickness(14,2,14,2);
+                option.ToolTip=values[i];
             }
-            AutomationProperties.SetName(option,name+" · "+(labels==null?values[i]:labels[i]));
+            AutomationProperties.SetName(option,name+" · "+values[i]);
             option.Checked+=delegate{set(index);Persist();};
             options.Children.Add(option);
         }
@@ -329,7 +328,8 @@ sealed partial class Motion {
         var brightness=RangeOption(rows,"Яркость кромки",15,115,5,(int)Math.Round(intensity*100),
             n=>Math.Round(n/1.15)+"%",n=>{intensity=n/100.0;play();});
         refresh=delegate{
-            bool moving=animate.IsChecked==true;
+            bool moving=SettingsMotion;
+            if(!moving)SettlePage((FrameworkElement)preferences.FindName("page"));
             edge.IsEnabled=moving;edge.Opacity=moving || SystemParameters.HighContrast?1:.57;
             brightness.IsEnabled=moving && color;brightness.Opacity=brightness.IsEnabled || SystemParameters.HighContrast?1:.57;
             replay.Visibility=brightness.IsEnabled?Visibility.Visible:Visibility.Collapsed;
@@ -443,8 +443,8 @@ sealed partial class Motion {
         bool extra=index==ShortcutMap.Extra;
         string name=labels[index],standard=ShortcutMap.Defaults[index];
         var entry=new Button{MinWidth=132,MaxWidth=207};
-        var reset=new Button{Content="↺",ToolTip="Вернуть "+ShortcutLabel(standard),FontSize=19};
-        var remove=new Button{Content="×",ToolTip="Убрать сочетание",FontSize=19};
+        var reset=new Button{Content=Tabler.ButtonSymbol(Tabler.Refresh,16),ToolTip="Вернуть "+ShortcutLabel(standard)};
+        var remove=new Button{Content=Tabler.ButtonSymbol(Tabler.Close,12),ToolTip="Убрать сочетание"};
         foreach(var b in new[]{reset,remove}){
             b.Width=36;b.Padding=new Thickness(0);b.Margin=new Thickness(5,0,0,0);
             b.Background=Brushes.Transparent;
@@ -586,8 +586,8 @@ sealed partial class Motion {
         };
         RangeOption(thumb,"Время показа",0,10000,200,Shots.PreviewMs,n=>n==0?"Выкл.":(n/1000).ToString("0.#")+" с",
             n=>{Shots.PreviewMs=n;update();});
-        corner=Choice(thumb,"Угол экрана",new[]{"↘","↙","↗","↖"},Shots.Corner,i=>Shots.Corner=i,
-            new[]{"Справа внизу","Слева внизу","Справа вверху","Слева вверху"});
+        corner=Choice(thumb,"Угол экрана",new[]{"Справа внизу","Слева внизу","Справа вверху","Слева вверху"},Shots.Corner,i=>Shots.Corner=i,
+            new[]{Tabler.ArrowDownRight,Tabler.ArrowDownLeft,Tabler.ArrowUpRight,Tabler.ArrowUpLeft});
         pass=Switch(thumb,"Пропускать клики сквозь миниатюру",quiet,b=>quiet=b,"Миниатюру нельзя будет открыть или перетащить.");
         update();
     }

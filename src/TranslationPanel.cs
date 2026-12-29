@@ -1,10 +1,10 @@
 using System;
+using ScreenPick;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -41,13 +41,6 @@ sealed partial class Motion {
         AutomationProperties.SetAutomationId(element,TranslationPanelId+"."+action);
         AutomationProperties.SetName(element,label);
         TranslationHelp(element,label);
-    }
-    static Path TranslationIcon(string geometry,int size=15){
-        var icon=new Path{Data=Geometry.Parse(geometry),Width=size,Height=size,StrokeThickness=1.65,
-            Stretch=Stretch.Uniform,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-            StrokeLineJoin=PenLineJoin.Round,IsHitTestVisible=false};
-        icon.SetBinding(Shape.StrokeProperty,new Binding("Foreground"){RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(Button),1)});
-        return icon;
     }
     static TextBlock TranslationPanelLabel(string title){
         return new TextBlock{Text=title,FontSize=13.5,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
@@ -91,7 +84,7 @@ sealed partial class Motion {
         translationLanguageLabel=TranslationPanelLabel("Русский");
         var languageContent=new StackPanel{Orientation=Orientation.Horizontal};
         languageContent.Children.Add(translationLanguageLabel);
-        var arrow=TranslationIcon("M 4 11 L 8 7 L 12 11",10);
+        var arrow=Tabler.ButtonSymbol(Tabler.ChevronUp,10);
         arrow.Margin=new Thickness(6,1,0,0);
         languageContent.Children.Add(arrow);
         translationLanguageButton=TranslationPanelButton("Language","Язык перевода",languageContent,94,
@@ -106,30 +99,29 @@ sealed partial class Motion {
         detailsContent.Children.Add(translationDetailsLabel);
         detailsContent.Children.Add(translationOverflowDot);
         translationDetailsButton=TranslationPanelButton("Details","Весь текст",detailsContent,90,ToggleTranslationDetails);
-        translationCopyButton=TranslationPanelButton("Copy","Копировать",TranslationIcon("M 6 15 H 3 V 3 H 15 V 6 M 7 7 H 19 V 19 H 7 Z"),
+        translationCopyButton=TranslationPanelButton("Copy","Копировать",Tabler.ButtonSymbol(Tabler.Copy,15),
             TranslationHitSize,CopyScreenTranslation);
         foreach(var item in new UIElement[]{translationOriginalButton,translationResultButton,translationLanguageButton})
             translationFullActions.Children.Add(item);
         foreach(var item in new UIElement[]{translationDetailsButton,translationCopyButton,separator})
             translationTools.Children.Add(item);
-        var more=TranslationIcon("M 2 9 H 2.05 M 8 9 H 8.05 M 14 9 H 14.05");
-        more.StrokeThickness=3;
+        var more=Tabler.ButtonSymbol(Tabler.Dots,16);
         var stop=new Grid();
-        stop.Children.Add(TranslationIcon("M 10 2 A 8 8 0 1 0 10.1 2 Z",18));
-        var square=new Rectangle{Width=8,Height=8,RadiusX=1.5,RadiusY=1.5};
+        stop.Children.Add(Tabler.ButtonSymbol(Tabler.Circle,18));
+        var square=new Path{Style=null,Data=Tabler.Square,Width=8,Height=8,Stretch=Stretch.Uniform};
         square.SetResourceReference(Shape.FillProperty,"InkColor");
         stop.Children.Add(square);
         translationMoreButton=TranslationPanelButton("More","Действия с переводом",more,
             TranslationHitSize,()=>OpenTranslationMenu(translationMoreButton,true));
         translationStopButton=TranslationPanelButton("Stop","Остановить перевод",stop,
             TranslationHitSize,StopScreenTranslation);
-        translationRetryButton=TranslationPanelButton("Retry","Повторить пропущенное",TranslationIcon("M 15 5 A 7 7 0 1 0 16 13 M 16 1 V 6 H 11"),
+        translationRetryButton=TranslationPanelButton("Retry","Повторить пропущенное",Tabler.ButtonSymbol(Tabler.Refresh,15),
             TranslationHitSize,()=>TranslatePage(panelLanguage,true));
-        translationCloseButton=TranslationPanelButton("Close","Скрыть перевод экрана",TranslationIcon("M 4 4 L 15 15 M 15 4 L 4 15",14),
+        translationCloseButton=TranslationPanelButton("Close","Скрыть перевод экрана",Tabler.ButtonSymbol(Tabler.Close,13),
             TranslationHitSize,ClearSelection);
 
         translationInfoButton=TranslationPanelButton("Status","Состояние перевода",
-            TranslationIcon("M 10 3 A 7 7 0 1 0 10.1 3 M 10 9 V 14 M 10 6.5 H 10.1"),TranslationHitSize,
+            Tabler.ButtonSymbol(Tabler.InfoCircle,16),TranslationHitSize,
             OpenTranslationStatus);
         translationActivity=new Grid{Width=TranslationHitSize,Background=Brushes.Transparent};
         translationDivider=new Rectangle{Width=1,Height=18};

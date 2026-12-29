@@ -116,6 +116,13 @@ sealed partial class Motion {
             }
             return 9;
         }
+        bool SearchIcon(int px){return px/dpi-left<DockFieldX+35;}
+        Forms.Cursor PanelCursor(int px,int py){
+            int hit=Hit(px,py);
+            if(hit<0)return Forms.Cursors.Cross;
+            if(hit==9)return Forms.Cursors.Arrow;
+            return hit==6 && !SearchIcon(px)?Forms.Cursors.IBeam:Forms.Cursors.Hand;
+        }
         bool InPanelClip(int x,int y){return panelClip==IntPtr.Zero || PtInRegion(panelClip,x,y);}
         bool HitRow(PanelRow row,int py,double center){
             return row.Blend>(1<<24) && py>=D(row.Top) && py<D(row.Top+41) && InPanelClip(D(center),D(row.Top+20.5));
@@ -131,7 +138,7 @@ sealed partial class Motion {
                 int hit=Hit(px,py);
                 if(pressed==hit && hit<9){
                     if(hit==8)Cancel();
-                    else if(hit==6){if(px/dpi-left<DockFieldX+35)enter=true;}
+                    else if(hit==6){if(SearchIcon(px))enter=true;}
                     else chosen=hit;
                 }
                 pressed=-1;ReleaseCapture();EndInteraction();
@@ -187,6 +194,11 @@ sealed partial class Motion {
             Layer(dc,2,left+DockFieldX+fieldWidth,optionsRow.Top,OptionLayerWidth,41,optionsRow.Blend);
             RestoreDC(dc,saved);
             paintedTop=y;paintedPanel=true;
+            // A button can appear under a stationary pointer without WM_SETCURSOR.
+            if(!settledPanel && button==0 && !cancelled && buffer!=null &&
+                lastMouse.X>=area.l && lastMouse.X<area.r && lastMouse.Y>=area.t && lastMouse.Y<area.b &&
+                GetForegroundWindow()==Handle)
+                SetCursor(PanelCursor(lastMouse.X,lastMouse.Y).Handle);
         }
 
         // Resample the same premultiplied textures as EdgeLight, only along the narrow perimeter.

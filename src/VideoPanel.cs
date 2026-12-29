@@ -13,7 +13,7 @@ sealed partial class Motion {
     Border videoBar;
     WrapPanel monitors;
     Button screenVideo,systemSound,micSound;
-    System.Windows.Shapes.Path systemSlash,micSlash;
+    System.Windows.Shapes.Path systemIcon,micIcon;
     TextBlock soundState;
 
     void InitVideoPanel(){
@@ -22,8 +22,8 @@ sealed partial class Motion {
         screenVideo=Btn("screenVideo");
         systemSound=Btn("systemSound");
         micSound=Btn("micSound");
-        systemSlash=Get<System.Windows.Shapes.Path>("systemSlash");
-        micSlash=Get<System.Windows.Shapes.Path>("micSlash");
+        systemIcon=Get<System.Windows.Shapes.Path>("systemIcon");
+        micIcon=Get<System.Windows.Shapes.Path>("micIcon");
         soundState=Get<TextBlock>("soundState");
         screenVideo.Click+=delegate{StartWholeScreenVideo();};
         screenVideo.MouseEnter+=delegate{PreviewMonitor(true);};
@@ -57,15 +57,16 @@ sealed partial class Motion {
         PositionVideoBar();
         BuildMonitorChips();
         if(videoBar.Visibility!=Visibility.Visible){
-            videoBar.Visibility=Visibility.Visible;
-            if(animate.IsChecked==true){
-                var move=(TranslateTransform)videoBar.RenderTransform;
-                move.BeginAnimation(TranslateTransform.YProperty,Glide(-6,0,180));
-                videoBar.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,180));
+            var move=(TranslateTransform)videoBar.RenderTransform;
+            if(animate.IsChecked==true && Shots.MotionAllowed){
+                Shots.StartMotion(move,TranslateTransform.YProperty,Glide(-6,0,180));
+                Shots.StartMotion(videoBar,UIElement.OpacityProperty,Glide(0,1,180));
             }else{
+                move.BeginAnimation(TranslateTransform.YProperty,null);
                 videoBar.BeginAnimation(UIElement.OpacityProperty,null);
                 videoBar.Opacity=1;
             }
+            videoBar.Visibility=Visibility.Visible;
         }
         UpdateSoundUi();
     }
@@ -142,8 +143,8 @@ sealed partial class Motion {
         if(systemSound==null)return;
         systemSound.Tag=soundSystem?"active":null;
         micSound.Tag=soundMic?"active":null;
-        systemSlash.Visibility=soundSystem?Visibility.Collapsed:Visibility.Visible;
-        micSlash.Visibility=soundMic?Visibility.Collapsed:Visibility.Visible;
+        systemIcon.Data=soundSystem?ScreenPick.Tabler.Volume:ScreenPick.Tabler.VolumeOff;
+        micIcon.Data=soundMic?ScreenPick.Tabler.Microphone:ScreenPick.Tabler.MicrophoneOff;
         const string sysTip="Звук компьютера — всё, что звучит на устройстве вывода по умолчанию, включая другие приложения";
         const string micTip="Микрофон по умолчанию";
         systemSound.ToolTip=sysTip+(soundSystem?" (вкл.)":" (выкл.)");

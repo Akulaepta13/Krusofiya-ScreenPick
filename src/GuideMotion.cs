@@ -15,6 +15,7 @@ sealed partial class Motion {
         static readonly int[] Ends={2930,6800,3300,3620,3540,3310,7430};
         readonly BitmapSource photo;
         readonly bool effects;
+        readonly double lightLevel;
         readonly EdgeLight light=new EdgeLight{Width=1120,Height=630};
         readonly Selection area=new Selection{Width=1120,Height=630};
         readonly Border shade=new Border{Width=1120,Height=630,Opacity=0,Background=Dark};
@@ -32,7 +33,7 @@ sealed partial class Motion {
         static readonly Typeface Font=new Typeface("Segoe UI Semibold");
         static readonly Brush Dark=Paint(16,24,42), Glass=new LinearGradientBrush(Color.FromRgb(27,48,71),Color.FromRgb(48,38,56),12), Ice=Paint(145,216,255),
             Mark=Paint(58,154,255,126), Soft=Paint(255,255,255,34);
-        static readonly Pen Hair=Line(Paint(220,238,255,114),2), White=Line(Brushes.White,2.3),
+        static readonly Pen Hair=Line(Paint(220,238,255,114),2), White=Line(Brushes.White,2.3), IconPen=Line(Brushes.White,1.5),
             Outline=Line(Dark,2.7), Highlight=Line(Ice,3);
         static readonly Geometry Pointer=Geometry.Parse("M0,0 V32 L8,24 L15,39 L21,36 L14,21 L26,21 Z"),
             Enter=Geometry.Parse("M21 5 V14 H3 M9 8 L3 14 L9 20");
@@ -47,6 +48,7 @@ sealed partial class Motion {
         internal GuideMotion(Canvas canvas,ImageSource image,bool effects,Motion app,ScaleTransform progress){
             this.progress=progress;
             this.effects=effects;
+            lightLevel=app.color ? .86*app.intensity : 0;
             photo=(BitmapSource)image;
             crop=new ImageBrush(photo){Viewbox=new Rect(Peak.X/1120,Peak.Y/630,Peak.Width/1120,Peak.Height/630)};
             crop.Freeze();
@@ -61,7 +63,7 @@ sealed partial class Motion {
             canvas.Children.Add(shade);canvas.Children.Add(area);canvas.Children.Add(this);canvas.Children.Add(light);
             canvas.Unloaded+=delegate{Stop();};
             canvas.IsVisibleChanged+=delegate{
-                if(!canvas.IsVisible && watch.IsRunning){Finish();Frame(Ends[scene]);}
+                if(!canvas.IsVisible && watch.IsRunning){Finish();Still();}
             };
         }
         protected override int VisualChildrenCount{get{return 1;}}
@@ -82,7 +84,8 @@ sealed partial class Motion {
             }
             Visibility=Visibility.Visible;
             if(!effects || !SystemParameters.ClientAreaAnimation){Still();return;}
-            watch.Restart();light.Play(1);
+            watch.Restart();
+            if(lightLevel>0)light.Play(lightLevel);
             CompositionTarget.Rendering+=Tick;
             Frame(0);
         }
@@ -129,7 +132,7 @@ sealed partial class Motion {
         }
         static void Symbol(DrawingContext dc,Geometry icon,double x,double y,double scale=1.5,Pen pen=null){
             dc.PushTransform(new MatrixTransform(scale,0,0,scale,x-12*scale,y-12*scale));
-            dc.DrawGeometry(null,pen??White,icon);dc.Pop();
+            dc.DrawGeometry(null,pen??IconPen,icon);dc.Pop();
         }
         void CursorAt(DrawingContext dc,Point at,double press,bool right=false,bool shift=false){
             double k=.91-.07*press;
@@ -195,7 +198,8 @@ sealed partial class Motion {
             var tip=Travel(from,to,Blend(t,3270,3800),-3);
             dc.PushOpacity(Blend(t,1950,2090));
             dc.DrawImage(poses[t<2640?0:t<4460?1:2],Screen);
-            dc.DrawRectangle(wide,null,new Rect(155,71,Wide.Width,Wide.Height));
+            // GuideArt measures the real editor at 960 × 540, shown here at 1120 × 630.
+            dc.DrawRectangle(wide,null,new Rect(146.15,73.5,893.03,491.17));
             if(t>=3270){
                 var arrow=Editor.Arrow(from,tip,5.83,Carmine);
                 if(arrow!=null)dc.DrawDrawing(arrow);
@@ -212,9 +216,9 @@ sealed partial class Motion {
                 dc.DrawText(line,new Point(at.X+11,at.Y+3));
             }
             dc.Pop();
-            var cursor=Travel(Wide.BottomRight,new Point(42,172),Blend(t,2090,2560),28);
+            var cursor=Travel(Wide.BottomRight,new Point(33,141),Blend(t,2090,2560),28);
             cursor=Travel(cursor,from,Blend(t,2730,3190),-19);
-            if(t>=3270)cursor=Travel(tip,new Point(42,218),Blend(t,3960,4380),-10);
+            if(t>=3270)cursor=Travel(tip,new Point(33,239),Blend(t,3960,4380),-10);
             cursor=Travel(cursor,at,Blend(t,4550,5000),12);
             cursor=Travel(cursor,new Point(722,391),Blend(t,5170,5490),6);
             CursorAt(dc,cursor,Hold(t,2620,2700)+Hold(t,3250,3820)+Hold(t,4440,4520)+Hold(t,5070,5140));

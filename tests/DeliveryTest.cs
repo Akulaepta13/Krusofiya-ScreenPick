@@ -84,8 +84,17 @@ internal static class DeliveryTest {
         return Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.IsVisible && w.FindName("stage") is Canvas);
     }
     static IntPtr Handle(Window w){return new WindowInteropHelper(w).Handle;}
+    static IEnumerable<Grid> Cards(Window w){
+        return ((Canvas)w.Content).Children.OfType<Grid>().Where(g=>g.Tag is Shots.ThumbCard);
+    }
+    static Grid Facing(Window w){return Cards(w).OrderByDescending(g=>Panel.GetZIndex(g)).First();}
     static Pixel Center(Window w){
-        var p=w.PointToScreen(new Point(w.ActualWidth*.5,w.ActualHeight*.5));
+        FrameworkElement surface=w.Title=="ScreenPick" && w.Content is Canvas?(FrameworkElement)Facing(w):w;
+        var p=surface.PointToScreen(new Point(surface.ActualWidth*.5,surface.ActualHeight*.5));
+        return new Pixel((int)p.X,(int)p.Y);
+    }
+    static Pixel WindowPosition(Window w){
+        var p=w.PointToScreen(new Point());
         return new Pixel((int)p.X,(int)p.Y);
     }
     static async Task Click(Window at,Window recipient,FrameworkElement target=null){
@@ -106,19 +115,18 @@ internal static class DeliveryTest {
         var w=Popup<Canvas>();
         Check(w!=null,"thumbnail displayed "+i);
         var body=(Canvas)w.Content;
-        var facing=(Border)body.Children[body.Children.Count-1];
+        var facing=Cards(w).Single(g=>Match(((Shots.ThumbCard)g.Tag).Shot.Image,i));
         if(Shots.Animate && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && Shots.PreviewMs>=400){
             double side=(Shots.Corner&1)==0?1:-1;
             double vertical=Shots.Corner<2?1:-1;
-            var center=Center(w);
+            var position=WindowPosition(w);
             double x=side*facing.RenderTransform.Value.OffsetX;
             double y=vertical*facing.RenderTransform.Value.OffsetY;
             double scale=facing.RenderTransform.Value.M11,opacity=facing.Opacity;
-            Check(x>(1-scale)*facing.ActualWidth*.5 && x<=body.Margin.Left &&
-                y>0 && y<=body.Margin.Top &&
-                scale>0 && scale<1 && opacity>0 && opacity<1,"thumbnail starts inside corner "+i);
-            Check(body.RenderTransform.Value.IsIdentity && body.Children.Cast<Border>().Take(body.Children.Count-1)
-                .All(card=>card.RenderTransform.Value.IsIdentity && card.Opacity==1),"rear cards remain still");
+            Check(x>0 && x<=4.01 && y>0 && y<=8.01 &&
+                scale==1 && opacity>0 && opacity<1,"thumbnail starts inside corner "+i);
+            Check(body.RenderTransform.Value.IsIdentity && Cards(w).Where(g=>g!=facing)
+                .All(rear=>rear.RenderTransform.Value.IsIdentity && rear.Opacity==1),"earlier shots remain still");
             int positions=0;
             var clock=Stopwatch.StartNew();
             while(!facing.RenderTransform.Value.IsIdentity && clock.ElapsedMilliseconds<Shots.PreviewMs){
@@ -127,17 +135,23 @@ internal static class DeliveryTest {
                 double next=side*frame.OffsetX,nextY=vertical*frame.OffsetY;
                 if(next<x)positions++;
                 if(next<0 || next>x || nextY<0 || nextY>y || frame.M11<scale ||
-                    frame.M22!=frame.M11 || facing.Opacity<opacity || Center(w)!=center)throw new Exception("unstable entrance");
+                    frame.M22!=frame.M11 || facing.Opacity<opacity || WindowPosition(w)!=position)throw new Exception("unstable entrance");
                 x=next;y=nextY;scale=frame.M11;opacity=facing.Opacity;
             }
             Check(facing.RenderTransform.Value.IsIdentity && opacity==1 && positions>1,
                 "settled at target, samples "+positions+", ms "+clock.ElapsedMilliseconds);
         }else Check(facing.RenderTransform.Value.IsIdentity && facing.Opacity==1,"no motion when disabled");
-        await Until(()=>GetClipboardSequenceNumber()!=seq,"clipboard update "+i);
-        await Task.Delay(80);
+        // Windows can change the sequence before the producer has flushed the data.
+        // Opening it from the test at that point competes with the operation under test.
+        var shot=((Shots.ThumbCard)facing.Tag).Shot;
+        await Until(()=>shot.Pending.IsCompleted,"delivery completed "+i);
+        Check(shot.Pending.Status==TaskStatus.RanToCompletion && !Shots.CanRetry &&
+            GetClipboardSequenceNumber()!=seq,"clipboard update "+i);
         Check(Match(Clipboard.GetImage(),i),"Bgr32 clipboard pixels "+i);
         Check(GetForegroundWindow()==Handle(fixture),"preview preserves focus "+i);
-        Check(Math.Abs(body.ActualWidth-facing.ActualWidth)<=1,"card occupies the entire click width");
+        Check(body.Background==null && body.Children.OfType<StackPanel>().All(p=>p.Visibility==Visibility.Collapsed),
+            "reserved canvas has no background and the unhovered pin is absent");
+        facing=Facing(w);
         foreach(double edge in new[]{3.0,facing.ActualWidth-3}){
             var p=facing.PointToScreen(new Point(edge,facing.ActualHeight*.5));
             Check(WindowFromPoint(new Pixel((int)p.X,(int)p.Y))==Handle(quiet?fixture:w),"horizontal hit bounds "+i);
@@ -150,6 +164,30 @@ internal static class DeliveryTest {
         Check(Shots.Hide(),"preview hidden for next capture");
         DwmFlush();
         Check(!IsWindowVisible(h) && WindowFromPoint(p)==Handle(fixture) && Popup<Canvas>()==null,"underlying window exposed");
+    }
+    static async Task ExpiryMotion(){
+        if(!Shots.MotionAllowed)return;
+        int duration=Shots.PreviewMs;
+        try{
+            Shots.PreviewMs=650;
+            Shots.Preview(new Shots.Shot(Frame(1)),false);
+            var window=Popup<Canvas>();
+            var bottom=(Shots.ThumbCard)Facing(window).Tag;
+            await Task.Delay(205);
+            Shots.PreviewMs=1700;
+            Shots.Preview(new Shots.Shot(Frame(2)),false);
+            var upper=Cards(window).Select(g=>(Shots.ThumbCard)g.Tag).Single(c=>c!=bottom);
+            await Until(()=>upper.Face.RenderTransform.Value.IsIdentity,"folded stack entrance settles");
+            double before=upper.Face.PointToScreen(new Point()).Y;
+            await Until(()=>bottom.Face!=null && bottom.Face.Opacity>.1 && bottom.Face.Opacity<.9,
+                "first preview visibly fades before leaving");
+            await Until(()=>bottom.Face==null && !upper.Face.RenderTransform.Value.IsIdentity,
+                "the other card is still moving when the fade finishes");
+            await Until(()=>upper.Face.RenderTransform.Value.IsIdentity,"remaining preview settles at the corner");
+            Check(upper.Face.PointToScreen(new Point()).Y>before+2 && GetForegroundWindow()==Handle(fixture),
+                "expiry moves a card toward the corner without taking focus");
+            await Until(()=>Popup<Canvas>()==null,"last preview fades and closes the window");
+        }finally{Shots.PreviewMs=duration;}
     }
     static async Task Series(){
         Shots.ClipboardOnly=true;
@@ -169,35 +207,58 @@ internal static class DeliveryTest {
             w=await Capture(i,false);
             var corner=Center(w);var mid=Center(fixture);
             Check((corner.X<mid.X)==((Shots.Corner&1)!=0) && (corner.Y<mid.Y)==(Shots.Corner>=2),"thumbnail corner "+Shots.Corner);
-            var stack=((Canvas)w.Content).Children.Cast<Border>().Reverse().ToList();
-            var front=(Grid)stack[0].Child;
-            var frame=(ImageBrush)((Border)front.Children[0]).Background;
-            var series=(List<Shots.Shot>)typeof(Shots).GetField("series",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
-            Check(stack.Count==Math.Min(i,3) && stack.Skip(1).All(b=>b.Child==null && b.Background is SolidColorBrush) &&
-                Match((BitmapSource)frame.ImageSource,i) && frame.Stretch==Stretch.Uniform &&
-                series.Count==stack.Count && series.Select((s,j)=>Match(s.Image,i-j)).All(v=>v),
-                "latest thumbnail and ordered source images "+i+" count "+stack.Count);
-            double gap=Shots.Corner<2?((Canvas)w.Content).ActualHeight-Canvas.GetTop(stack[0])-stack[0].ActualHeight:Canvas.GetTop(stack[0]);
-            Check(Math.Abs(gap)<=1,"stack grows away from anchor");
+            var stack=Cards(w).OrderByDescending(g=>Panel.GetZIndex(g)).ToArray();
+            Check(stack.Length==Math.Min(i,3),"only three recent thumbnails remain "+i);
+            for(int j=0;j<stack.Length;j++){
+                var frame=(ImageBrush)stack[j].Children.OfType<Border>().Single(b=>b.Background is ImageBrush).Background;
+                Check(Match((BitmapSource)frame.ImageSource,i-stack.Length+1+j) && frame.Stretch==Stretch.UniformToFill &&
+                    ReferenceEquals(frame.ImageSource,((Shots.ThumbCard)stack[j].Tag).Shot.Image),
+                    "original snapshot rendered and retained at its stack index "+j);
+                Check(stack[j].Width==stack[0].Width && stack[j].Height==stack[0].Height &&
+                    Math.Abs(Canvas.GetLeft(stack[j])-Canvas.GetLeft(stack[0])-((Shots.Corner&1)==0?-10:10)*j)<.01 &&
+                    Math.Abs(Canvas.GetTop(stack[j])-Canvas.GetTop(stack[0])-(Shots.Corner<2?-10:10)*j)<.01,
+                    "folded shots extend toward the center from the oldest anchor");
+            }
         }
         Shots.Corner=0;
         await Until(()=>Popup<Canvas>()==null,"automatic fade and close");
+        await ExpiryMotion();
         Shots.Animate=false;
         w=await Capture(5,true);
-        Check(((Canvas)w.Content).Children.Cast<Border>().All(b=>!b.HasAnimatedProperties && b.RenderTransform.Value.IsIdentity),
+        Check(Cards(w).All(b=>!b.HasAnimatedProperties && b.RenderTransform.Value.IsIdentity),
             "disabled preview motion");
-        Check(((Canvas)w.Content).Children.Count==1,"new series starts at one");
+        Check(Cards(w).Count()==1 && ((Canvas)w.Content).Children.Count==1,"quiet series starts at one without a pin");
         int before=clicks;
         await Click(w,fixture);
         Check(clicks==before+1 && GetForegroundWindow()==Handle(fixture) && EditorWindow()==null && w.IsVisible,
             "quiet preview passes click without activation");
         Hide(w);
+        // The next interactive preview reuses this corner. Leave the click-through target first.
+        Forms.Cursor.Position=Center(fixture);
+        await Task.Delay(75);
         Shots.Animate=true;
         w=await Capture(6,false);
-        await Click(w,w);
+        w=await Capture(7,false);
+        var baseCard=Facing(w);
+        var basePosition=baseCard.PointToScreen(new Point());
+        Forms.Cursor.Position=Center(w);
+        var pin=((Canvas)w.Content).Children.OfType<StackPanel>().Single();
+        await Until(()=>pin.Visibility==Visibility.Visible && Cards(w).Count()==2 &&
+            Cards(w).All(c=>c.RenderTransform.Value.IsIdentity) && Cards(w).Any(c=>Canvas.GetTop(c)<Canvas.GetTop(baseCard)),
+            "hover reveals both live images and a single pin");
+        Check(baseCard.PointToScreen(new Point())==basePosition && GetForegroundWindow()==Handle(fixture),
+            "hover does not move the anchor or activate the preview");
+        var selected=Cards(w).OrderBy(c=>Canvas.GetTop(c)).First();
+        Check(Match(((Shots.ThumbCard)selected.Tag).Shot.Image,7),"newer source is on top after hover");
+        await Click(w,w,selected);
         await Until(()=>EditorWindow()!=null && EditorWindow().IsActive,"interactive preview opens editor");
         var editor=EditorWindow();
-        Check(((StackPanel)editor.FindName("gallery")).Children.Count==2,"editor shows both images");
+        var gallery=(StackPanel)editor.FindName("gallery");
+        var firstPreview=((Grid)((Button)gallery.Children[0]).Content).Children.OfType<Image>().Single();
+        Check(gallery.Children.Count==2 && ((BitmapSource)firstPreview.Source).PixelWidth>0,
+            "editor receives both interactive frames in its gallery");
+        var stage=(Canvas)editor.FindName("stage");
+        Check(Math.Abs(stage.Width/stage.Height-(256.0+7)/144)<.001,"clicked frame is active");
         editor.Close();
         Forms.Cursor.Position=Center(fixture);
         fixture.Activate();
@@ -205,7 +266,8 @@ internal static class DeliveryTest {
         var current=Handle(Popup<Canvas>());
         Check(Shots.Hide() && !IsWindowVisible(current) &&
             GetForegroundWindow()==Handle(fixture),"new capture cancels entry and preserves focus");
-        await Until(()=>!Shots.Busy,"cancelled animation did not cancel delivery");
+        await Until(()=>!Shots.Working,"delivery finished after hiding the preview");
+        Check(!Shots.CanRetry && Match(Clipboard.GetImage(),6),"cancelled animation did not cancel delivery");
     }
     static async Task LongDrag(){
         Shots.ClipboardOnly=true;
@@ -254,7 +316,9 @@ internal static class DeliveryTest {
                 string path=Directory.GetFiles(Shots.Folder,"*.png").Single();
                 using(var f=File.OpenRead(path))Check(Match(BitmapFrame.Create(f),7),"disk save succeeds under clipboard lock");
                 var labels=((StackPanel)((Border)RecoveryNotice().Content).Child).Children.OfType<TextBlock>();
-                Check(labels.Any(t=>t.Text.Contains(Path.GetFileName(path))),"notice identifies the saved PNG");
+                Check(labels.Any(t=>t.Text=="PNG сохранён") &&
+                    labels.All(t=>!t.Text.Contains(Path.GetFileName(path)) && !t.Text.Contains(Shots.Folder)),
+                    "notice confirms the saved PNG without exposing a file name or folder");
             } finally {stop.Set();holder.WaitForExit(1000);}
             Check(holder.HasExited && holder.ExitCode==0,"clipboard released");
         }
@@ -378,6 +442,12 @@ internal static class DeliveryTest {
             await Task.Delay(160);
             Check(seq==GetClipboardSequenceNumber() && Directory.GetFiles(dir).Length==0,"local open and close does not export");
             fixture.Activate();
+            if(GetForegroundWindow()!=Handle(fixture)){
+                // Closing the unowned editor may return focus to another application.
+                fixture.Topmost=true;
+                try{await Click(fixture,fixture);}finally{fixture.Topmost=false;}
+            }
+            Check(GetForegroundWindow()==Handle(fixture),"fixture owns focus before the first preview");
             await LongDrag();
             await Series();
             Check(Directory.GetFiles(dir).Length==0,"clipboard-only series leaves no files");

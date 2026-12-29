@@ -26,8 +26,35 @@ sealed partial class Motion {
         host.Left=-20000;host.Top=-16000;animate.IsChecked=true;
         try{
             host.Show();EnterBar();
+            var entry=dock.Clip;
             input.Text="2026";
+            if(entry!=null && dock.Clip!=entry)throw new Exception("typing cut short the toolbar reveal");
             await Task.Delay(450);
+            QuietBar(true);
+            await Task.Delay(48);
+            QuietBar(true,true);
+            if(Math.Abs(dock.Opacity-.32)>.001 || Math.Abs(dock.RenderTransform.Value.OffsetY+6)>.001)
+                throw new Exception("stale toolbar clock overrides the incoming selection");
+            QuietBar(false,true);
+            foreach(bool edge in new[]{false,true}){
+                side=edge;region=Rect.Empty;
+                BeforeSearch();pending=true;Gather(++serial);
+                await Task.Delay(232);
+                if(sheet.Clip==null)throw new Exception("missed the partial search reveal");
+                var bounds=sheet.Clip.Bounds;
+                double opacity=page.Opacity;
+                Escape();
+                if(sheet.Clip==null || sheet.Clip.Bounds!=bounds || Math.Abs(page.Opacity-opacity)>.001)
+                    throw new Exception("Escape exposed the full page during a partial reveal");
+                await Task.Delay(42);
+                side=false;
+                BeforeSearch();pending=true;Gather(++serial);
+                await Task.Delay(Duration+140);
+                if(!sheet.IsHitTestVisible || sheet.Clip!=null || page.Opacity!=1 || token.IsVisible)
+                    throw new Exception("cancelled transition damaged the next search");
+                Escape();await Task.Delay(ReturnMs+130);
+            }
+            Console.WriteLine("PASS interrupted toolbar and search reveals, immediate reopen");
             var root=Get<Grid>("root");
             var scale=PresentationSource.FromVisual(host).CompositionTarget.TransformToDevice;
             double worst=0;
@@ -45,6 +72,17 @@ sealed partial class Motion {
             int x=w/2,y=h/2;
             await CheckSearchLayout(new Drawing.Rectangle(-x,0,w,h),new Drawing.Rectangle(-x,0,x,h),new Drawing.Rectangle(0,60,w-x,h-60));
             await CheckSearchLayout(new Drawing.Rectangle(0,-y,w,h),new Drawing.Rectangle(150,-y,w-300,y),new Drawing.Rectangle(0,0,w,h-y));
+            SelectMode("video");
+            if(Shots.MotionAllowed && (videoBar.Opacity!=0 || videoBar.RenderTransform.Value.OffsetY!=-6))
+                throw new Exception("video bar exposed its final frame before the entrance");
+            await Task.Delay(310);
+            SelectMode("video");
+            if(!videoBar.IsVisible || videoBar.Opacity!=1 || videoBar.RenderTransform.Value.OffsetY!=0)
+                throw new Exception("repeat selection restarted the video toolbar");
+            QuietBar(true,true);
+            if(videoBar.Opacity!=dock.Opacity || videoBar.Opacity!=.32)throw new Exception("video remained bright over the selection");
+            QuietBar(false,true);
+            Console.WriteLine("PASS video entrance, repeat selection and immediate dimming");
         }finally{host.Close();}
     }
     async Task CheckSearchLayout(Drawing.Rectangle desk,Drawing.Rectangle a,Drawing.Rectangle b){

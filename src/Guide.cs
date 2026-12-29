@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -17,9 +16,7 @@ sealed partial class Motion {
         }
     }
     bool Guide(Window owner){
-        Window view;
-        using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.xaml"))
-            view=(Window)XamlReader.Load(stream);
+        var view=ScreenPick.WindowMarkup.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Guide.xaml"));
         ScreenPick.KeyboardCue.Track(view);
         if(owner!=null){
             view.Owner=owner;
@@ -60,7 +57,7 @@ sealed partial class Motion {
         var heading=(TextBlock)view.FindName("heading");
         var instruction=(TextBlock)view.FindName("instruction");
         var start=(Button)view.FindName("start");
-        bool effects=animate.IsChecked==true && SystemParameters.ClientAreaAnimation;
+        bool effects=SettingsMotion;
         var demo=new GuideMotion((Canvas)view.FindName("demo"),photo.Source,effects,this,progress);
         var titles=new[]{"Сделайте снимок","Отметьте главное","Скопируйте текст","Найдите по фото",
             "Введите запрос","Переведите экран","Запишите видео"};
@@ -96,9 +93,9 @@ sealed partial class Motion {
             gesture.Text=gestures[index];
             AutomationProperties.SetName(replay,"Повторить демонстрацию. "+titles[index]);
             if(!practicing){
-                if(effects){
+                if(effects && instruction.Opacity==1){
                     Fade(instruction,.3,1,185);
-                    var rise=new TranslateTransform();
+                    var rise=new TranslateTransform(0,5);
                     instruction.RenderTransform=rise;
                     rise.BeginAnimation(TranslateTransform.YProperty,Glide(5,0,205));
                     Fade(gesture,.42,1,155);
@@ -114,7 +111,7 @@ sealed partial class Motion {
             lessons.SelectedIndex=0;
             ((ListBoxItem)lessons.SelectedItem).Focus();
             if(!effects)return;
-            var shift=new TranslateTransform();
+            var shift=new TranslateTransform(0,9);
             body.RenderTransform=shift;
             shift.BeginAnimation(TranslateTransform.YProperty,Glide(9,0,255));
             Fade(body,.2,1,190);

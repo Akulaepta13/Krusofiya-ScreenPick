@@ -27,6 +27,9 @@ namespace ScreenPick {
 
     // Share the action and active tool fills across all windows.
     internal static class WavePalette {
+        internal static string[] GlassColors(bool light){
+            return light?new[]{"#FFC6E9FB","#FCEFF3FA","#FAFFD6C4"}:new[]{"#FA1B3047","#FA1B2337","#FA302638"};
+        }
         internal static void Apply(Window window,bool light,bool high){
             window.Resources["ActiveMode"]=high?(Brush)SystemColors.HighlightBrush:light
                 ?Wash(Color.FromRgb(119,227,242),Color.FromRgb(116,185,250))
@@ -81,7 +84,7 @@ sealed partial class Motion {
         for(int i=0;i<keys.Length;i++)host.Resources[keys[i]]=high?system[i]:converter.ConvertFromString(palette[i]);
         WavePalette.Apply(host,light,high);
         var glass=((LinearGradientBrush)host.FindResource("Glass")).Clone();
-        string[] colors=light?new[]{"#FFC6E9FB","#FCEFF3FA","#FAFFD6C4"}:new[]{"#FA1B3047","#FA1B2337","#FA302638"};
+        var colors=WavePalette.GlassColors(light);
         for(int i=0;i<3;i++)glass.GradientStops[i].Color=high?SystemColors.WindowColor:(Color)ColorConverter.ConvertFromString(colors[i]);
         host.Resources["Glass"]=glass;
         return glass;

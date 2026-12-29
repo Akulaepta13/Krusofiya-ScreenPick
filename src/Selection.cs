@@ -6,7 +6,8 @@ using System.Windows.Media.Imaging;
 sealed class Selection : FrameworkElement {
     readonly ImageBrush pixels=new ImageBrush{ViewportUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
     readonly RectangleGeometry cut=new RectangleGeometry();
-    static readonly Pen white=new Pen(Brushes.White,1.15),outline=new Pen(Brushes.White,1.65),
+    static readonly Pen white=new Pen(Brushes.White,1.15),backing=new Pen(Brushes.Gray,3.15),
+        outline=new Pen(Brushes.White,1.65),
         corners=new Pen(Brushes.White,4){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
     Pen[] halo;
     Brush tint;
@@ -29,6 +30,9 @@ sealed class Selection : FrameworkElement {
     }
     public void Show(BitmapSource source,Rect full,Rect box,bool photo,Brush color,bool wave,bool dragging,Point anchor){
         held=dragging;start=anchor;
+        if(!photo && dragging && !box.IsEmpty){
+            box.Width=Math.Max(1,box.Width);box.Height=Math.Max(1,box.Height);
+        }
         if(box.IsEmpty || box.Width<.5 || box.Height<.5){if(!cut.Rect.IsEmpty)Clear();return;}
         if(pixels.ImageSource!=source)pixels.ImageSource=source;
         if(pixels.Viewport!=full)pixels.Viewport=full;
@@ -90,6 +94,7 @@ sealed class Selection : FrameworkElement {
     protected override void OnRender(DrawingContext dc){
         Rect b=cut.Rect;
         if(b.IsEmpty)return;
+        if(!lens)dc.DrawGeometry(null,backing,cut);
         dc.DrawGeometry(pixels,lens?null:white,cut);
         if(!lens)return;
         double r=cut.RadiusX,a=Math.Min(26,.46*Math.Min(b.Width,b.Height));

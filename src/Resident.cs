@@ -19,6 +19,7 @@ sealed partial class Motion {
     const string SettingsSignal=@"Local\Krusofiya.ScreenPick.Settings";
     const string VideoSignal=@"Local\Krusofiya.ScreenPick.Video";
 #endif
+    const string SetupSignal=SettingsSignal+".Setup";
     const int SleepNormal=41,SleepLocal=42;
 
     static HashSet<string> ReadShotOptions(string[] lines){
@@ -52,6 +53,15 @@ sealed partial class Motion {
     static RegisteredWaitHandle Listen(EventWaitHandle wake,Action action){
         var dispatcher=Dispatcher.CurrentDispatcher;
         return ThreadPool.RegisterWaitForSingleObject(wake,delegate{dispatcher.BeginInvoke(action);},null,Timeout.Infinite,false);
+    }
+    static bool CanExitForSetup(Motion ui){
+        if(Shots.Busy || Shots.PopupVisible)return false;
+        if(ui!=null && (ui.host.IsVisible || ui.translationDownload!=null || ui.applyingUpdate ||
+            ui.installingUpdate || ui.Recording || ui.PrefsOpen && !ui.preferences.IsEnabled))return false;
+        var app=Application.Current;
+        if(app!=null)foreach(Window window in app.Windows)
+            if(ui==null || window!=ui.host && window!=ui.preferences)return false;
+        return true;
     }
 
     static string updateCache {get{return Path.ChangeExtension(settingsFile,"updates");}}
@@ -137,6 +147,7 @@ sealed partial class Motion {
         var apps=ReadShotOptions(settings);
         Action<string> next=null;
         using(var first=new Immediate(settings))
+        using(var setupWake=new EventWaitHandle(false,EventResetMode.AutoReset,SetupSignal))
         using(var bindings=new Hotkeys(null,()=>next("extra")))
         {
             next=value=>{
@@ -153,11 +164,15 @@ sealed partial class Motion {
             var registration=Listen(wake,capture);
             var preferences=Listen(settingsWake,()=>next("settings"));
             var video=Listen(videoWake,()=>next("video"));
+            var setup=Listen(setupWake,delegate{
+                if(loop.Continue && CanExitForSetup(null))loop.Continue=false;
+            });
             bool listening=true;
             Action release=delegate{
                 if(!listening)return;
                 listening=false;
                 registration.Unregister(null);preferences.Unregister(null);video.Unregister(null);
+                setup.Unregister(null);
                 bindings.ReleaseRegistered();
             };
             try{
@@ -440,7 +455,14 @@ sealed partial class Motion {
                 else if(key=="settings")ui.OpenPrefs();
                 else if(key=="video"){if(!ui.Recording)ui.ActivateKey("Win+Shift+R");}
                 else ui.ActivateKey(key);
-            }finally{if(promote)replay();}
+            }finally{
+                if(promote){
+                    // A fast snip or early Escape can complete without showing the capture host.
+                    if(ui==null)Shots.RestorePinned();
+                    else ui.RestorePinnedIfIdle();
+                    replay();
+                }
+            }
         };
         bindings=new Hotkeys(null,()=>dispatch("extra"));
         var settingsWake=new EventWaitHandle(false,EventResetMode.AutoReset,SettingsSignal);
@@ -448,6 +470,12 @@ sealed partial class Motion {
         var video=Listen(videoWake,()=>dispatch("video"));
         var registration=Listen(wake,()=>dispatch("capture"));
         var preferences=Listen(settingsWake,()=>dispatch("settings"));
+        var setupWake=new EventWaitHandle(false,EventResetMode.AutoReset,SetupSignal);
+        var setup=Listen(setupWake,delegate{
+            if(waiting || !CanExitForSetup(ui))return;
+            if(ui==null)app.Shutdown();
+            else{ui.ClosePrefs();ui.Quit();}
+        });
         var idle=new DispatcherTimer(DispatcherPriority.ApplicationIdle){Interval=TimeSpan.FromSeconds(1)};
         idle.Tick+=delegate{
             if(ui!=null)ui.PollUpdateCache();
@@ -569,6 +597,7 @@ sealed partial class Motion {
             if(pipe!=null)pipe.Dispose();
             idle.Stop();registration.Unregister(null);preferences.Unregister(null);settingsWake.Dispose();
             video.Unregister(null);videoWake.Dispose();
+            setup.Unregister(null);setupWake.Dispose();
             if(ui!=null)ui.CloseRecording();
             bindings.Dispose();
         }

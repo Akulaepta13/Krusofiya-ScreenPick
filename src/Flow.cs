@@ -20,9 +20,33 @@ sealed partial class Motion {
         page.BeginAnimation(UIElement.OpacityProperty,null);page.Opacity=1;
         Get<FrameworkElement>("loupe").Opacity=1;
         token.Visibility=surface.Visibility=Visibility.Hidden;
+        token.BeginAnimation(UIElement.OpacityProperty,null);
         mainShape=null;
         surface.BeginAnimation(UIElement.OpacityProperty,null);
         if(symbol!=null)symbol.Opacity=1;
+    }
+    // Escape can arrive halfway through either reveal. Fade the visible slice,
+    // never an unclipped, fully opaque copy of the destination.
+    void FadeOpening(){
+        if(sheet.Clip!=null)sheet.Clip=sheet.Clip.CloneCurrentValue();
+        sheet.RenderTransform=sheet.RenderTransform.CloneCurrentValue();
+        var hold=new DoubleAnimation{BeginTime=null};
+        page.BeginAnimation(UIElement.OpacityProperty,hold);
+        Get<DockPanel>("header").BeginAnimation(UIElement.OpacityProperty,hold);
+        captionOffset.BeginAnimation(TranslateTransform.XProperty,hold);
+        Btn("expand").BeginAnimation(UIElement.OpacityProperty,hold);
+        Btn("dismiss").BeginAnimation(UIElement.OpacityProperty,hold);
+        if(mainShape!=null)mainShape.Controller.Pause();
+        Get<FrameworkElement>("loupe").Opacity=1;
+        if(token.Visibility==Visibility.Visible){
+            token.RenderTransform=token.RenderTransform.CloneCurrentValue();
+            Fade(token,token.Opacity,0,94);
+            Fade(surface,surface.Opacity,0,94);
+        }
+        int stamp=serial;
+        var exit=Ease(sheet.Opacity,0,94);
+        exit.Completed+=delegate{if(stamp==serial && !showing && !closed)ResetMotion();};
+        sheet.BeginAnimation(UIElement.OpacityProperty,exit);
     }
     const int ReturnMs=244;
     // An HWND ignores WPF transforms and opacity. Keep only the visible viewport for the exit.
@@ -259,6 +283,7 @@ sealed partial class Motion {
         Fade(Get<DockPanel>("header"),0,1,162,130);
     }
     void Gather(int id){
+        if(sheet.Clip!=null)ResetMotion();
         Get<Image>("departing").Source=null;
         StopCurtain();
         openTime.Restart();

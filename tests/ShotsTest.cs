@@ -98,7 +98,30 @@ internal static class ShotsTest {
         var picture=Field<FrameworkElement>(editor,"picture");
         return (Drawing)picture.GetType().GetField(field).GetValue(picture);
     }
+    static void BlurTabCache(BitmapSource source){
+        var editor=new Editor(new[]{new Shots.Shot(source),new Shots.Shot(source),new Shots.Shot(source)});
+        var gallery=(StackPanel)Field<Window>(editor,"window").FindName("gallery");
+        var tile=((Grid)((Button)gallery.Children[0]).Content).Children.OfType<Image>().Single();
+        Call(editor,"Apply",new Editor.Frame(new Rect(12,8,36,84)));
+        Call(editor,"Add",Editor.Frame.Cover(new Rect(14,10,9,20)));
+        Call(editor,"Add",Editor.Arrow(new Point(24,20),new Point(46,20),3,Brushes.Red));
+        var before=(BitmapSource)tile.Source;
+        Call(editor,"Mode",3);
+        Drag(editor,new Point(13,20),new Point(47,20));
+        Drag(editor,new Point(31,9),new Point(31,34));
+        var fast=(BitmapSource)tile.Source;
+        Call(editor,"Apply",new Editor.Frame(Current(editor)));
+        Check(fast.PixelHeight==28 && Pixel(fast,6,12)[2]==0 && !SamePixels(fast,before) &&
+            SamePixels(fast,(BitmapSource)tile.Source),"incremental blur matches a full tab render after crop");
+        var changed=new Editor.Frame(Current(editor));
+        changed.Marks[0]=Editor.Frame.Cover(new Rect(36,10,10,20));
+        changed.Marks.Add(changed.Marks.Last());
+        Call(editor,"Apply",changed);
+        Check(Pixel(fast,29,5)[2]>0 && Pixel((BitmapSource)tile.Source,29,5)[2]==0,
+            "changed cover invalidates the previous tab composite");
+    }
     static void CheckLiveStroke(BitmapSource source){
+        BlurTabCache(source);
         var editor=new Editor(new[]{new Shots.Shot(source)});
         var box=new Rect(15,16,90,60);
         Call(editor,"Apply",new Editor.Frame(box));
@@ -120,10 +143,13 @@ internal static class ShotsTest {
         Call(editor,"Add",Editor.Frame.Cover(new Rect(45,30,18,18)));
         Stroke(editor,first,delegate{return true;});
         Call(editor,"ExtendStroke",new Point(86,40));
-        Check(sample(37).SequenceEqual(new byte[]{0,0,0,255}) && sample(22)[1]<175,
-            "opaque areas must remain above ink during the drag");
+        var onMask=sample(37);
+        Check(onMask[2]>onMask[1]+40 && onMask[3]==255 && sample(22)[1]<175,
+            "new live ink is painted above the opaque cover");
         Call(editor,"FinishStroke",new Point(86,40));
-        Check(sample(37).SequenceEqual(Pixel(Current(editor).Flatten(source),37,24)),"commit retains cover");
+        var committed=Current(editor).Flatten(source);
+        Check(sample(37).SequenceEqual(Pixel(committed,37,24)) &&
+            Pixel(committed,37,17).SequenceEqual(new byte[]{0,0,0,255}),"commit retains cover underneath the stroke");
         Console.WriteLine("PASS live ink, crop, cancel and opaque preview order");
     }
     static void CheckStroke(Editor editor,BitmapSource source){
@@ -153,11 +179,12 @@ internal static class ShotsTest {
         Check(((PolyLineSegment)geometry.Figures[0].Segments[0]).Points.SequenceEqual(path),
             "the saved path contains every sampled point");
         var before=Current(editor);
-        Drag(editor,first,first);
-        Check(PictureDrawing(editor,"Selection")==before.Marks[0],"a click selects existing ink with the brush");
+        Call(editor,"BeginObject",first,(Func<bool>)(()=>true),false,true);
+        Check(PictureDrawing(editor,"Selection")==null && Current(editor)==before,"freehand cannot be picked with Ctrl");
         var blank=new Point(25,65);
         Drag(editor,blank,blank);
-        Check(PictureDrawing(editor,"Selection")==null && Current(editor)==before,"click away clears selection without painting a dot");
+        Check(PictureDrawing(editor,"Selection")==null && Current(editor).Marks.Count==2,"empty space paints a new fixed dot");
+        Call(editor,"History",false);
         Stroke(editor,blank,capture);
         Call(editor,"Cancel");
         Check(Field<List<Point>>(editor,"samples")==null && Current(editor)==before,"cancellation releases the sampled path");
@@ -172,6 +199,88 @@ internal static class ShotsTest {
         }
         Call(editor,"Mode",0);
     }
+    static void BlurDisplay(BitmapSource source){
+        var editor=new Editor(new[]{new Shots.Shot(source)});
+        Call(editor,"Mode",3);
+        Layout(editor,1060,740);
+        var stage=Field<Canvas>(editor,"stage");
+        stage.RenderTransform=Transform.Identity;
+        var view=Field<FrameworkElement>(editor,"picture");
+        Func<object> cache=()=>view.GetType().GetField("composite",Private).GetValue(view);
+        Action<string> verify=message=>{
+            stage.UpdateLayout();
+            var area=Current(editor).Bounds;
+            var display=new RenderTargetBitmap((int)area.Width,(int)area.Height,96,96,PixelFormats.Pbgra32);
+            display.Render(stage);
+            Check(SamePixels(display,Current(editor).Flatten(source)),message);
+        };
+        Drag(editor,new Point(30,24),new Point(120,24));
+        verify("display matches first blur");
+        var first=cache();
+        Drag(editor,new Point(42,61),new Point(128,61));
+        verify("display matches appended blur");
+        Check(first!=null && first==cache(),"appending a blur reuses the display surface");
+        Call(editor,"History",false);
+        verify("undo discards appended blur");
+        Call(editor,"History",true);
+        verify("redo restores appended blur");
+        for(int i=0;i<7;i++){
+            Drag(editor,new Point(36,10+i*9),new Point(116,12+i*9));
+            verify("overlapping strokes keep original colour and opacity");
+        }
+        for(int i=0;i<5;i++){
+            Call(editor,"History",false);
+            verify("undo within and beyond the retained prefix");
+        }
+        for(int i=0;i<5;i++){
+            Call(editor,"History",true);
+            verify("redo after crossing the retained prefix");
+        }
+        Call(editor,"Add",Editor.Frame.Cover(new Rect(72,12,15,60)));
+        verify("new privacy cover invalidates the composite below it");
+        var cropped=new Editor.Frame(Current(editor)){Bounds=new Rect(12,10,124,70)};
+        Call(editor,"Apply",cropped);
+        Layout(editor,1060,740);
+        stage.RenderTransform=Transform.Identity;
+        verify("crop updates covered blur in source coordinates");
+    }
+    static void AccumulateBlur(BitmapSource image){
+        var editor=new Editor(new[]{new Shots.Shot(image)});
+        Call(editor,"Mode",3);
+        typeof(Editor).GetField("weight",Private).SetValue(editor,2);
+        var a=new Point(33,45);var b=new Point(130,45);
+        Func<BitmapSource,int> contrast=p=>Pixel(p,89,45)[2]-Pixel(p,70,45)[2];
+        var results=new List<BitmapSource>();
+        for(int i=0;i<3;i++){
+            Stroke(editor,a,delegate{return true;});
+            Call(editor,"ExtendStroke",b);
+            var live=new Editor.Frame(Current(editor));
+            live.Marks.Add(Preview(editor));
+            var shown=live.Flatten(image);
+            Call(editor,"FinishStroke",b);
+            var saved=Current(editor).Flatten(image);
+            Check(SamePixels(shown,saved),"live and committed repeated blur match on pass "+i);
+            Check(contrast(saved)<contrast(i==0?image:results.Last()),"another pass must soften the same edge "+i);
+            Check(Pixel(saved,80,2).SequenceEqual(Pixel(image,80,2)),"no bleed beyond the brush");
+            results.Add(saved);
+        }
+        Call(editor,"History",false);
+        Check(SamePixels(Current(editor).Flatten(image),results[1]),"undo removes exactly one blur pass");
+        Call(editor,"History",true);
+        Check(SamePixels(Current(editor).Flatten(image),results[2]),"redo restores the third pass");
+        Console.WriteLine("PASS repeated blur edge contrast "+string.Join(" > ",results.Select(contrast)));
+        var narrow=new Editor(new[]{new Shots.Shot(image)});
+        typeof(Editor).GetField("weight",Private).SetValue(narrow,0);
+        int last=contrast(image);
+        foreach(int strength in new[]{2,0,0,0}){
+            Call(narrow,"SetBlur",strength);
+            Drag(narrow,a,b);
+            int now=contrast(Current(narrow).Flatten(image));
+            Check(now<=last,"a weaker pass must not sharpen a narrow stroke "+last+" -> "+now);
+            last=now;
+            if(strength==2)Call(narrow,"Add",Editor.Arrow(new Point(3,4),new Point(26,4),2,Brushes.Red));
+        }
+    }
     static BitmapSource Blur(){
         const int w=160,h=90;
         var pixels=new byte[w*h*4];
@@ -181,6 +290,8 @@ internal static class ShotsTest {
         }
         var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,pixels,w*4);
         image.Freeze();
+        AccumulateBlur(image);
+        BlurDisplay(image);
         var editor=new Editor(new[]{new Shots.Shot(image)});
         var window=(Window)typeof(Editor).GetField("window",Private).GetValue(editor);
         var button=((StackPanel)window.FindName("tools")).Children.OfType<Button>()
@@ -198,6 +309,7 @@ internal static class ShotsTest {
         Call(editor,"ExtendStroke",new Point(29,44));
         Call(editor,"ExtendStroke",new Point(125,44));
         var live=Preview(editor);
+        var liveTexture=(ImageBrush)live.Pen.Brush;
         Check(live.Pen.StartLineCap==PenLineCap.Round && live.Pen.EndLineCap==PenLineCap.Round &&
               live.Pen.LineJoin==PenLineJoin.Round && live.Geometry is PathGeometry,"continuous round stroke");
         var trial=new Editor.Frame(masked);
@@ -219,8 +331,9 @@ internal static class ShotsTest {
         Stroke(editor,at,delegate{return true;});
         Call(editor,"FinishStroke",at);
         var dot=(GeometryDrawing)Current(editor).Marks.Last();
-        Check(dot.Geometry is EllipseGeometry && dot.Brush==live.Pen.Brush &&
-              Pixel(Current(editor).Flatten(image),56,52)[0]>50,"blur tap reuses texture and paints a dot");
+        Check(dot.Geometry is EllipseGeometry && dot.Brush==Brushes.Black && live.Pen.Brush==Brushes.Black &&
+              Current(editor).Blur(image,8)!=liveTexture &&
+              Pixel(Current(editor).Flatten(image),56,52)[0]>50,"blur tap advances the source and paints a dot");
         Call(editor,"History",false);
         Stroke(editor,at,delegate{return true;});
         Call(editor,"ExtendStroke",new Point(50,66));
@@ -233,12 +346,13 @@ internal static class ShotsTest {
         var width=(Button)typeof(Editor).GetField("thickness",Private).GetValue(editor);
         Check(width.Visibility==Visibility.Visible,"blur size control visible");
         var radii=new HashSet<double>();
+        var nextTexture=frame.Blur(image,8);
         for(int size=0;size<3;size++){
             width.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Stroke(editor,at,delegate{return true;});
             var mark=Preview(editor);
             radii.Add(((EllipseGeometry)mark.Geometry).RadiusX);
-            Check(mark.Brush==dot.Brush,"diameter independent of strength");
+            Check(mark.Brush==nextTexture,"unchanged prefix reuses its texture regardless of diameter");
             Call(editor,"Cancel");
         }
         Check(radii.Count==3 && Current(editor)==frame,"three sizes, cancel without history");
@@ -257,11 +371,13 @@ internal static class ShotsTest {
         Stroke(editor,new Point(52,22),delegate{return true;});
         Call(editor,"FinishStroke",new Point(117,65));
         var cropped=Current(editor);
-        Check(Pixel(cropped.Flatten(image),28,22).SequenceEqual(blend),"crop keeps stroke aligned");
+        var croppedBlend=Pixel(cropped.Flatten(image),28,22);
+        Check(croppedBlend[0]>25 && croppedBlend[2]>25 && croppedBlend[1]==0 && croppedBlend[3]==255,
+            "crop keeps the blur aligned to the color edge");
         Call(editor,"Mode",3);
         Stroke(editor,new Point(80,44),delegate{return true;});
         var croppedBrush=(ImageBrush)Preview(editor).Brush;
-        Check(croppedBrush!=dot.Brush && croppedBrush.Viewport==cropped.Bounds,"crop invalidates blur cache");
+        Check(croppedBrush!=liveTexture && croppedBrush.Viewport==cropped.Bounds,"crop invalidates blur cache");
         Call(editor,"Cancel");
         Call(editor,"Mode",0);
         Check(strengths.All(b=>b.Visibility==Visibility.Collapsed),"brush restored");
@@ -269,10 +385,8 @@ internal static class ShotsTest {
         Check(tiny.Blur(image,15).IsFrozen,"tiny frame");
         return blurred;
     }
-    static void Favorite(Editor editor){
-        var window=(Window)typeof(Editor).GetField("window",Private).GetValue(editor);
-        var button=((StackPanel)window.FindName("actions")).Children.OfType<Button>()
-            .First(b=>AutomationProperties.GetName(b).StartsWith("Сохранить копию"));
+    static void Favorite(Editor editor,bool marked=true){
+        var button=Field<Button>(editor,"favorite");
         var loop=new DispatcherFrame();
         var limit=DateTime.UtcNow.AddSeconds(5);
         bool clicked=false;
@@ -286,7 +400,101 @@ internal static class ShotsTest {
         };
         timer.Start();
         try{Dispatcher.PushFrame(loop);}finally{timer.Stop();}
-        Check((string)button.Tag=="selected","favorite action");
+        Check(!EditingBusy(editor),"favorite finished");
+        var star=(System.Windows.Shapes.Path)((Panel)button.Content).Children[0];
+        Check(((string)button.Tag=="selected")==marked && (star.Fill!=null)==marked,
+            "favorite action "+Field<TextBlock>(editor,"tip").Text);
+        Check(AutomationProperties.GetName(button).StartsWith(marked?"Удалить":"Добавить"),"favorite accessible name");
+    }
+    static void FavoriteToggle(BitmapSource image,string temp){
+        string root=Directory.CreateDirectory(Path.Combine(temp,"private-user")).FullName;
+        Shots.Folder=root;
+        var shot=new Shots.Shot(image);
+        shot.File=Shots.Write(image,root,null,null);
+        var original=shot.File;
+        shot.Recovery=new Shots.Failure{Shot=shot,Clipboard=true};
+        var editor=new Editor(new[]{shot,new Shots.Shot(image)});
+        var window=Field<Window>(editor,"window");
+        var tabs=((StackPanel)window.FindName("gallery")).Children.OfType<Button>().ToArray();
+        var star=Field<Button>(editor,"favorite");
+        var tip=Field<TextBlock>(editor,"tip");
+        Func<bool> dirty=()=>AutomationProperties.GetItemStatus(tabs[0])=="Есть правки";
+        Func<int> copies=()=>Directory.GetFiles(root,"*.png",SearchOption.AllDirectories).Length;
+        Func<bool> discreet=()=>!new[]{tip.Text,(string)tip.ToolTip,(string)star.ToolTip}.Any(s=>s.Contains(root)||s.Contains(".png"));
+        Call(editor,"Add",Editor.Frame.Cover(new Rect(2,2,14,14)));
+        Check(dirty(),"edited tab");
+        Favorite(editor);
+        var file=Current(editor).Favorite.File;
+        Check(tip.Text=="Добавлено в избранное" && discreet() && !dirty() && copies()==2 &&
+            shot.Recovery.Favorite==file && Pixel(Read(file.FullName),5,5)[0]==0,"private favorite copy with cover");
+        Favorite(editor,false);
+        Check(tip.Text=="Удалено из избранного" && discreet() && !dirty() && copies()==2 && !File.Exists(file.FullName) &&
+            Current(editor).Favorite.File.DirectoryName==root && shot.Recovery.Favorite==null,"unstar moves copy, recovery cleared");
+        Call(editor,"History",false);
+        Check(!dirty() && Pixel(shot.Recovery.Edited(),5,5)[0]==0,"unstar and undo keep retry redacted");
+        Call(editor,"History",true);
+        Favorite(editor);
+        Check(copies()==2 && shot.File==original && Pixel(Read(original.FullName),5,5)[0]==255,"no duplicate or overwritten original");
+        file=Current(editor).Favorite.File;
+        Call(editor,"Add",Editor.Frame.Cover(new Rect(22,2,14,14)));
+        Check(dirty() && star.Tag==null,"edits do not inherit a favorite");
+        Favorite(editor);
+        Call(editor,"History",false);
+        Check(!dirty() && (string)star.Tag=="selected" && Current(editor).Favorite.File==file,"undo restores favorite identity");
+        Call(editor,"History",true);
+        Check(!dirty() && (string)star.Tag=="selected" && Current(editor).Favorite.File!=file,"redo restores second favorite");
+        tabs[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(star.Tag==null,"another tab is independent");
+        tabs[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var current=Current(editor).Favorite.File;
+        using(var locked=new FileStream(current.FullName,FileMode.Open,FileAccess.Read,FileShare.None)){
+            Favorite(editor);
+            Check(tip.Text.Contains("звезду") && discreet() && !shot.Preparing,"denied move is retryable and discreet");
+        }
+        Shots.Folder=temp;
+        Favorite(editor);
+        Check(File.Exists(current.FullName) && discreet() && copies()==3,"folder change never redirects a move");
+        Shots.Folder=root;
+        Favorite(editor,false);
+        Favorite(editor);
+        current=Current(editor).Favorite.File;
+        var bytes=File.ReadAllBytes(current.FullName);
+        bytes[bytes.Length-1]^=1;
+        File.WriteAllBytes(current.FullName,bytes);
+        File.SetLastWriteTimeUtc(current.FullName,current.LastWriteTimeUtc);
+        Favorite(editor,false);
+        Check(File.ReadAllBytes(current.FullName).SequenceEqual(bytes) && dirty() && discreet() && shot.Recovery.Favorite==null,
+            "modified copy with same size and timestamps is left alone");
+        Favorite(editor);
+        current=Current(editor).Favorite.File;
+        var other=Path.Combine(root,"preserve.png");
+        File.Move(current.FullName,other);
+        File.Copy(other,current.FullName);
+        File.SetCreationTimeUtc(current.FullName,current.CreationTimeUtc);
+        File.SetLastWriteTimeUtc(current.FullName,current.LastWriteTimeUtc);
+        Check(Shots.Current(current),"test replacement matches cached metadata");
+        Favorite(editor,false);
+        Check(File.Exists(other) && File.Exists(current.FullName) && dirty() && discreet(),"identical replacement is not ours");
+        Favorite(editor);
+        current=Current(editor).Favorite.File;
+        File.Delete(current.FullName);
+        Favorite(editor,false);
+        Check(dirty() && discreet() && !File.Exists(current.FullName),"missing copy is not recreated or treated as saved");
+        Favorite(editor);
+        Until(()=>((Border)window.FindName("message")).Visibility==Visibility.Collapsed);
+        Check(discreet() && !dirty() && !shot.Preparing,"confirmation dismissed");
+        shot.Recovery.DiskError="Private path: "+root;
+        var recovery=(StackPanel)typeof(Shots).GetMethod("RecoveryIssue",BindingFlags.NonPublic|BindingFlags.Static)
+            .Invoke(null,new object[]{shot.Recovery,true});
+        Check(recovery.Children.OfType<TextBlock>().All(t=>t.ToolTip==null && !t.Text.Contains(root) && !t.Text.Contains(".png")),
+            "private retry notification");
+        SaveFileDialog.Target=Path.Combine(root,"private-name.png");
+        Call(editor,"Save",true,false);
+        Until(()=>!EditingBusy(editor));
+        Check(discreet() && shot.File.FullName==SaveFileDialog.Target,"Save As hides the path");
+        Favorite(editor,false);
+        Check(File.Exists(SaveFileDialog.Target) && !dirty(),"unstar cannot move a manual save");
+        Console.WriteLine("PASS favorite toggle, history, tab, privacy, missing, replaced and locked PNG");
     }
     static bool EditingBusy(Editor editor){return (bool)typeof(Editor).GetField("busy",Private).GetValue(editor);}
     static void Until(Func<bool> done){
@@ -306,7 +514,6 @@ internal static class ShotsTest {
             Shots.Folder=folder;
             var editor=new Editor(new[]{new Shots.Shot(image)});
             var ocr=new TaskCompletionSource<List<OcrWord>>();
-            var window=(Window)typeof(Editor).GetField("window",Private).GetValue(editor);
             LocalOcr.Pending=ocr.Task;
             Clipboard.Image=null;
             SaveFileDialog.Target=Path.Combine(folder,"named.png");
@@ -314,10 +521,8 @@ internal static class ShotsTest {
             int operation=index;
             Action export=delegate{
                 if(operation==0)Call(editor,"Copy");
-                else if(operation==3){
-                    var bar=(StackPanel)window.FindName("actions");
-                    bar.Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                } else Call(editor,"Save",operation==2,false);
+                else if(operation==3)Field<Button>(editor,"favorite").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else Call(editor,"Save",operation==2,false);
             };
             Call(editor,"DetectText");
             export();
@@ -465,8 +670,8 @@ internal static class ShotsTest {
         Call(editor,"ExtendStroke",new Point(30,30));
         Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
         Check(Current(editor)==covered && Preview(editor)==null && !shot.Preparing,"Escape drops only the active gesture");
-        Stroke(editor,new Point(26,28),delegate{return true;});
-        Call(editor,"FinishStroke",new Point(64,62));
+        Stroke(editor,new Point(64,62),delegate{return true;});
+        Call(editor,"FinishStroke",new Point(26,28));
         var overlapping=Current(editor);
         var overlap=new Point(33,33);
         Stroke(editor,overlap,delegate{return true;});
@@ -506,10 +711,21 @@ internal static class ShotsTest {
         var before=(Point)Call(editor,"ImagePoint",anchor);
         Call(editor,"ZoomAt",anchor,2.5);
         var fit=Field<MatrixTransform>(editor,"viewTransform").Matrix;
-        Check((before-(Point)Call(editor,"ImagePoint",anchor)).Length<.001 && Field<TextBlock>(editor,"zoomLevel").Text=="×2,5",
+        Check((before-(Point)Call(editor,"ImagePoint",anchor)).Length<.001 && Field<TextBlock>(editor,"zoomLevel").Text=="250%",
             "wheel anchors image coordinates under the pointer");
         tabs[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(Field<TextBlock>(editor,"zoomLevel").Text=="×1","new tab starts fitted even for a very thin capture");
+        var slider=Field<Slider>(editor,"zoomSlider");
+        Check(Field<TextBlock>(editor,"zoomLevel").Text=="100%" && slider.Value==(slider.Maximum+slider.Minimum)/2,
+            "new tab starts fitted at center even for a very thin capture");
+        var natural=Field<MatrixTransform>(editor,"viewTransform").Matrix;
+        slider.Value=-1;
+        var half=Field<MatrixTransform>(editor,"viewTransform").Matrix;
+        Check(Math.Abs(half.M11-natural.M11*.5)<.0001 && Field<TextBlock>(editor,"zoomLevel").Text=="50%" &&
+            (half.Transform(new Point(strip.PixelWidth*.5,strip.PixelHeight*.5))-new Point(viewport.ActualWidth*.5,viewport.ActualHeight*.5)).Length<.01,
+            "below-fit zoom is real and stays centered");
+        slider.Value=Math.Log(1.73,2);
+        Check(Field<TextBlock>(editor,"zoomLevel").Text=="173%" && (bool)Call(editor,"HandleKey",Key.D0,ModifierKeys.Control,false)
+            && slider.Value==0,"continuous zoom with keyboard fit");
         tabs[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(Field<MatrixTransform>(editor,"viewTransform").Matrix==fit,"tab keeps its own pan and zoom");
         Call(editor,"Mode",4);
@@ -518,7 +734,7 @@ internal static class ShotsTest {
         var right=(Point)Call(editor,"ImagePoint",transform.Transform(new Point(109.1,96.2)));
         Stroke(editor,right,delegate{return true;});
         Call(editor,"FinishStroke",left);
-        Check(Current(editor).Bounds==new Rect(9,11,101,86) && Field<TextBlock>(editor,"zoomLevel").Text=="×1",
+        Check(Current(editor).Bounds==new Rect(9,11,101,86) && Field<TextBlock>(editor,"zoomLevel").Text=="100%",
             "reverse zoomed crop keeps source pixels and refits");
         var exported=Current(editor).Flatten(image);
         Check(exported.PixelWidth==101 && exported.PixelHeight==86,"zoomed export keeps native crop resolution");
@@ -640,7 +856,145 @@ internal static class ShotsTest {
         Check(Current(editor).Marks[0]==styled,"undo restores subtype, color and width");
         Console.WriteLine("PASS arrow body, protected hit, replacement preview, zoom handle, subtype and undo");
     }
+    static void EraserChecks(BitmapSource image){
+        string theme=Shots.Theme;
+        try{
+            foreach(string palette in new[]{"light","dark"}){
+                Shots.Theme=palette;
+                var editor=new Editor(new[]{new Shots.Shot(image),new Shots.Shot(image)});
+                Layout(editor,680,420);
+                Call(editor,"Mode",0);
+                Drag(editor,new Point(12,20),new Point(110,20));
+                Call(editor,"PickVariant",12);
+                Drag(editor,new Point(12,45),new Point(110,45));
+                Call(editor,"SetBlur",2);
+                Drag(editor,new Point(12,70),new Point(110,70));
+                var mask=Editor.Frame.Cover(new Rect(8,10,22,72));
+                Call(editor,"Add",mask);
+                var original=Current(editor);
+                Check((bool)Call(editor,"HandleKey",Key.E,ModifierKeys.None,false) &&
+                    Equals(Field<Button[]>(editor,"modes")[8].Tag,"selected"),"eraser accelerator");
+                Layout(editor,680,420);
+                var input=Field<TextBox>(editor,"diameterInput");
+                input.Text="0";Call(editor,"CommitDiameter");
+                Check(!Field<Button>(editor,"smaller").IsEnabled && input.Text=="1","minimum eraser size");
+                input.Text="999";Call(editor,"CommitDiameter");
+                Check(!Field<Button>(editor,"larger").IsEnabled && input.Text=="256","maximum eraser size");
+                input.Text="15";Call(editor,"CommitDiameter");Call(editor,"AdjustSize",1);
+                Call(editor,"FoldRail");Layout(editor,1060,740);
+                Call(editor,"ZoomAt",new Point(200,200),2.0);
+                var start=new Point(54,12);
+                var end=new Point(54,80);
+                Call(editor,"FootprintAt",start);
+                var ring=Field<Border>(editor,"footprint");
+                Check(input.Text=="16" && ring.Width==16 && ((TranslateTransform)ring.RenderTransform).X==46,
+                    "diameter stays in image pixels at zoom");
+                Stroke(editor,start,()=>true);
+                Call(editor,"ExtendStroke",end);
+                var live=new Editor.Frame(original);
+                live.Marks.Add(Preview(editor));
+                Check(Preview(editor).Pen.Thickness==ring.Width && Pixel(live.Flatten(image),54,45)[0]==255 &&
+                    Current(editor)==original,"preview erases locally without committing");
+                Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
+                Check(Current(editor)==original && Preview(editor)==null,"cancel leaves no trace");
+                Drag(editor,start,end);
+                var cut=Current(editor);
+                Check(cut.Marks.Count==4 && cut.Marks.Last()==mask,"eraser keeps layer order");
+                for(int i=0;i<3;i++){
+                    var remaining=(GeometryDrawing)cut.Marks[i];
+                    Check(remaining.Pen==null && remaining.IsFrozen && MarkField<object>(remaining,"Id")==MarkField<object>(original.Marks[i],"Id") &&
+                        MarkField<int>(remaining,"Kind")==MarkField<int>(original.Marks[i],"Kind") &&
+                        remaining.Geometry.FillContains(new Point(38,20+25*i)) &&
+                        !remaining.Geometry.FillContains(new Point(54,20+25*i)),"split stroke retains style and identity "+i);
+                }
+                var pixels=cut.Flatten(image);
+                Check(Pixel(pixels,54,45)[0]==255 && Pixel(pixels,38,45)[0]<255 &&
+                    Pixel(pixels,96,70)[0]>200 && Pixel(pixels,18,45)[0]==0,"marker opacity, sampled blur and redaction");
+                Drag(editor,start,end);
+                Check(Current(editor)==cut,"repeating a finished pass does not add empty history");
+                Drag(editor,new Point(80,12),new Point(80,80));
+                foreach(var path in Current(editor).Marks.Take(3).Cast<GeometryDrawing>()){
+                    var middle=path.Bounds.Y+path.Bounds.Height/2;
+                    Check(!path.Geometry.FillContains(new Point(54,middle)) && !path.Geometry.FillContains(new Point(80,middle)) &&
+                        path.Geometry.FillContains(new Point(68,middle)),"second pass follows the remaining filled geometry");
+                }
+                Call(editor,"History",false);
+                Call(editor,"HandleKey",Key.Z,ModifierKeys.Control,false);
+                var hidden=new Point(19,45);
+                Drag(editor,hidden,hidden);
+                Stroke(editor,hidden,()=>true,true);Call(editor,"FinishStroke",hidden);
+                Check(!(bool)Call(editor,"BeginObject",hidden,(Func<bool>)(()=>true),true,true) && Current(editor)==original,
+                    "hidden strokes, double clicks and Ctrl do not reveal a mask");
+                Call(editor,"HandleKey",Key.Z,ModifierKeys.Control|ModifierKeys.Shift,false);
+                Check(Current(editor)==cut,"one-step redo survives missed eraser");
+                Call(editor,"Mode",3);
+                Drag(editor,new Point(35,45),new Point(90,45));
+                Check(Pixel(Current(editor).Flatten(image),54,45)[2]>150,"blur after erasing uses the updated drawing");
+                Call(editor,"Mode",5);
+                Drag(editor,new Point(40,14),new Point(98,85));
+                var box=Current(editor).Marks.Last();
+                var arrow=Editor.Arrow(new Point(36,45),new Point(104,45),3,Brushes.Red);
+                Call(editor,"Add",arrow);
+                Call(editor,"SetBlur",0);
+                Drag(editor,new Point(36,45),new Point(104,45));
+                var before=Current(editor);
+                var beforePixels=before.Flatten(image);
+                Call(editor,"Mode",8);
+                Field<Button[]>(editor,"eraserModes")[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Layout(editor,680,420);
+                Layout(editor,850,500);
+                var hollow=new Point(60,27);
+                Drag(editor,hollow,hollow);
+                Check(Current(editor)==before,"hollow shape interior is not ink");
+                var to=new Point(54,66);
+                Stroke(editor,hollow,()=>true);
+                Call(editor,"ExtendStroke",to);
+                Check(Current(editor)==before && !Field<Editor.Frame>(editor,"erasedObjects").Marks.Contains(arrow),
+                    "a sparse swipe previews whole-object removal");
+                Call(editor,"Cancel");
+                Check(SamePixels(beforePixels,Current(editor).Flatten(image)),"cancel restores the original blur over the arrow");
+                Drag(editor,hollow,to);
+                Check(Current(editor).Marks.SequenceEqual(before.Marks.Where(m=>m!=arrow)) &&
+                    !SamePixels(beforePixels,Current(editor).Flatten(image)),"object eraser preserves and resamples the upper blur");
+                Drag(editor,new Point(45,14),new Point(12,14));
+                Check(!Current(editor).Marks.Contains(box) && Current(editor).Marks.Contains(mask),"remove touched outline but never the cover");
+                Call(editor,"History",false);Call(editor,"ChooseLayer",box);
+                Check(PictureDrawing(editor,"Selection")==box,"restored shape remains editable");
+                Call(editor,"Mode",2);
+                Call(editor,"TextAt",new Point(60,31));
+                Field<TextBox>(editor,"entry").Text="А";
+                Call(editor,"CommitText");
+                var caption=Current(editor).Marks.Last();
+                Call(editor,"Mode",8);
+                var inside=caption.Bounds.TopLeft+new Vector(6,6);
+                Drag(editor,inside,inside);
+                Check(!Current(editor).Marks.Contains(caption) && Current(editor).Marks.Contains(box),"tap on translated caption");
+                Call(editor,"Apply",new Editor.Frame(new Rect(21,18,72,62)));
+                Call(editor,"PickVariant",0);
+                var dot=new Point(50,40);
+                Drag(editor,dot,dot);
+                Call(editor,"Mode",8);
+                Field<Button[]>(editor,"eraserModes")[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Stroke(editor,dot,()=>true);
+                var trial=new Editor.Frame(Current(editor));
+                trial.Marks.Add(Preview(editor));
+                Check(Pixel(trial.Flatten(image),29,22)[0]==255,"live dot erasure respects crop origin");
+                Call(editor,"FinishStroke",dot);
+                Check(Current(editor).Marks.Count==0,"fully erased dot leaves no empty layer");
+                var under=Editor.Arrow(new Point(31,40),new Point(68,40),2,Brushes.Red);
+                Call(editor,"Add",under);
+                Call(editor,"Add",Editor.Frame.Cover(new Rect(26,25,50,30)));
+                Field<Button[]>(editor,"eraserModes")[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var protectedFrame=Current(editor);
+                Drag(editor,dot,dot);
+                Check(Current(editor)==protectedFrame && Pixel(protectedFrame.Flatten(image),29,22)[2]==0,
+                    "a solid cover protects objects underneath after a crop");
+            }
+        }finally{Shots.Theme=theme;}
+        Console.WriteLine("PASS eraser diameter, themes, live cut, protected layers, undo, redo and object swipes");
+    }
     static void ToolChoices(BitmapSource image){
+        EraserChecks(image);
         var editor=new Editor(new[]{new Shots.Shot(image)});
         Layout(editor,680,420);
         Call(editor,"Mode",1);
@@ -655,11 +1009,11 @@ internal static class ShotsTest {
         Call(editor,"Add",Editor.Arrow(new Point(10,42),new Point(100,42),1,Brushes.Red));
         Call(editor,"Mode",0);
         var point=new Point(45,40);
-        Stroke(editor,point,delegate{return true;});
+        Call(editor,"BeginObject",point,(Func<bool>)(()=>true),false,true);
         Call(editor,"FinishStroke",point);
         Check(PictureDrawing(editor,"Selection")==original.Marks[0],"direct hit beats nearby line");
         var small=Current(editor).Blur(image,4).ImageSource as BitmapSource;
-        Check(Pixel(small,12,10)[1]==255,"blur does not bake a movable arrow into the texture");
+        Check(Pixel(small,12,10)[1]<255,"blur samples the arrow below it");
         var line=Current(editor).Marks[1];
         Call(editor,"HandleKey",Key.Down,ModifierKeys.None,false);
         Call(editor,"HandleKey",Key.Right,ModifierKeys.Shift,false);
@@ -680,12 +1034,9 @@ internal static class ShotsTest {
         var overlap=new Point(53,80);
         Drag(editor,new Point(53,56),new Point(53,90));
         var frame=Current(editor);
-        foreach(var target in new[]{frame.Marks.Last(),(Drawing)highlighter,frame.Marks.Last()}){
-            Call(editor,"BeginObject",overlap,(Func<bool>)(()=>true),false,true);
-            Call(editor,"FinishStroke",overlap);
-            Check(Current(editor)==frame && PictureDrawing(editor,"Selection")==target,
-                "Ctrl+click cycles overlapping strokes without adding history");
-        }
+        Call(editor,"BeginObject",overlap,(Func<bool>)(()=>true),false,true);
+        Check(Current(editor)==frame && PictureDrawing(editor,"Selection")==null,
+            "Ctrl+click skips both overlapping fixed strokes");
         Console.WriteLine("PASS tool variants, exact hit, blur texture, nudge, marker, Ctrl+click and compact layout");
     }
     static void Drag(Editor editor,Point start,Point end){
@@ -703,8 +1054,9 @@ internal static class ShotsTest {
         var start=Current(editor);
         var marker=start.Marks[1];
         var edge=new Point(30,15);
-        Drag(editor,edge,edge);
-        Check(Current(editor)==start && PictureDrawing(editor,"Selection")==start.Marks[0],"click with marker selects instead of painting a dot");
+        Call(editor,"BeginObject",edge,(Func<bool>)(()=>true),false,true);
+        Call(editor,"FinishStroke",edge);
+        Check(Current(editor)==start && PictureDrawing(editor,"Selection")==start.Marks[0],"Ctrl can pick an editable shape under the marker tool");
         Drag(editor,edge,edge+new Vector(7,4));
         var moved=Current(editor);
         Check(moved.Marks[1]==marker && MarkField<Point>(moved.Marks[0],"Start")==new Point(22,19),"move reverse rectangle below a later stroke");
@@ -731,82 +1083,287 @@ internal static class ShotsTest {
             PictureDrawing(editor,"Selection")==frame.Marks[0] && Field<Canvas>(editor,"viewport").ActualWidth==width+92,
             "compact rail gives space without editing or losing selection");
         Layout(editor,680,420);
-        Drag(editor,new Point(48,82),new Point(48,82));
-        Drag(editor,new Point(48,82),new Point(54,78));
-        var highlighter=(GeometryDrawing)Current(editor).Marks[1];
-        Check(highlighter.Pen.Brush.Opacity==.42 && highlighter.Bounds.Left==marker.Bounds.Left+6 &&
-            ((PathGeometry)highlighter.Geometry).Figures==((PathGeometry)((GeometryDrawing)marker).Geometry).Figures,
-            "marker reuses path and opacity");
+        Call(editor,"BeginObject",new Point(48,82),(Func<bool>)(()=>true),false,true);
+        Check(Current(editor)==frame && PictureDrawing(editor,"Selection")==null,"marker remains fixed");
         Call(editor,"Tint",1);Call(editor,"AdjustSize",1);
-        Check(((GeometryDrawing)Current(editor).Marks[1]).Pen.Brush.Opacity==.42,"changing marker color preserves opacity");
         Call(editor,"SetVariant",0);
-        Check(((GeometryDrawing)Current(editor).Marks[1]).Pen.Brush.Opacity==1,"convert marker to pen");
-        var brush=Current(editor).Marks[1];
-        Drag(editor,brush.Bounds.TopRight,brush.Bounds.TopRight+new Vector(10,0));
-        Check(Math.Abs(Current(editor).Marks[1].Bounds.Width-brush.Bounds.Width-10)<.01,"resize a horizontal brush path");
-        Call(editor,"History",false);
         Call(editor,"RemoveSelection");
-        Check(Current(editor).Marks.Single()==frame.Marks[0],"remove just the stroke");
+        Check(Current(editor)==frame && Current(editor).Marks[1]==marker &&
+            ((GeometryDrawing)marker).Pen.Brush.Opacity==.42,"tint, resize, variant and delete leave the marker untouched");
         Call(editor,"Mode",0);
         var dot=new Point(38,84);
-        Drag(editor,dot,dot);Drag(editor,dot,dot);
-        Drag(editor,dot,new Point(44,84));Call(editor,"AdjustSize",1);
-        Check(((EllipseGeometry)((GeometryDrawing)Current(editor).Marks.Last()).Geometry).Center==new Point(44,84),"editable brush dot");
+        Drag(editor,dot,dot);
+        var fixedDot=Current(editor).Marks.Last();
+        Call(editor,"BeginObject",dot,(Func<bool>)(()=>true),false,true);
+        Check(PictureDrawing(editor,"Selection")==null &&
+            ((EllipseGeometry)((GeometryDrawing)fixedDot).Geometry).Center==dot,"fixed brush dot");
         var dotFrame=Current(editor);
         width=Field<Canvas>(editor,"viewport").ActualWidth;
         fold.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Layout(editor,680,420);
         Check(AutomationProperties.GetName(fold).Contains("значков") && Current(editor)==dotFrame &&
-            PictureDrawing(editor,"Selection")==dotFrame.Marks.Last() && Field<Canvas>(editor,"viewport").ActualWidth==width-92,
+            PictureDrawing(editor,"Selection")==null && Field<Canvas>(editor,"viewport").ActualWidth==width-92,
             "expanded rail restores its width without editing or losing selection at the minimum size");
         Console.WriteLine("PASS shape corners, marker, brush path, dot, style, compact rail and undo");
     }
-    static void EditBlur(){
-        var pixels=new byte[160*100*4];
-        for(int i=0;i<160*100;i++)pixels[i*4+(i%160<80?0:2)]=255;
-        var image=BitmapSource.Create(160,100,96,96,PixelFormats.Bgr32,null,pixels,640);
+    static BitmapSource TestSecret(Rect secret,bool alternate){
+        int w=192,h=112;
+        var pixels=new byte[w*h*4];
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            int i=(y*w+x)*4;
+            pixels[i+1]=130;
+            if(secret.Contains(new Point(x+.5,y+.5))){
+                pixels[i+1]=0;
+                pixels[i+(alternate?0:2)]=255;
+            }
+        }
+        var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,pixels,w*4);
+        image.Freeze();return image;
+    }
+    static bool SamePixels(BitmapSource first,BitmapSource second){
+        if(first.PixelWidth!=second.PixelWidth || first.PixelHeight!=second.PixelHeight)return false;
+        int stride=first.PixelWidth*4;
+        var a=new byte[stride*first.PixelHeight];var b=new byte[a.Length];
+        first.CopyPixels(a,stride,0);second.CopyPixels(b,stride,0);
+        return a.SequenceEqual(b);
+    }
+    static void RecentBlurHistory(){
+        const int w=3840,h=2160;
+        var data=new byte[w*h*4];
+        new Random(120).NextBytes(data);
+        var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,data,w*4);
         image.Freeze();
-        var editor=new Editor(new[]{new Shots.Shot(image)});
-        Layout(editor,680,420);
-        Call(editor,"Mode",3);
-        Drag(editor,new Point(20,25),new Point(49,25));
-        Call(editor,"Mode",5);Drag(editor,new Point(10,56),new Point(135,87));
-        var before=Current(editor);
-        Drag(editor,new Point(32,25),new Point(32,25));
-        Drag(editor,new Point(32,25),new Point(77,25));
-        var after=Current(editor);
-        var stroke=(GeometryDrawing)after.Marks[0];
-        var mixed=Pixel(after.Flatten(image),80,25);
-        Check(mixed[0]>50 && mixed[2]>50 && after.Marks[1]==before.Marks[1] &&
-            stroke.Pen.Brush==((GeometryDrawing)before.Marks[0]).Pen.Brush,"moved blur samples new location, retaining texture and order");
-        Check(Pixel(after.Flatten(image),90,25)[2]>mixed[2],"blur not pasted from original blue region");
-        var strengths=Field<Button[]>(editor,"strengths");
-        strengths[2].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var changed=Current(editor);
-        Check(Field<int>(editor,"tool")==5 && MarkField<int>(changed.Marks[0],"Kind")==2 &&
-            MarkField<int>(before.Marks[0],"Kind")==1 && ((GeometryDrawing)changed.Marks[0]).Pen.Brush!=stroke.Pen.Brush,
-            "blur strength per object, not a tool switch");
-        Layout(editor,680,420);
-        Call(editor,"AdjustSize",1);
-        var wide=(GeometryDrawing)Current(editor).Marks[0];
-        Check(wide.Pen.Thickness>stroke.Pen.Thickness,"blur diameter");
-        Drag(editor,wide.Bounds.BottomRight,wide.Bounds.BottomRight+new Vector(20,4));
-        Check(Current(editor).Marks[0].Bounds.Width>wide.Bounds.Width+19,"resize blur");
-        Call(editor,"History",false);Call(editor,"History",false);Call(editor,"History",false);
-        Check(Current(editor)==after,"each blur operation has its own history step");
+        var editor=new Editor(new[]{new Shots.Shot(image),new Shots.Shot(image)});
+        var gallery=(StackPanel)Field<Window>(editor,"window").FindName("gallery");
+        var tile=((Grid)((Button)gallery.Children[0]).Content).Children.OfType<Image>().Single();
+        Call(editor,"Add",Editor.Frame.Cover(new Rect(802,785,195,340)));
+        Call(editor,"SetBlur",0);
+        for(int i=0;i<17;i++)Drag(editor,new Point(635,890+i),new Point(1450,905+i));
+        var tab=tile.Source;
+        var recent=Current(editor).Blur(image,4);
+        for(int i=0;i<2;i++)Drag(editor,new Point(600,900+i),new Point(1350,911+i));
         Call(editor,"History",false);
-        Check(Current(editor)==before && Pixel(before.Flatten(image),80,25)[0]==0,"undo movement leaves no ghost");
+        Call(editor,"History",false);
+        Check(tile.Source==tab,"undo reuses a recent protected thumbnail");
+        Check(Current(editor).Blur(image,4)==recent,"undo keeps recent 4K textures after older passes fill the cache");
+        Call(editor,"History",true);
+        Call(editor,"History",true);
+        var frame=Current(editor);
+        var clean=new Editor.Frame(frame.Bounds);
+        clean.Marks.AddRange(frame.Marks);
+        Check(SamePixels((BitmapSource)frame.Blur(image,4).ImageSource,(BitmapSource)clean.Blur(image,4).ImageSource),
+            "a recent redo matches a fresh blur, including the cover edge");
+    }
+    static void PreparedBlur(){
+        RecentBlurHistory();
+        const int w=2048,h=1100;
+        var data=new byte[w*h*4];
+        new Random(120).NextBytes(data);
+        var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,data,w*4);
+        image.Freeze();
+        var area=new Rect(7,13,2017,1051);
+        var reference=new Editor.Frame(area);
+        var prepared=new Editor.Frame(area);
+        var cover=Editor.Frame.Cover(new Rect(50,48,150,160));
+        reference.Marks.Add(cover);
+        prepared.Marks.Add(cover);
+        var job=prepared.PrepareBlur(image);
+        Check(job==prepared.PrepareBlur(image) && job.Wait(5000),"reuse a single downsampling task for the same source");
+        foreach(int step in new[]{8,4,15}){
+            var normal=(BitmapSource)reference.Blur(image,step).ImageSource;
+            var fast=(BitmapSource)prepared.Blur(image,step).ImageSource;
+            Check(SamePixels(normal,fast) && Pixel(fast,110/step,110/step).Take(3).All(channel=>channel==0),
+                "prepared blur keeps the crop, exact colors and protected sampling");
+        }
+        var other=new Editor.Frame(area);
+        other.PrepareBlur(image);
+        other.Bounds=new Rect(300,80,1200,710);
+        var cropped=new Editor.Frame(other.Bounds);
+        Check(SamePixels((BitmapSource)other.Blur(image,4).ImageSource,(BitmapSource)cropped.Blur(image,4).ImageSource),
+            "discard pending blur sample when the crop changes");
+        var editor=new Editor(new[]{new Shots.Shot(image)});
+        Call(editor,"Apply",new Editor.Frame(area));
+        Call(editor,"Add",cover);
+        Call(editor,"SetBlur",0);
+        var cache=typeof(Editor.Frame).GetField("blurCache",Private);
+        for(int k=0;k<3;k++){
+            Drag(editor,new Point(20,150),new Point(1700,150));
+            var frame=Current(editor);
+            var before=cache.GetValue(frame);
+            var prepare=frame.PrepareNextBlur(image,4);
+            if(k==2){
+                // A fast new edit wins even if the worker has already queued its result.
+                Call(editor,"Add",Editor.Frame.Cover(new Rect(700,110,280,240)));
+                Current(editor).Blur(image,4);
+            }
+            Until(()=>prepare.IsCompleted);
+            prepare.GetAwaiter().GetResult();
+            if(k<2)Check(cache.GetValue(frame)!=before,"adopt prepared next pass");
+            else Check(cache.GetValue(frame)==null,"stale pass must not reattach to history");
+            var current=Current(editor);
+            var clean=new Editor.Frame(area);
+            clean.Marks.AddRange(current.Marks);
+            Check(SamePixels((BitmapSource)current.Blur(image,4).ImageSource,(BitmapSource)clean.Blur(image,4).ImageSource),
+                "progressive background strokes and changed masks match a clean replay");
+            var exported=current.Export(image);
+            Until(()=>exported.IsCompleted);
+            Check(exported.Result.IsFrozen && SamePixels(clean.Flatten(image),exported.Result),
+                "background export matches original pixels, including protected areas");
+        }
+    }
+    static void BlurOverInk(){
+        PreparedBlur();
+        const int w=360,h=160;
+        foreach(byte bg in new byte[]{25,246}){
+            var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,Enumerable.Repeat(bg,w*h*4).ToArray(),4*w);
+            image.Freeze();
+            var editor=new Editor(new[]{new Shots.Shot(image)});
+            Layout(editor,1060,740);
+            Call(editor,"Mode",6);
+            Call(editor,"SetShapeFill",true);
+            Drag(editor,new Point(25,25),new Point(143,135));
+            var oval=Current(editor).Marks.Single();
+            var center=new Point(84,80);
+            var before=Current(editor).Flatten(image);
+            var red=Pixel(before,84,80);
+            Check(red[2]>red[1]+100,"red oval fixture");
+            Call(editor,"Mode",3);
+            Stroke(editor,new Point(8,80),delegate{return true;});
+            Call(editor,"ExtendStroke",new Point(345,80));
+            var trial=new Editor.Frame(Current(editor));
+            trial.Marks.Add(Preview(editor));
+            var live=trial.Flatten(image);
+            Call(editor,"FinishStroke",new Point(345,80));
+            var frame=Current(editor);
+            var stroke=frame.Marks.Last();
+            var after=frame.Flatten(image);
+            var edge=Pixel(after,25,80);
+            Check(Pixel(after,84,80).SequenceEqual(red) && Pixel(live,84,80).SequenceEqual(red) &&
+                edge.SequenceEqual(Pixel(live,25,80)) && !edge.SequenceEqual(red) && !edge.SequenceEqual(Pixel(image,25,80)),
+                "blur keeps a solid interior and softens the boundary in preview and export");
+            Check((bool)Call(editor,"MoveLayer",oval,stroke,true),"move oval above the blur");
+            var raised=Current(editor).Flatten(image);
+            foreach(int x in new[]{20,23,24,25,26,84,144,148})
+                Check(Pixel(before,x,80).SequenceEqual(Pixel(raised,x,80)),"sharp oval edge above blur "+x);
+            Call(editor,"History",false);
+            Check(SamePixels(after,Current(editor).Flatten(image)),"undo restores the correct blur source");
+            Call(editor,"SetSelection",oval);
+            var committed=frame.Blur(image,8);
+            var to=new Point(249,80);
+            foreach(bool cancel in new[]{true,false}){
+                Stroke(editor,center,delegate{return true;});
+                int previous=(int)center.X;
+                foreach(int x in new[]{263,147,(int)to.X}){
+                    Call(editor,"ExtendStroke",new Point(x,80));
+                    var moving=ObjectPreview(editor,image);
+                    Check(Pixel(moving,previous,80)[0]==bg && Pixel(moving,x,80).SequenceEqual(red),
+                        "blur tracks every drag position without ghosts at "+x);
+                    previous=x;
+                }
+                if(cancel){
+                    Call(editor,"Cancel");
+                    Check(frame.Blur(image,8)==committed && SamePixels(after,Current(editor).Flatten(image)),
+                        "cancelled drag keeps the committed blur intact");
+                }else Call(editor,"FinishStroke",to);
+            }
+            var moved=Current(editor).Flatten(image);
+            Check(Pixel(moved,84,80)[0]==bg && Pixel(moved,249,80).SequenceEqual(red),
+                "moving a layer under blur leaves no ghost on release");
+            Call(editor,"History",false);
+            Call(editor,"Mode",0);
+            var underlying=Current(editor).Blur(image,8);
+            Call(editor,"Add",Editor.Arrow(new Point(30,80),new Point(130,80),6,Brushes.Blue));
+            var sharp=Current(editor).Flatten(image);
+            Check(Current(editor).Blur(image,8,frame.Marks.Count)==underlying,"adding an upper object reuses lower blur");
+            Call(editor,"Mode",3);
+            Drag(editor,new Point(100,50),new Point(100,110));
+            var mixed=Current(editor).Flatten(image);
+            Check(Pixel(mixed,60,80).SequenceEqual(Pixel(sharp,60,80)) &&
+                Pixel(mixed,100,80)[0]>red[0] && Pixel(mixed,100,80)[0]<Pixel(sharp,100,80)[0],
+                "equal-strength strokes on either side of an arrow use different sources");
+        }
+        Console.WriteLine("PASS blur over a filled oval and arrow, dark and light, preview, drag, layer order, undo and export");
+    }
+    static void ChainedBlurCover(){
+        var box=new Rect(65,33,39,47);
+        var a=TestSecret(box,false);var b=TestSecret(box,true);
+        var editor=new Editor(new[]{new Shots.Shot(a)});
+        foreach(int strength in new[]{2,2,0}){
+            Call(editor,"SetBlur",strength);
+            Drag(editor,new Point(12,56),new Point(170,56));
+        }
+        var cover=Editor.Frame.Cover(box);
+        var frame=Current(editor);
+        var initial=Editor.Frame.Cover(new Rect(8,8,20,20));
+        Func<BitmapSource,bool,BitmapSource> preview=(source,moving)=>{
+            var visual=new DrawingVisual();
+            using(var dc=visual.RenderOpen()){
+                if(moving)frame.Paint(dc,source,replaced:initial,replacement:cover);
+                else frame.Paint(dc,source,preview:cover);
+            }
+            var result=new RenderTargetBitmap(192,112,96,96,PixelFormats.Pbgra32);
+            result.Render(visual);
+            return result;
+        };
+        Check(SamePixels(preview(a,false),preview(b,false)),"new cover protects all preview passes");
+        frame.Marks.Insert(0,initial);
+        Check(SamePixels(preview(a,true),preview(b,true)),"moving cover protects all preview passes");
+        frame.Marks.RemoveAt(0);
+        frame.Marks.Add(cover);
+        var clean=frame.Flatten(a);
+        frame.Marks.Insert(0,new GeometryDrawing(Brushes.Red,null,new RectangleGeometry(box)));
+        Check(SamePixels(clean,frame.Flatten(a)),"covered lower ink does not bleed into adjacent blur");
+        Console.WriteLine("PASS chained blur under a new, moving and committed cover");
+    }
+    static void EditBlur(){
+        ChainedBlurCover();
+        BlurOverInk();
+        var hidden=new Rect(44,32,64,48);
+        var image=TestSecret(hidden,false);var other=TestSecret(hidden,true);
+        var shot=new Shots.Shot(image);
+        var editor=new Editor(new[]{shot,new Shots.Shot(image)});
+        Layout(editor,1060,740);
         Call(editor,"Mode",3);
-        var p=new Point(45,47);
-        Drag(editor,p,p);Drag(editor,p,p);Drag(editor,p,new Point(80,47));
-        Check(Pixel(Current(editor).Flatten(image),80,47)[0]>50,"moved blur dot");
-        Call(editor,"Mode",7);
-        Drag(editor,new Point(19,61),new Point(60,93));
-        Call(editor,"Mode",3);Drag(editor,new Point(20,77),new Point(55,77));
-        Drag(editor,new Point(40,77),new Point(40,77));Drag(editor,new Point(40,77),new Point(112,77));
-        var reveal=Current(editor).Flatten(image);
-        Check(Pixel(reveal,40,77)[0]>240 && Pixel(reveal,112,77)[2]==0,"moving a cover cannot leave its black silhouette in an overlapping blur");
-        Console.WriteLine("PASS blur at destination, strength, size, movement, dot and history");
+        Drag(editor,new Point(15,54),new Point(145,54));
+        var oldBlur=Current(editor).Marks[0];
+        var firstBlurFrame=Current(editor);
+        var mask=Editor.Frame.Cover(hidden);
+        Call(editor,"Add",mask);
+        Check(typeof(Editor.Frame).GetField("blurCache",Private).GetValue(firstBlurFrame)==null,
+            "undo does not retain a blur texture per mask edit");
+        Check((bool)Call(editor,"MoveLayer",mask,oldBlur,false),"move cover below earlier blur");
+        var covered=Current(editor);
+        var result=covered.Flatten(image);
+        Check(SamePixels(result,covered.Flatten(other)) &&
+            Pixel(result,76,54).SequenceEqual(new byte[]{0,0,0,255}),"blur above a mask has no dependence on the hidden source");
+        Call(editor,"BeginObject",new Point(125,54),(Func<bool>)(()=>true),false,true);
+        Check(PictureDrawing(editor,"Selection")==null && Current(editor)==covered,"blur cannot be picked even outside the mask");
+        Call(editor,"SetSelection",oldBlur);
+        Call(editor,"Tint",1);Call(editor,"SetVariant",0);Call(editor,"RemoveSelection");Call(editor,"AdjustSelectionSize",1);
+        Check(Current(editor)==covered,"fixed blur cannot be changed by property or deletion commands");
+        Call(editor,"Mode",7);Call(editor,"SetSelection",mask);
+        var center=new Point(75,54);
+        Stroke(editor,center,delegate{return true;});
+        Call(editor,"ExtendStroke",center+new Vector(54,0));
+        Check(Pixel(ObjectPreview(editor,image),75,54)[2]==0 &&
+            Pixel(ObjectPreview(editor,image),129,54).SequenceEqual(new byte[]{0,0,0,255}),
+            "moving cover protects both locations even when old blur is on top");
+        Call(editor,"Cancel");
+        Call(editor,"Mode",4);
+        Drag(editor,new Point(18,16),new Point(155,98));
+        var crop=Current(editor);
+        Check(SamePixels(crop.Flatten(image),crop.Flatten(other)) &&
+            Pixel(crop.Flatten(image),58,38).SequenceEqual(new byte[]{0,0,0,255}),"cropping refreshes the safe texture");
+        var job=new Shots.Failure{Shot=shot,Clipboard=true};
+        shot.Recovery=job;
+        Shots.Remember(shot,crop);
+        var expected=job.Edited();
+        Check(SamePixels(expected,crop.Flatten(image)),"recovery renders current ordered layers with the same safe blur");
+        Call(editor,"DetectText");
+        Until(()=>Field<object>(editor,"detection")==null);
+        Check(Current(editor).Marks.Count==3 && Editor.Frame.IsCover(Current(editor).Marks.Last()) &&
+            Pixel(Current(editor).Flatten(image),5,6).SequenceEqual(new byte[]{0,0,0,255}),"auto mask stays above existing blur");
+        Console.WriteLine("PASS fixed blur, sanitized old texture above a cover, moving mask, crop, Auto and recovery");
     }
     static void EditCovers(BitmapSource image){
         var shot=new Shots.Shot(image);
@@ -844,6 +1401,158 @@ internal static class ShotsTest {
         Check(Current(editor)==last && Pixel(last.Flatten(image),73,25)[0]==0,"undo cover deletion restores opacity");
         Console.WriteLine("PASS opaque cover selection, drag cancellation, retry, resize, delete and undo");
     }
+    static void LayersAndShapes(BitmapSource image,string folder){
+        var shot=new Shots.Shot(image);
+        var editor=new Editor(new[]{shot,new Shots.Shot(image)});
+        Layout(editor,680,420);
+        var rail=Field<Button[]>(editor,"modes");
+        rail[5].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Field<int>(editor,"tool")==6,"oval is the first shapes tool");
+        var fill=Field<CheckBox>(editor,"fillShape");
+        Check(fill.Visibility==Visibility.Visible && fill.IsChecked==false,"outline by default with a real fill checkbox");
+        foreach(int kind in new[]{6,5,13,14,15}){
+            Call(editor,"Mode",kind);
+            Drag(editor,new Point(20,18),new Point(83,65));
+            var outline=(GeometryDrawing)Current(editor).Marks.Single();
+            Check(outline.Brush==null && outline.Geometry.FillContains(new Point(51,40)) &&
+                PictureDrawing(editor,"Selection")==outline && MarkField<int>(outline,"Tool")==kind,"new outline and selection "+kind);
+            var initial=Current(editor);
+            Call(editor,"SetShapeFill",true);
+            var solid=(GeometryDrawing)Current(editor).Marks.Single();
+            Check(solid.Brush==solid.Pen.Brush && !Editor.Frame.IsCover(solid) && MarkField<bool>(solid,"Filled"),"solid figure "+kind);
+            Call(editor,"History",false);
+            Check(Current(editor)==initial && fill.IsChecked==false,"fill undo "+kind);
+            Call(editor,"History",true);
+            Check(Current(editor).Marks[0]==solid && fill.IsChecked==true,"fill redo "+kind);
+            Call(editor,"SetShapeFill",false);
+            Drag(editor,new Point(51,40),new Point(58,44));
+            Check(MarkField<Point>(Current(editor).Marks[0],"Start")==new Point(27,22),"selected hollow figure moves from inside "+kind);
+            Call(editor,"Apply",new Editor.Frame(new Rect(0,0,120,100)));
+        }
+        Call(editor,"Mode",5);
+        Call(editor,"SetShapeFill",true);
+        typeof(Editor).GetField("constrainShape",Private).SetValue(editor,true);
+        Drag(editor,new Point(19,18),new Point(62,45));
+        var square=(GeometryDrawing)Current(editor).Marks.Single();
+        Check(square.Geometry.Bounds.Width==square.Geometry.Bounds.Height,"Shift constrains the rectangle");
+        var ordinaryBlack=square.CloneCurrentValue();
+        ordinaryBlack.Brush=Brushes.Black;
+        Check(!Editor.Frame.IsCover(ordinaryBlack),"black filled geometry is classified by its tool, not by color");
+        typeof(Editor).GetField("constrainShape",Private).SetValue(editor,false);
+        Call(editor,"SetVariant",13);
+        Check(MarkField<int>(Current(editor).Marks[0],"Tool")==13 && MarkField<bool>(Current(editor).Marks[0],"Filled"),"shape variant preserves fill");
+        Call(editor,"History",false);
+        Check(Current(editor).Marks.Single()==square,"variant has one undo step");
+        Call(editor,"Apply",new Editor.Frame(new Rect(0,0,120,100)));
+
+        Call(editor,"Mode",7);
+        Drag(editor,new Point(16,15),new Point(101,79));
+        var mask=Current(editor).Marks.Single();
+        Check(PictureDrawing(editor,"Selection")==mask,"new privacy mask exposes resize handles immediately");
+        Call(editor,"Mode",0);
+        Drag(editor,new Point(22,72),new Point(90,72));
+        var brush=Current(editor).Marks.Last();
+        var hidden=Editor.Arrow(new Point(114,92),new Point(119,96),1,Brushes.Blue);
+        Call(editor,"Add",hidden);
+        Call(editor,"Mode",5);
+        Drag(editor,new Point(25,27),new Point(86,63));
+        var figure=Current(editor).Marks.Last();
+        var above=new Editor.Frame(Current(editor)){Bounds=new Rect(0,0,108,85)};
+        Call(editor,"Apply",above);
+        Layout(editor,680,420);
+        var label=Field<Button>(editor,"objects");
+        Check(AutomationProperties.GetName(label)=="Слои","layer command name");
+        Call(editor,"OpenObjects");
+        var rows=Field<StackPanel>(editor,"layerRows");
+        Func<Drawing[]> order=()=>rows.Children.Cast<Grid>().Select(r=>(Drawing)r.Tag).ToArray();
+        Check(order().SequenceEqual(new[]{figure,brush,mask}) &&
+            AutomationProperties.GetName(((Grid)rows.Children[1]).Children[0]).Contains("закреплён"),
+            "visible top-first rows and locked brush without a drag action");
+        var targetRow=(Grid)rows.Children[2];
+        Call(editor,"ChooseLayer",mask);
+        Call(editor,"PreviewObject",brush);
+        Check((bool)Call(editor,"HandleKey",Key.Delete,ModifierKeys.None,false) && Current(editor)==above &&
+            Current(editor).Marks.Contains(mask),"Delete over the locked brush cannot remove the selected privacy cover");
+        Call(editor,"PreviewObject",(Drawing)null);
+        Call(editor,"ChooseLayer",figure);
+        Call(editor,"ShowLayerInsert",targetRow,false);
+        Check(targetRow.Children[2].Visibility==Visibility.Visible &&
+            ((Border)targetRow.Children[2]).VerticalAlignment==VerticalAlignment.Bottom,"drop line identifies the lower slot");
+        Call(editor,"CancelLayerDrag");
+        Check(targetRow.Children[2].Visibility==Visibility.Collapsed && Current(editor)==above,"cancelled drop clears the indicator and history");
+        Check(!(bool)Call(editor,"MoveLayer",figure,brush,true) && Current(editor)==above,
+            "same visible slot across a cropped-out layer is a no-op");
+        Check(!(bool)Call(editor,"MoveLayer",brush,mask,false),"fixed stroke cannot be reordered directly");
+        var gallery=(StackPanel)Field<Window>(editor,"window").FindName("gallery");
+        var tile=((Grid)((Button)gallery.Children[0]).Content).Children.OfType<Image>().Single();
+        Func<byte[]> thumb=()=>{
+            var bitmap=(BitmapSource)tile.Source;
+            return Pixel(bitmap,bitmap.PixelWidth*55/108,bitmap.PixelHeight*45/85);
+        };
+        var sourceColor=new byte[]{71,49,223,255};
+        byte[] black={0,0,0,255};
+        Check(Pixel(above.Flatten(image),55,45).SequenceEqual(sourceColor) && thumb().SequenceEqual(sourceColor),
+            "filled shape above mask looks the same in raster and thumbnail");
+        Check((bool)Call(editor,"MoveLayer",figure,mask,false),"editable shape moves below a locked stroke and mask");
+        var below=Current(editor);
+        Check(below.Marks.SequenceEqual(new[]{figure,mask,brush,hidden}) && order().SequenceEqual(new[]{brush,mask,figure}) &&
+            Pixel(below.Flatten(image),55,45).SequenceEqual(black) && thumb().SequenceEqual(black),
+            "move updates the z-order through cropped indices and the open layer list");
+        var copyCount=Clipboard.Copies;
+        Call(editor,"Copy");Until(()=>!EditingBusy(editor));
+        Check(Clipboard.Copies==copyCount+1 && Pixel(Clipboard.Image,55,45).SequenceEqual(black),"copy follows new order");
+        Shots.Folder=folder;
+        SaveFileDialog.Target=Path.Combine(folder,"ordered-layers.png");
+        Call(editor,"Save",true,false);Until(()=>!EditingBusy(editor));
+        Check(File.Exists(SaveFileDialog.Target) && Pixel(Read(SaveFileDialog.Target),55,45).SequenceEqual(black),"PNG follows new order");
+        Call(editor,"CloseLayers");
+        Check((bool)Call(editor,"HandleKey",Key.Up,ModifierKeys.Alt,false),"Alt+Up goes through the same frame operation");
+        var middle=Current(editor);
+        Check(Pixel(middle.Flatten(image),55,45).SequenceEqual(sourceColor),"keyboard raises the shape above the mask");
+        Check((bool)Call(editor,"HandleKey",Key.Up,ModifierKeys.Alt,false),"raise shape above locked stroke");
+        var top=Current(editor);
+        Check(top.Marks.Last()==hidden && top.Marks[2]==figure,"cropped layer remains in the real order");
+        var back=new[]{middle,below,above};
+        var forward=new[]{below,middle,top};
+        foreach(var frame in back){
+            Call(editor,"HandleKey",Key.Z,ModifierKeys.Control,false);
+            Check(Current(editor)==frame,"each reorder takes one undo step");
+        }
+        foreach(var frame in forward){
+            Call(editor,"HandleKey",Key.Z,ModifierKeys.Control|ModifierKeys.Shift,false);
+            Check(Current(editor)==frame,"three independent Ctrl+Shift+Z redo steps");
+        }
+        Call(editor,"HandleKey",Key.Down,ModifierKeys.Alt,false);
+        Check(Current(editor).Marks.SequenceEqual(middle.Marks),"Alt+Down moves across the locked stroke in the other direction");
+        Call(editor,"HandleKey",Key.Z,ModifierKeys.Control,false);
+        Check(Current(editor)==top,"undo returns to the top layer");
+        Call(editor,"HandleKey",Key.Z,ModifierKeys.Control,false);
+        Call(editor,"Tint",2);
+        var branched=Current(editor);
+        Call(editor,"HandleKey",Key.Z,ModifierKeys.Control|ModifierKeys.Shift,false);
+        Call(editor,"HandleKey",Key.Y,ModifierKeys.Control,false);
+        Check(branched!=middle && Current(editor)==branched,"new edit clears the redo branch");
+
+        Call(editor,"Mode",2);
+        Call(editor,"TextAt",new Point(26,18));
+        Field<TextBox>(editor,"entry").Text="Тест";
+        Check(!(bool)Call(editor,"HandleKey",Key.Z,ModifierKeys.Control|ModifierKeys.Shift,false),
+            "caption keeps its native text redo shortcut");
+        Call(editor,"CommitText");
+        var caption=Current(editor).Marks.Last();
+        var point=new Point(caption.Bounds.Left+caption.Bounds.Width/2,caption.Bounds.Top+caption.Bounds.Height/2);
+        Stroke(editor,point,delegate{return true;},true);
+        Check(Field<TextBox>(editor,"entry")!=null && Current(editor).Marks.Contains(mask),
+            "caption above a mask reopens without removing that mask");
+        Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
+        Check(Current(editor).Marks.Last()==caption && Current(editor).Marks.Contains(mask),"Escape preserves caption and mask");
+        var edge=caption.Bounds.BottomRight;
+        var fontSize=MarkField<double>(caption,"Size");
+        Drag(editor,edge,edge+new Vector(4,3));
+        Check(MarkField<double>(Current(editor).Marks.Last(),"Size")>fontSize &&
+            Current(editor).Marks.Contains(mask),"caption corner resizes a caption above a mask");
+        Console.WriteLine("PASS five shape varieties, fill and Shift, live layer list, crop indices, reorder, copy, PNG and redo branching");
+    }
     static void EditCaptions(BitmapSource image){
         var editor=new Editor(new[]{new Shots.Shot(image)});
         Layout(editor,680,420);
@@ -864,8 +1573,7 @@ internal static class ShotsTest {
         Check((bool)Call(editor,"HandleKey",Key.Enter,ModifierKeys.None,false) &&
             Field<TextBox>(editor,"entry").Text=="Первая\nLine","Enter opens original multiline text");
         Call(editor,"HandleKey",Key.Enter,ModifierKeys.None,true);
-        Check(Field<TextBox>(editor,"entry")!=null && PictureDrawing(editor,"Replaced")==original &&
-            PictureDrawing(editor,"Replacement")==null,"held Enter leaves one live text entry");
+        Check(Field<TextBox>(editor,"entry")!=null && PictureDrawing(editor,"TextTarget")==original,"held Enter leaves one live text entry");
         Field<TextBox>(editor,"entry").Text="Первая\nEdited";
         Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
         Check(Current(editor).Marks.Single()==original && PictureDrawing(editor,"Replaced")==null,"Escape restores original caption");
@@ -879,7 +1587,9 @@ internal static class ShotsTest {
         var cover=Editor.Frame.Cover(new Rect(moved.Bounds.Left,moved.Bounds.Top,5,moved.Bounds.Height));
         Call(editor,"Add",cover);
         Call(editor,"EditSelectedText");
-        Check(Field<TextBox>(editor,"entry")==null && Field<TextBlock>(editor,"tip").Text.Contains("перекрыта"),"covered caption cannot reveal its text in an entry");
+        Check(Field<TextBox>(editor,"entry")!=null && Field<FrameworkElement>(editor,"entryLayers")!=null,
+            "partly covered caption can be edited below the cover");
+        Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
         box=moved.Bounds;
         point=new Point(box.Right-1,box.Top+box.Height*.5);
         Stroke(editor,point,delegate{return true;});
@@ -890,14 +1600,14 @@ internal static class ShotsTest {
         Stroke(editor,point,delegate{return true;},true);
         var input=Field<TextBox>(editor,"entry");
         var stage=Field<Canvas>(editor,"stage");
-        var overlay=Field<FrameworkElement>(editor,"entryCovers");
+        var overlay=Field<FrameworkElement>(editor,"entryLayers");
         Check(input!=null && input.Text=="Первая\nLine" && overlay!=null && !overlay.IsHitTestVisible &&
             stage.Children.IndexOf(overlay)>stage.Children.IndexOf(input),"double click reopens caption with black areas above the editable text");
         input.Text="Новый\nText";
         Call(editor,"HandleKey",Key.Enter,ModifierKeys.None,false);
         var edited=Current(editor).Marks[0];
         Check(MarkField<string>(edited,"Text")=="Новый\nText" && Current(editor).Marks[1]==cover &&
-            Field<FrameworkElement>(editor,"entryCovers")==null,"committing text preserves order and removes the UI-only overlay");
+            Field<FrameworkElement>(editor,"entryLayers")==null,"committing text preserves order and removes the UI-only overlay");
         backdrop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var plain=(DrawingGroup)Current(editor).Marks[0];
         Check(!MarkField<bool>(plain,"Backdrop") && plain.Children.Count==1 &&
@@ -1012,13 +1722,13 @@ internal static class ShotsTest {
         Check(laptop.Width==192 && large.Width==312 && scaled.Width*2>laptop.Width*1.25,
             "thumbnail follows logical work area at 125%, 150% and 200%");
         var portrait=Shots.ThumbSize(2560,1392,2160,3840);
-        Check(laptop.Height==Math.Round((laptop.Width-6)*9/16)+6 &&
-            portrait.Width==Math.Round((portrait.Height-6)*9/16)+6,"thumbnail keeps the same 3 DIP inset on every side");
+        Check(Math.Abs(laptop.Height-laptop.Width*9/16)<.00001 &&
+            Math.Abs(portrait.Width-portrait.Height*9/16)<.00001,"visible card follows the original image aspect ratio");
         foreach(var work in new[]{new Size(1024,536),new Size(720,1212),new Size(1536,816),new Size(2560,1392)}){
             foreach(var pixels in new[]{new Size(1,1),new Size(3840,1),new Size(1,3840),new Size(1024,2048)}){
                 var size=Shots.ThumbSize(work.Width,work.Height,(int)pixels.Width,(int)pixels.Height);
-                Check(size.Width>=68 && size.Height>=54 && size.Width+44<=work.Width &&
-                    size.Height+8+40<=work.Height,"thumbnail and stack remain inside work area");
+                Check(size.Width>=48 && size.Height>=48 &&
+                    size.Width+44<=work.Width && size.Height+8+40<=work.Height,"even extreme thumbnails have a usable short side");
             }
         }
         var duration=Shots.PreviewMs;
@@ -1034,6 +1744,17 @@ internal static class ShotsTest {
         const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
         var status=typeof(Shots).GetMethod("StatusBody",flags);
         string message="Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».";
+        string previousTheme=Shots.Theme;
+        try{
+            foreach(string theme in new[]{"light","dark"}){
+                Shots.Theme=theme;
+                var popup=(Border)status.Invoke(null,new object[]{"ScreenPick",message});
+                var ink=((TextBlock)popup.Child).Foreground;
+                Check(SystemParameters.HighContrast?ink==SystemColors.WindowTextBrush && popup.Background==SystemColors.WindowBrush:
+                    (((SolidColorBrush)popup.Background).Color.R>((SolidColorBrush)ink).Color.R)==(theme=="light"),
+                    "status follows readable foreground and paper in "+theme);
+            }
+        }finally{Shots.Theme=previousTheme;}
         var body=(Border)status.Invoke(null,new object[]{"Запись недоступна",message});
         var text=(TextBlock)body.Child;
         Check(text.TextWrapping==TextWrapping.Wrap && body.DesiredSize.Height>68,"recording help wraps beyond two lines");
@@ -1060,6 +1781,247 @@ internal static class ShotsTest {
             Check(Shots.PopupTop(column,first.Height,bottom,shown)==first.Top,"new status fills a gap after dismissal");
         }
         Console.WriteLine("PASS thumbnail sizing, disabled preview, notification and recovery layout");
+    }
+    static void ThumbnailPins(BitmapSource image){
+        var sizes=new[]{new Size(48,102),new Size(160,48),new Size(130,95)};
+        for(int corner=0;corner<4;corner++){
+            bool right=(corner&1)==0,bottom=corner<2;
+            var plan=new Shots.ThumbLayout(sizes,corner,false);
+            for(int i=0;i<sizes.Length;i++){
+                var fold=plan.Folded[i];var spread=plan.Spread[i];var pin=plan.PinAt(spread);
+                Check(fold.Size==sizes[0] && fold.X==plan.Folded[0].X+(right?-10:10)*i &&
+                    fold.Y==plan.Folded[0].Y+(bottom?-10:10)*i,"real backs offset in both axes "+corner);
+                Check(spread.Size==sizes[i] && (right?spread.Right:spread.Left)==0 &&
+                    plan.Area.Contains(pin) && (right?spread.Left-pin.Right:pin.Left-spread.Right)==0,
+                    "card and its separate pin fit the reserved surface "+corner);
+                if(i!=0)Check((bottom?plan.Spread[i-1].Top-spread.Bottom:spread.Top-plan.Spread[i-1].Bottom)==10,
+                    "expanded cards use stable physical edge and gap "+corner);
+            }
+            Check(plan.Folded[0]==plan.Spread[0],"expansion never moves the first shot");
+            var pair=new Shots.ThumbLayout(sizes.Take(2).ToArray(),corner,false);
+            var target=pair.Spread[1];
+            Check(pair.Area.Contains(new Rect(right?target.Right-sizes[0].Width:target.Left,
+                bottom?target.Bottom-sizes[0].Height:target.Top,sizes[0].Width,sizes[0].Height)),
+                "the old tall crop is not clipped while fading into a wide card "+corner);
+        }
+
+        var work=new Rect(0,0,1536,816);
+        var monitor=new System.Drawing.Rectangle(0,0,1920,1020);
+        var body=new Canvas();
+        var window=new Window{Content=body};
+        var stack=new Shots.ThumbStack(window,monitor,work,.8,false,0);
+        var pixels=new byte[3840*4];
+        var wide=BitmapSource.Create(3840,1,96,96,PixelFormats.Bgr32,null,pixels,pixels.Length);
+        var tall=BitmapSource.Create(1,3840,96,96,PixelFormats.Bgr32,null,pixels,4);
+        wide.Freeze();tall.Freeze();
+        var first=new Shots.ThumbCard(new Shots.Shot(tall),400);
+        var second=new Shots.ThumbCard(new Shots.Shot(wide),1200);
+        var third=new Shots.ThumbCard(new Shots.Shot(image),3600);
+        stack.Cards.AddRange(new[]{first,second,third});
+        bool animations=Shots.Animate;
+        string theme=Shots.Theme;
+        try{
+            Shots.Theme="light";
+            stack.Layout(0);
+            Check(body.Background==null && body.Children.OfType<Grid>().Count()==3 &&
+                body.Children.OfType<StackPanel>().Single().Visibility==Visibility.Collapsed &&
+                first.Face.Width==48 && second.Face.Width==48 &&
+                Panel.GetZIndex(first.Face)>Panel.GetZIndex(second.Face),"actual shots retained in one transparent window");
+            var overlap=new Point(Canvas.GetLeft(first.Face)+16,Canvas.GetTop(first.Face)+30);
+            var edge=new Point(Canvas.GetLeft(second.Face)+4,Canvas.GetTop(second.Face)+30);
+            Check(stack.FaceAt(overlap)==first.Face && stack.FaceAt(edge)==second.Face,
+                "an exposed edge resolves to the real shot behind the front card");
+            first.Face.Opacity=.08;
+            Check(stack.FaceAt(overlap)==second.Face,"an incoming face cannot steal the still-visible shot's press");
+            first.Face.Opacity=1;
+            var rim=(Border)first.Face.Children[first.Face.Children.Count-1];
+            Check(Math.Abs(rim.BorderThickness.Left-.8)<.0001 && rim.CornerRadius.TopLeft==8 &&
+                (SystemParameters.HighContrast?rim.BorderBrush==SystemColors.WindowTextBrush:
+                    ((SolidColorBrush)rim.BorderBrush).Color==Color.FromArgb(51,27,34,43)),
+                "one physical pixel, neutral light rim and high contrast");
+            Shots.Theme="dark";
+            if(!SystemParameters.HighContrast)Check(((SolidColorBrush)rim.BorderBrush).Color==Color.FromArgb(77,255,255,255),
+                "dark rim follows the theme");
+            var art=(ImageBrush)second.Face.Children.OfType<Border>().Single(b=>b.Background is ImageBrush).Background;
+            Check(ReferenceEquals(art.ImageSource,wide) && art.Stretch==Stretch.UniformToFill && second.Shot.Image.PixelWidth==3840,
+                "cropping applies only to the visible preview");
+            stack.Expanded=true;
+            if(Shots.MotionAllowed){
+                // Use reflow clocks to exercise the real transfer without showing a test window.
+                stack.Forget(third);
+                stack.Layout(175,null,true);
+                var layer=second.Ghost;
+                var slide=second.Face.RenderTransform;
+                stack.Cards.Add(third);
+                stack.Layout(150,null,true);
+                Check(layer!=null && second.Ghost==layer && body.Children.Contains(layer) &&
+                    slide==second.Face.RenderTransform && !slide.Value.IsIdentity,
+                    "the third card preserves the second card's moving cross-fade");
+            }
+            stack.Layout(175);
+            Check(Panel.GetZIndex(first.Face)>Panel.GetZIndex(second.Face),
+                "an expanding rear card cannot steal a press from the anchor");
+            Check(second.Face.Width>second.Face.Height && first.Face.Width<first.Face.Height &&
+                stack.Group(second).SequenceEqual(new[]{second.Shot,third.Shot,first.Shot}),
+                "expanded proportions and clicked image first when opening");
+            Check(!body.Children.OfType<Border>().Any() && body.Background==null,
+                "expanded gaps add no hit-test surfaces");
+            Func<Point> cornerPosition=()=>new Point(Math.Round(window.Left/.8)*.8+Canvas.GetLeft(first.Face),
+                Math.Round(window.Top/.8)*.8+Canvas.GetTop(first.Face));
+            var anchored=cornerPosition();
+            stack.Cards.RemoveRange(1,2);
+            stack.Layout(0);
+            Check((cornerPosition()-anchored).Length<.001,"shrinking at 125% DPI keeps the corner shot on the same pixel");
+            stack.Cards.AddRange(new[]{second,third});
+            stack.Layout(0);
+            Shots.Animate=false;
+            Check(stack.Cards.All(c=>c.Ghost==null && c.Face.RenderTransform.Value.IsIdentity),
+                "reduced motion settles every card");
+
+            stack.Rendered=true;
+            stack.Account(1000);
+            stack.Account(1175);
+            Check(first.Remaining==225 && second.Remaining==1025 && third.Remaining==3425,
+                "separate deadlines start together only on the first display");
+            stack.TogglePin(first);
+            stack.Ticking=false;
+            stack.Account(2000);stack.Account(2300);
+            Check(first.Remaining==225 && second.Remaining==725 && third.Remaining==3125,
+                "pin retains remaining time while other cards count down");
+            stack.TogglePin(second);
+            stack.Ticking=false;
+            stack.Account(3000);stack.Account(3250);
+            Check(first.Remaining==-25 && second.Remaining==725 && third.Remaining==2875,
+                "moving the pin returns the former card to its prior deadline");
+            stack.Expire();
+            Check(stack.Cards.SequenceEqual(new[]{second,third}) && ReferenceEquals(second.Shot.Image,wide),
+                "oldest expires alone and does not disturb the pinned capture");
+            stack.OnlyPin=true;
+            stack.Layout(0);
+            Check(body.Children.OfType<Grid>().Single().Tag==second,"a restored stack displays only the current pin");
+            stack.OnlyPin=false;
+            stack.FinishDrop(second,stack.Revision,DragDropEffects.None);
+            stack.FinishDrop(second,stack.Revision-1,DragDropEffects.Copy);
+            Check(stack.Cards.SequenceEqual(new[]{second,third}),"cancelled and superseded drops retain both shots");
+            stack.TogglePin(second);
+            stack.FinishDrop(second,stack.Revision,DragDropEffects.Copy);
+            Check(stack.Cards.SequenceEqual(new[]{third}),"an accepted drop removes only its source");
+            stack.TogglePin(third);
+            var moved=new Shots.ThumbCard(new Shots.Shot(wide),3600);
+            stack.Cards.Add(moved);
+            stack.Ticking=false;
+            var remoteWindow=new Window{Content=new Canvas()};
+            try{
+                var remote=new Shots.ThumbStack(remoteWindow,new System.Drawing.Rectangle(1920,0,1920,1020),
+                    new Rect(1536,0,1536,816),.8,false,0);
+                stack.MoveUnpinnedTo(remote);
+                Check(stack.Cards.SequenceEqual(new[]{third}) && remote.Cards.SequenceEqual(new[]{moved}) &&
+                    moved.Remaining==moved.Duration && remote.Expanded,
+                    "display switch carries the original unpinned shot and leaves the pin on its monitor");
+            }finally{remoteWindow.Close();}
+        }finally{
+            window.Close();Shots.Theme=theme;Shots.Animate=animations;
+        }
+
+        var silent=new Window{Content=new Canvas()};
+        try{
+            var quiet=new Shots.ThumbStack(silent,monitor,work,.8,true,0);
+            quiet.Cards.Add(new Shots.ThumbCard(new Shots.Shot(image),200));
+            quiet.Layout(0);
+            Check(!quiet.Window.IsHitTestVisible && quiet.Body.Children.OfType<Grid>().Count()==1 &&
+                quiet.Body.Children.OfType<StackPanel>().Count()==0,"quiet preview has no input or pin");
+        }finally{silent.Close();}
+        Shots.RestorePinned();Shots.RestorePinned();
+        Check(!Shots.PopupVisible,"isolated surfaces leave no visible state");
+        Console.WriteLine("PASS four corners, real frames, neutral rim, extreme crops, independent deadlines, pin transfer, quiet and drop lifecycle");
+
+        var surface=new Window{Content=new Canvas()};
+        try{
+            var motion=new Shots.ThumbStack(surface,monitor,work,.8,false,0){Expanded=true};
+            var bottom=new Shots.ThumbCard(new Shots.Shot(image),1200);
+            var middle=new Shots.ThumbCard(new Shots.Shot(image),1200);
+            var top=new Shots.ThumbCard(new Shots.Shot(image),1200);
+            motion.Cards.AddRange(new[]{bottom,middle,top});
+            motion.Layout(0);
+            var bounds=new Rect(surface.Left,surface.Top,surface.Width,surface.Height);
+            Func<Shots.ThumbCard,double> screenY=c=>surface.Top+Canvas.GetTop(c.Face)+c.Face.RenderTransform.Value.OffsetY;
+            var pinnedY=screenY(bottom);
+            var wpfPin=motion.Body.Children.OfType<StackPanel>().Single();
+            var button=wpfPin.Children.OfType<Button>().Single();
+            wpfPin.Visibility=Visibility.Visible;
+            button.ApplyTemplate();
+            var clip=(Border)VisualTreeHelper.GetChild(button,0);
+            var chrome=(Border)button.Content;
+            motion.AnimatePin(true,true);
+            Check(clip.ClipToBounds && clip.Background!=null && button.RenderTransform.Value.IsIdentity &&
+                chrome.RenderTransform.Value.OffsetX==32 && chrome.Opacity==0,
+                "right pin moves inside a clipped stationary click target");
+            motion.AnimatePin(false,true);
+            Check(chrome.RenderTransform.Value.OffsetX==-32 && chrome.Opacity==0,
+                "left pin and consecutive entries replay the independent slide and fade");
+            motion.AnimatePin(false,false);
+            Check(chrome.RenderTransform.Value.IsIdentity && chrome.Opacity==1,"reduced motion shows the pin immediately");
+
+            // This window is never shown, so simulate the hovered card without moving the mouse.
+            var hovered=typeof(Shots.ThumbStack).GetField("hover",Private);
+            hovered.SetValue(motion,bottom);
+            var pinMark=(System.Windows.Shapes.Path)chrome.Child;
+            motion.TogglePin(bottom);
+            Check(pinMark.Data==ScreenPick.Tabler.PinFilled && pinMark.Fill!=null && pinMark.Stroke==null,
+                "pinning switches to the filled glyph without a second outline");
+            motion.TogglePin(bottom);
+            Check(pinMark.Data==ScreenPick.Tabler.Pin && pinMark.Fill==null && pinMark.Stroke!=null,
+                "unpinning restores the outline");
+            hovered.SetValue(motion,null);
+            wpfPin.Visibility=Visibility.Collapsed;
+            motion.TogglePin(bottom);
+            motion.BeginExit(middle,true);
+            Check(middle.ExitDelay.Timeline.Duration.TimeSpan.TotalMilliseconds==80 &&
+                middle.ExitFade.Timeline.Duration.TimeSpan.TotalMilliseconds==180 &&
+                middle.CanPick && motion.Group(top).Contains(middle.Shot),"timeout starts with a reversible 180 ms fade");
+            motion.RestoreFading(middle);
+            Check(middle.CanPick && !middle.Expiring && middle.ExitDelay==null && middle.ExitFade==null &&
+                middle.Remaining==Math.Min(650,middle.Duration),
+                "hover cancels pending timeout and its reflow");
+            int dragRevision=motion.Revision;
+            motion.BeginExit(middle,false);
+            Check(!middle.CanPick && !middle.Face.IsHitTestVisible && !motion.Group(top).Contains(middle.Shot),
+                "manual exit immediately removes the fading shot from input and the editor group");
+            if(Shots.MotionAllowed){
+                var oldY=screenY(top);
+                middle.ExitDelay.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(80),
+                    System.Windows.Media.Animation.TimeSeekOrigin.BeginTime);
+                Check(middle.ExitDelay==null && Math.Abs(screenY(top)-oldY)<.001 &&
+                    Math.Abs(top.Face.RenderTransform.Value.OffsetY)>1 && Math.Abs(screenY(bottom)-pinnedY)<.001,
+                    "delayed reflow starts from the same screen pixel and keeps the pinned anchor fixed");
+                middle.ExitFade.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(180),
+                    System.Windows.Media.Animation.TimeSeekOrigin.BeginTime);
+                Check(!motion.Cards.Contains(middle) && Math.Abs(top.Face.RenderTransform.Value.OffsetY)>1 &&
+                    Math.Abs(screenY(bottom)-pinnedY)<.001,"fade completion leaves the ongoing reflow intact");
+                var inFlight=screenY(top);
+                motion.BeginExit(top,true);
+                top.ExitDelay.Controller.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(80),
+                    System.Windows.Media.Animation.TimeSeekOrigin.BeginTime);
+                Check(Math.Abs(screenY(top)-inFlight)<.001 && Math.Abs(screenY(bottom)-pinnedY)<.001,
+                    "a second timeout keeps the displayed positions when it interrupts a reflow");
+                motion.FinishDrop(top,dragRevision,DragDropEffects.Copy);
+                Check(motion.Cards.SequenceEqual(new[]{bottom}) && top.ExitDelay==null && top.ExitFade==null,
+                    "neighboring departures cannot invalidate a successful drop");
+                var fading=new Shots.ThumbCard(new Shots.Shot(image),1200);
+                motion.Cards.Add(fading);
+                motion.Layout(0);
+                motion.BeginExit(fading,true);
+                motion.Prune();
+                motion.Layout(0);
+                Check(motion.Cards.SequenceEqual(new[]{bottom}) && fading.ExitDelay==null && fading.ExitFade==null &&
+                    Math.Abs(screenY(bottom)-pinnedY)<.001,"pruning stops both clocks and keeps only the pin");
+                Check(bounds==new Rect(surface.Left,surface.Top,surface.Width,surface.Height),
+                    "a smaller layout keeps the original HWND bounds and DPI origin through the whole series, "+
+                    bounds+" vs "+new Rect(surface.Left,surface.Top,surface.Width,surface.Height));
+            }
+        }finally{surface.Close();}
+        Console.WriteLine("PASS clipped pin motion, reversible timeout, committed exit and delayed reflow"
+            +(Shots.MotionAllowed?"":" (system motion disabled, reflow clock skipped)"));
     }
     const double LayoutTolerance=.5;
     static Rect LayoutBounds(FrameworkElement item,FrameworkElement relativeTo){
@@ -1115,7 +2077,7 @@ internal static class ShotsTest {
         root.UpdateLayout();
         string size=" at "+width+"x"+height;
         var area=new Rect(0,0,width,height);
-        var workspace=(DockPanel)window.FindName("workspace");
+        var workspace=(Grid)window.FindName("workspace");
         var workBounds=Fits(workspace,root,area,"workspace"+size);
         var rail=(Border)window.FindName("rail");
         var railBounds=Fits(rail,root,workBounds,"tool rail"+size);
@@ -1125,16 +2087,18 @@ internal static class ShotsTest {
         var tools=Fits(bar,root,railBounds,"tools"+size);
         var foldBounds=Fits(fold,root,railBounds,"fold button"+size);
         var viewport=Fits(Field<Canvas>(editor,"viewport"),root,workBounds,"canvas"+size);
-        Check(rail.ActualWidth==(compact?48:140) && bar.ActualWidth==(compact?38:130) &&
-            bar.Children.Count==6 && tools.Bottom<=foldBounds.Top && railBounds.Right<=viewport.Left,
+        Check(rail.ActualWidth==(compact?56:148) && bar.ActualWidth==(compact?40:132) &&
+            bar.Children.Count==7 && tools.Bottom<=foldBounds.Top && railBounds.Right<=viewport.Left,
             "side tools inside the workspace"+size);
         StackFits(bar,"tools"+size);
+        var modes=Field<Button[]>(editor,"modes");
+        Check(bar.Children.Cast<Button>().SequenceEqual(new[]{modes[0],modes[1],modes[5],modes[2],modes[3],modes[8],modes[4]}),
+            "brush, arrow, shapes, text, blur, eraser and crop in visual and keyboard order"+size);
         var firstTool=(Button)bar.Children[0];
         var firstBounds=Fits(firstTool,root,railBounds,"first tool"+size);
-        var firstBox=(Border)firstTool.Template.FindName("box",firstTool);
-        Check(Math.Abs(firstBounds.Left-railBounds.Left-5)<1e-6 && Math.Abs(firstBounds.Top-railBounds.Top-5)<1e-6 &&
-            Math.Abs(railBounds.Right-firstBounds.Right-5)<1e-6 && Math.Abs(railBounds.Bottom-foldBounds.Bottom-5)<1e-6 &&
-            rail.CornerRadius.TopLeft-firstBox.CornerRadius.TopLeft==5,"even tool rail inset"+size);
+        Check(Math.Abs(firstBounds.Left-railBounds.Left-8)<1e-6 && Math.Abs(firstBounds.Top-railBounds.Top-10)<1e-6 &&
+            Math.Abs(railBounds.Right-firstBounds.Right-8)<1e-6 && Math.Abs(railBounds.Bottom-foldBounds.Bottom-9)<1e-6 &&
+            railBounds.Height==workBounds.Height && railBounds.Left==workBounds.Left,"full-height rail and anchored tools"+size);
         StackFits((StackPanel)window.FindName("railFooter"),"rail footer"+size);
         var copy=Field<Button[]>(editor,"exportButtons")[1];
         var copyBox=(Border)copy.Template.FindName("box",copy);
@@ -1173,12 +2137,13 @@ internal static class ShotsTest {
             Check(Math.Abs(box.Top-properties.Top-4)<1e-6 && Math.Abs(properties.Bottom-box.Bottom-4)<1e-6 &&
                 (visible.First()!=stepper || Math.Abs(box.Left-properties.Left-4)<1e-6) &&
                 (visible.Last()!=stepper || Math.Abs(properties.Right-box.Right-4)<1e-6) &&
-                ((Border)settings.Parent).CornerRadius.TopLeft-stepper.CornerRadius.TopLeft==4,
+                ((Border)settings.Parent).Background==null,
                 "equal nested insets with and without the tool label"+size);
         }
         var zoomBounds=Fits(zoom,root,footer,"zoom"+size);
         var imageSize=(TextBlock)window.FindName("size");
-        Check(properties.Right<=zoomBounds.Left+LayoutTolerance && zoom.Children.Count==4,"properties or zoom overlap"+size);
+        Check(properties.Right<=zoomBounds.Left+LayoutTolerance && zoom.Children.Count==2 && zoom.Children[0] is Slider,
+            "properties or zoom overlap"+size);
         if(imageSize.Visibility==Visibility.Visible)
             Check(Fits(imageSize,root,footer,"image size"+size).Right<=properties.Left+LayoutTolerance,
                 "image size overlaps properties"+size);
@@ -1193,7 +2158,8 @@ internal static class ShotsTest {
         var historyBounds=Fits(history,root,header,"history"+size);
         var actionsBounds=Fits(actions,root,header,"actions"+size);
         Check(historyBounds.Right<=actionsBounds.Left+LayoutTolerance &&
-            history.Children.OfType<Button>().Count()==3 && actions.Children.OfType<Button>().Count()==7,
+            history.Children.OfType<Button>().Count()==3 && actions.Children.OfType<Button>().Count()==6 &&
+            Field<Button[]>(editor,"exportButtons").All(b=>((Panel)b.Content).Children.Count==1),
             "history and actions fit"+size);
         StackFits(history,"history"+size);
         StackFits(actions,"actions"+size);
@@ -1334,8 +2300,39 @@ internal static class ShotsTest {
         Check(Math.Abs(matrix.OffsetX)<.001 &&
             Math.Abs(matrix.OffsetY-Math.Min(0,viewport.ActualHeight-900*matrix.M22))<.001,
             "manual pan still clamps at the visible edges");
+        var root=(FrameworkElement)window.Content;
+        var rail=(Border)window.FindName("rail");
+        var area=(Grid)window.FindName("photoArea");
+        var stage=(Canvas)window.FindName("stage");
+        Func<Point> origin=()=>stage.TranslatePoint(new Point(),root);
+        var start=origin();
+        var aperture=new Rect(viewport.TranslatePoint(new Point(),area),viewport.RenderSize);
+        Call(editor,"ToggleRail",true);
+        root.UpdateLayout();
+        Check(Math.Abs(rail.Clip.Bounds.Width-56)<.001 && (origin()-start).Length<.001 &&
+            !viewport.ClipToBounds && area.Clip.Bounds==aperture,
+            "before the first animation tick the old rail, zoom and viewport are still on screen");
+        Call(editor,"FinishToolMotion");
+        Layout(editor,960,740);
+        var wide=origin();
+        Call(editor,"ToggleRail",true);
+        root.UpdateLayout();
+        Check(Math.Abs(rail.Clip.Bounds.Width-148)<.001 && (origin()-wide).Length<.001,
+            "closing a zoomed rail starts at the expanded position");
+        Call(editor,"ToggleRail",true);
+        Layout(editor,960,740);
+        Check(rail.Clip==null && area.Clip==null && viewport.ClipToBounds && (origin()-wide).Length<.001,
+            "immediate reversal clears the temporary clip without a jump");
+        Call(editor,"FoldRail");
+        Layout(editor,960,740);
+        Check((origin()-start).Length<.001,"opening and closing the rail preserves a zoomed image corner");
+        Call(editor,"Mode",3);
+        Call(editor,"FootprintAt",focus());
+        Call(editor,"ResetView");
+        Check(Field<Border>(editor,"footprint").Visibility==Visibility.Collapsed,
+            "reset without pointer hover clears a stale brush preview");
         window.Close();
-        Console.WriteLine("PASS per-tab pan, initial center, rail width and pan bounds");
+        Console.WriteLine("PASS per-tab pan, rail first frame, reversal, edge alignment and zoom reset");
     }
     static void EditorThemes(BitmapSource image){
         string prior=Shots.Theme;
@@ -1364,6 +2361,10 @@ internal static class ShotsTest {
                     ((SolidColorBrush)window.Foreground).Color.R<64,"editor light theme");
                 Check(menuBody.Background==window.FindResource("EditorBar") &&
                     ((SolidColorBrush)swatch.BorderBrush).Color.R<64,"open menu and white swatch on light background");
+                var column=(LinearGradientBrush)((Border)window.FindName("rail")).Background;
+                var bar=(LinearGradientBrush)menuBody.Background;
+                Check(column.EndPoint==new Point(0,1) && column.GradientStops[0].Color==bar.GradientStops[0].Color &&
+                    column.GradientStops[2].Color==bar.GradientStops[2].Color,"full-height capture gradient in the editor");
                 Check(Current(editor)==frame && Field<MatrixTransform>(editor,"viewTransform").Matrix==matrix,
                     "theme preserves drawing and zoom");
             }
@@ -1387,6 +2388,68 @@ internal static class ShotsTest {
             Shots.Theme=prior;
         }
         Console.WriteLine("PASS editor theme switch, menu, swatch, high contrast, zoom and caption draft");
+    }
+    static void MenuToggle(BitmapSource image){
+        var editor=new Editor(new[]{new Shots.Shot(image)});
+        var window=Field<Window>(editor,"window");
+        var rail=Field<Button[]>(editor,"modes")[1];
+        var layers=Field<Button>(editor,"objects");
+        var style=Field<Button>(editor,"objectStyle");
+        foreach(var button in new[]{style,rail}){
+            var key=button==rail?MouseButton.Right:MouseButton.Left;
+            var menu=(ContextMenu)Call(editor,"Choices",button,PlacementMode.Right);
+            Action outside=delegate{
+                menu.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,42,key){
+                    RoutedEvent=Mouse.PreviewMouseDownOutsideCapturedElementEvent});
+            };
+            Func<Button,int,bool> press=(target,time)=>{
+                var e=new MouseButtonEventArgs(Mouse.PrimaryDevice,time,key){
+                    RoutedEvent=Mouse.PreviewMouseDownEvent,Source=target};
+                window.RaiseEvent(e);
+                return e.Handled;
+            };
+            outside();
+            Check(press(button,42),"menu anchor reopened on the dismissing press");
+            Check(!press(button,43),"next quick press suppressed");
+            outside();
+            Check(!press(button==layers?style:layers,42),"other menu anchor suppressed");
+            outside();
+            Check(!press(button,43),"outside click blocked a later press");
+        }
+        Console.WriteLine("PASS repeated editor menu press and switching anchors");
+        Layout(editor,1060,740);
+        var mask=Editor.Frame.Cover(new Rect(24,20,68,45));
+        Call(editor,"Add",mask);
+        var arrow=Editor.Arrow(new Point(10,40),new Point(105,40),3,Brushes.Red);
+        Call(editor,"Add",arrow);
+        Call(editor,"Mode",0);
+        Call(editor,"OpenObjects");
+        var layerPanel=Field<Border>(editor,"layers");
+        Layout(editor,680,420);
+        Check(layerPanel.MaxHeight==350,"layers leave room below after shrinking the editor");
+        Layout(editor,1060,740);
+        Check(layerPanel.MaxHeight==430,"layers can grow again after expanding the editor");
+        Call(editor,"CloseLayers");
+        Func<double,double,Drawing> hit=(x,y)=>(Drawing)Call(editor,"FindObject",new Point(x,y),null,false,true);
+        Action<Drawing,string> invoke=(drawing,label)=>{
+            var commands=(ContextMenu)Call(editor,"ObjectMenu",drawing,false);
+            var item=commands.Items.Cast<MenuItem>().Single(m=>(string)m.Header==label);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        };
+        Check(hit(50,40)==arrow && hit(50,27)==mask && hit(115,94)==null,"right click chooses top object with brush active");
+        invoke(arrow,"Развернуть стрелку");
+        var reversed=Current(editor).Marks.Last();
+        Check(MarkField<Point>(reversed,"Start")==new Point(105,40) && hit(50,40)==reversed,
+            "context never cycles below the currently selected arrow");
+        invoke(reversed,"На слой ниже");
+        Check(hit(50,40)==mask,"context cannot reach through a cover");
+        invoke(mask,"На слой ниже");
+        Check(hit(50,40)==reversed,"moving a cover preserves stacking hit order");
+        Call(editor,"Mode",0);
+        Drag(editor,new Point(12,40),new Point(98,40));
+        Check(hit(50,40)==null && Call(editor,"ObjectMenu",Current(editor).Marks.Last(),false)==null,
+            "locked strokes block the context menu of objects below");
+        Console.WriteLine("PASS context actions, reversal, layer order, locked strokes and empty space");
     }
     static void LayoutTransitions(BitmapSource image){
         var editor=new Editor(new[]{new Shots.Shot(image),new Shots.Shot(image),new Shots.Shot(image)});
@@ -1458,22 +2521,30 @@ internal static class ShotsTest {
         for(int i=3;i<pixels.Length;i+=4)pixels[i]=0;
         var image=BitmapSource.Create(120,100,96,96,PixelFormats.Bgr32,null,pixels,120*4);
         image.Freeze();
-        if(args.Length==1 && args[0]=="--popup"){PopupLayout(image);return;}
+        if(args.Length==1 && args[0]=="--menu"){
+            try{MenuToggle(image);}catch(Exception e){Console.WriteLine(e);Environment.ExitCode=1;}
+            return;
+        }
+        if(args.Length==1 && args[0]=="--popup"){PopupLayout(image);ThumbnailPins(image);return;}
         if(args.Length==1 && args[0]=="--layout"){LayoutTransitions(image);return;}
         if(args.Length==1 && args[0]=="--tab-pan"){TabPanAcrossRail();return;}
         if(args.Length>0){
             var folder=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ScreenPick-regression-"+Guid.NewGuid().ToString("N"))).FullName;
             try{
                 if(args[0]=="--auto"){AutoExports(image,folder);AutoPartial(image);}
+                else if(args[0]=="--favorite")FavoriteToggle(image,folder);
                 else if(args[0]=="--retry")RetryRedacted(image,folder);
                 else if(args[0]=="--recovery")Recovery(image,folder);
                 else if(args[0]=="--editor"){HeldMask(image,folder);ZoomAndText(image);}
                 else if(args[0]=="--objects"){EditArrows(image);EditCaptions(image);ToolChoices(image);EditMarks(image);EditBlur();EditCovers(image);}
+                else if(args[0]=="--layers"){LayersAndShapes(image,folder);EditBlur();}
                 else throw new ArgumentException(args[0]);
             }finally{Directory.Delete(folder,true);}
             return;
         }
         PopupLayout(image);
+        ThumbnailPins(image);
+        MenuToggle(image);
         EditorThemes(image);
         LayoutTransitions(image);
         EditorMotionStates(image);
@@ -1529,7 +2600,7 @@ internal static class ShotsTest {
             Check(Shots.Destination(@"C:\games\A:B.exe")==Path.Combine(temp,"A_B"),"one directory");
             var sorted=Shots.WriteAsync(image,Shots.Destination(shot.App),null,null).Result;
             Check(sorted.DirectoryName==appFolder && Read(sorted.FullName).PixelWidth==image.PixelWidth,"sorted PNG");
-            Favorite(editor);Favorite(editor);
+            Favorite(editor);Favorite(editor,false);Favorite(editor);
             string[] saved=Directory.GetFiles(favorites,"*.png");
             Check(saved.Length==1 && Pixel(Read(saved[0]),5,5)[0]==0 && group[0].File==null,"separate favorite includes redaction");
             var first=Shots.WriteAsync(image,temp,null,null).Result;
@@ -1561,6 +2632,7 @@ internal static class ShotsTest {
         var regressions=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ScreenPick-regression-"+Guid.NewGuid().ToString("N"))).FullName;
         try{
             Shots.SortByApp=false;
+            FavoriteToggle(image,regressions);
             AutoExports(image,regressions);
             RetryRedacted(image,regressions);
             Recovery(image,regressions);
@@ -1572,6 +2644,7 @@ internal static class ShotsTest {
             EditMarks(image);
             EditBlur();
             EditCovers(image);
+            LayersAndShapes(image,regressions);
         }finally{Directory.Delete(regressions,true);}
     }
 }

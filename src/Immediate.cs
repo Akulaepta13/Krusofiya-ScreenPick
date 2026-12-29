@@ -194,14 +194,25 @@ sealed partial class Motion {
                 SelectClipRgn(canvas,clip?damage:IntPtr.Zero);
                 BitBlt(canvas,0,0,bounds.Width,bounds.Height,shade.DC,0,0,0xCC0020);
                 PaintEntrance(canvas);
-                if(button!=0 && x!=x0 && y!=y0){
+                if(button==1 || button!=0 && x!=x0 && y!=y0){
                     var box=new Box{l=Math.Min(x,x0),t=Math.Min(y,y0),r=Math.Max(x,x0),b=Math.Max(y,y0)};
-                    BitBlt(canvas,box.l,box.t,box.r-box.l,box.b-box.t,raw.DC,box.l,box.t,0xCC0020);
+                    if(box.r>box.l && box.b>box.t)
+                        BitBlt(canvas,box.l,box.t,box.r-box.l,box.b-box.t,raw.DC,box.l,box.t,0xCC0020);
                     if(rim!=null)DrawRim(canvas,box);
-                    FrameRect(canvas,ref box,GetStockObject(0));
+                    if(button==1)DrawSnipBorder(canvas,box);
+                    else FrameRect(canvas,ref box,GetStockObject(0));
                 }
                 BitBlt(dc,0,0,bounds.Width,bounds.Height,canvas,0,0,0xCC0020);
             }finally{EndPaint(Handle,paint);}
+        }
+        // Keep both tones visible on moving edges. Only the preview can collapse to a line.
+        const int FrameMargin=2;
+        static void DrawSnipBorder(IntPtr canvas,Box box){
+            if(box.r==box.l)box.r++;
+            if(box.b==box.t)box.b++;
+            FrameRect(canvas,ref box,GetStockObject(0));
+            box.l--;box.t--;box.r++;box.b++;
+            FrameRect(canvas,ref box,GetStockObject(2));
         }
         const int Radius=12;
         // The initial HWND may own the entire right drag before WPF is ready.
@@ -253,14 +264,9 @@ sealed partial class Motion {
                 if(y!=py)Redraw(x0-d,top,x0+d,bottom);
                 x=px;y=py;return;
             }
-            if(x!=px){
-                var strip=new Box{l=l-1,r=r+1,t=Math.Min(t,y0)-1,b=Math.Max(b,y0)+1};
-                InvalidateRect(Handle,ref strip,false);
-            }
-            if(y!=py){
-                var strip=new Box{l=Math.Min(l,x0)-1,r=Math.Max(r,x0)+1,t=t-1,b=b+1};
-                InvalidateRect(Handle,ref strip,false);
-            }
+            int margin=button==1?FrameMargin:1;
+            if(x!=px)Redraw(l-margin,Math.Min(t,y0)-margin,r+margin,Math.Max(b,y0)+margin);
+            if(y!=py)Redraw(Math.Min(l,x0)-margin,t-margin,Math.Max(r,x0)+margin,b+margin);
             x=px;y=py;
         }
         protected override void WndProc(ref Forms.Message m){
@@ -268,7 +274,11 @@ sealed partial class Motion {
             if(msg==515 || msg==518)msg-=2;
             if(msg==15){Draw();return;}
             if(msg==20){m.Result=(IntPtr)1;return;}
-            if(msg==32){SetCursor(Forms.Cursors.Cross.Handle);m.Result=(IntPtr)1;return;}
+            if(msg==32){
+                var p=Forms.Cursor.Position;
+                SetCursor(PanelCursor(p.X-bounds.Left,p.Y-bounds.Top).Handle);
+                m.Result=(IntPtr)1;return;
+            }
             if(msg==16 || msg==126 || (msg==256 && m.WParam==(IntPtr)27)){Cancel();return;}
             // Capture loss only aborts input still owned by the cover.
             if(!handedOff && ((button!=0 && !released) || pressed>=0) &&

@@ -1,25 +1,27 @@
-[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/Krusofiya-ScreenPick-1.1.10-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.10/SHA256SUMS.txt)
+[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/Krusofiya-ScreenPick-1.2.0-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/Krusofiya-ScreenPick-1.2.0-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.0/SHA256SUMS.txt)
 
-### ScreenPick 1.1.10 · Перевод без Google
+### ScreenPick 1.2.0 · Слои, ластик и закреплённые снимки
 
-Если Google отключён, ScreenPick объяснит почему. Нажмите **Настроить перевод** на панели, затем **Скачать и включить**. Та же кнопка доступна в **Настройки → Поиск и перевод → Русский ↔ Английский**.
+Теперь можно поправить первую стрелку, даже если поверх неё вы уже добавили подпись и несколько фигур. Щёлкните по стрелке с Ctrl или выберите её в **Слоях**. Потяните за конец, чтобы изменить направление, или перетащите строку слоя, чтобы вынести стрелку наверх.
 
-- Загрузка по желанию, около 535 МБ. Пакет занимает около 600 МБ на диске. Его можно удалить в том же разделе.
-- ScreenPick проверяет файлы и оба направления перевода. После установки можно переводить экран и выделенные фразы без интернета.
-- Настройки приватности сохраняются. Если выбранный локальный пакет пропадёт, текст не уйдёт в Google автоматически.
+- **Фигуры и ластик.** Пять фигур с заливкой или контуром. Ластик стирает часть мазка или целый объект. Ctrl+Shift+Z возвращает отменённое действие.
+- **Размытие.** Каждый новый мазок усиливает эффект и учитывает нарисованные объекты. На больших снимках редактор заранее готовит следующий проход. Для паролей и личных данных используйте непрозрачную заливку **Скрыть**.
+- **Миниатюры.** Наведите указатель на стопку, выберите снимок и нажмите булавку. Теперь можно спокойно перейти в другое окно и перетащить туда снимок.
+- **Интерфейс и установка.** Обновили значки и анимации. Если для обновления нужно выйти из старой версии, мастер откроет настройки и дождётся выхода.
 
 **Как обновиться.** В настройках откройте **Обновления → Проверить обновления → Обновить и перезапустить**. Для переносной версии распакуйте весь новый архив в отдельную папку.
 
-### ScreenPick 1.1.10 · Offline translation
+### ScreenPick 1.2.0 · Layers, eraser and pinned screenshots
 
-When Google is disabled, ScreenPick explains why and links to translation settings. Select **Настроить перевод → Скачать и включить** on the capture panel, or open **Настройки → Поиск и перевод → Русский ↔ Английский**.
+You can adjust an arrow even after adding text and shapes on top of it. Ctrl-click the arrow or select it in **Слои** (Layers). Drag an endpoint to change its direction or move its row up the list to bring it to the front.
 
-- The optional download is about 535 MB and takes about 600 MB on disk. You can remove it in the same settings section.
-- ScreenPick verifies the files and tests both language directions. You can then translate the screen or selected text between English and Russian offline.
-- Your privacy settings stay in place. Losing the selected local package will never silently switch translation to Google.
+- **Shapes and eraser.** Choose from five shapes with an outline or a solid fill. Erase part of a stroke or remove a whole object. Press Ctrl+Shift+Z to redo an edit.
+- **Blur.** Each new stroke builds on previous strokes and annotations. On large images, the editor prepares the next pass in advance. Use **Скрыть** (solid black cover) for passwords and private details.
+- **Thumbnails.** Hover over the stack and pin a screenshot. Switch to another window and drag the screenshot into it when you're ready.
+- **Interface and setup.** Refreshed icons and transitions. When an earlier version needs to close, Setup can open Settings and wait for you to quit.
 
 **Updating.** In Settings, open **Обновления → Проверить обновления → Обновить и перезапустить**. For the portable edition, extract the entire new ZIP into a separate folder.
 
 Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. The installer is unsigned. Windows may show a warning. Google features require WebView2. Right-dragging an image sends the selection to Google Lens. Choose **Работать без Google** for offline use.
 
-[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.1.10/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.1.10/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.1.10/docs/DEMO.md)
+[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.0/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.0/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.0/docs/DEMO.md)

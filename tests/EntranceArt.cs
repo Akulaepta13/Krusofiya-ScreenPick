@@ -3,7 +3,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -27,11 +26,15 @@ sealed partial class Motion {
         output.Write(width);output.Write(height);output.Write(data);
     }
     [STAThread] static void Main(string[] args){
+        foreach(var field in typeof(ScreenPick.Tabler).GetFields()){
+            var icon=field.GetValue(null) as Geometry;
+            if(icon!=null && (!icon.IsFrozen || icon.Bounds.IsEmpty || !new Rect(0,0,24,24).Contains(icon.Bounds)))
+                throw new InvalidDataException("Invalid icon "+field.Name);
+        }
         foreach(bool light in new[]{false,true})
         using(var file=File.Create(Path.Combine(args[0],light?"Light.bin":"Dark.bin")))
         using(var output=new BinaryWriter(new DeflateStream(file,CompressionMode.Compress))){
-            Window window;
-            using(var source=File.OpenRead(@"src\Motion.xaml"))window=(Window)XamlReader.Load(source);
+            var window=ScreenPick.WindowMarkup.Load(File.OpenRead(@"src\Motion.xaml"));
             ShapeDock(window);
             var root=(Grid)window.Content;
             var dock=(Grid)window.FindName("dock");

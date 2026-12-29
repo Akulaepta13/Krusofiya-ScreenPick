@@ -1,4 +1,5 @@
 using System;
+using ScreenPick;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -7,13 +8,8 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 sealed partial class Motion {
-    const string RefreshIcon="M20 10A8.2 8.2 0 0 0 5 8L3 10M3 5V10H8M4 14A8.2 8.2 0 0 0 19 16L21 14M16 14H21V19";
-    const string OutIcon="M13 4H20V11M20 4L10 14M9 5H6Q4 5 4 7V18Q4 20 6 20H17Q19 20 19 18V15";
-    const string DownloadIcon="M12 3V16M7 11L12 16 17 11M4 16V19Q4 21 6 21H18Q20 21 20 19V16";
-    const string CheckIcon="M21.5 12A9.5 9.5 0 1 1 2.5 12A9.5 9.5 0 1 1 21.5 12M7.5 12L10.5 15 16.5 9";
-    const string WarnIcon="M21.5 12A9.5 9.5 0 1 1 2.5 12A9.5 9.5 0 1 1 21.5 12M12 7V13M12 16.5V16.6";
-    static void SetAction(Button button,string text,string icon){
-        button.Content=text;button.Tag=Geometry.Parse(icon);
+    static void SetAction(Button button,string text,Geometry icon){
+        button.Content=text;button.Tag=icon;
         AutomationProperties.SetName(button,text);
     }
     Border FeatureCard(Panel rows,bool intro){
@@ -45,8 +41,8 @@ sealed partial class Motion {
         ((TextBlock)card.FindName("details")).Text="Семь коротких уроков на учебном фото.\nБуфер обмена останется без изменений.";
         var practice=(Button)card.FindName("primary");
         var keysButton=(Button)card.FindName("secondary");
-        SetAction(practice,"Попробовать на фото","M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z");
-        SetAction(keysButton,"Настроить клавиши",KeyboardIcon);
+        SetAction(practice,"Попробовать на фото",Tabler.Play);
+        SetAction(keysButton,"Настроить клавиши",Tabler.Keyboard);
         practice.Click+=delegate{Guide(view);};
         keysButton.Click+=delegate{openShortcuts();};
         var help=Group(rows,"Быстрые действия");
@@ -60,13 +56,13 @@ sealed partial class Motion {
         Pair(help,"Выделение текста",Chord("ПКМ на слове"));
         if(!privateMode)Pair(help,"Найти в Google Lens",Chord("Alt","Протянуть ПКМ"),"Выделенная область сразу отправится в Google.");
     }
-    void SetStatus(Border card,string title,string description,string icon,bool busy=false){
+    void SetStatus(Border card,string title,string description,Geometry icon,bool busy=false){
         var headline=(TextBlock)card.FindName("headline");
         var detail=(TextBlock)card.FindName("details");
         var symbol=(Path)card.FindName("symbol");
         headline.Text=title;
         detail.Text=description;
-        symbol.Data=Geometry.Parse(icon);
+        symbol.Data=icon;
         if(busy && animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
             var spin=new RotateTransform();
             symbol.RenderTransform=spin;
