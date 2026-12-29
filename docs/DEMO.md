@@ -1,6 +1,6 @@
 # ScreenPick in motion · ScreenPick в действии
 
-[**Seven lessons for 1.1.8 · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.1/Krusofiya-ScreenPick-1.2.1-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
+[**Seven lessons for 1.1.8 · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.2/Krusofiya-ScreenPick-1.2.2-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
 
 [![ScreenPick · Win + Shift + S](media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
