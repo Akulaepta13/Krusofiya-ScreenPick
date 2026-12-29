@@ -168,6 +168,24 @@ sealed partial class Motion {
             PanelCheck(ui.translationWork==null && ui.translationSetup && ui.CanRetryTranslation,
                 "changing privacy must not send the current frame");
             ui.ClearSelection();
+#if !TRANSLATION_PANEL_BEFORE
+            ui.translateScreenRequested=true;
+            ui.RefreshTranslationPanel("ru");
+            ui.localSession=true;
+            ui.ApplyPrivacy();
+            PanelCheck(!ui.panelRetry && !ui.translationLanguageButton.IsEnabled && !ui.translateScreenRequested,
+                "offline mode must stop translation before the first reply");
+            ui.localSession=false;
+            ui.ApplyPrivacy();
+            PanelCheck(ui.panelRetry && ui.translationLanguageButton.IsEnabled &&
+                ui.translationWork==null && !ui.translateScreenRequested,
+                "re-enabling Google should restore retry on the same frame without sending text");
+            ui.offline=true;ui.ApplyPrivacy();
+            PanelCheck(!ui.panelRetry && !ui.translationLanguageButton.IsEnabled,
+                "blocking Google again must disable retry on the stopped panel");
+            ui.offline=false;ui.ApplyPrivacy();
+            ui.ClearSelection();
+#endif
             ui.mode="frame";
             var pending=new string[answers.Length];
             using(var work=new CancellationTokenSource()){

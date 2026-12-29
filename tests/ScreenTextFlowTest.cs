@@ -23,7 +23,8 @@ static class ScreenTextFlowTest {
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         app.Dispatcher.BeginInvoke((Action)(async delegate{
             try{
-                if(args.Length==1 && args[0]=="--install-translation")await Motion.CheckTranslationInstall();
+                if(args.Length==1 && args[0]=="--translation-options")Motion.CheckTranslationOptions();
+                else if(args.Length==1 && args[0]=="--install-translation")await Motion.CheckTranslationInstall();
                 else if(args.Length==2 && args[0]=="--local-translation")await Motion.CheckLocalTranslation(args[1]);
                 else if(args.Length==2 && args[0]=="--local-dense")await Motion.CheckDenseTranslation(args[1]);
                 else if(args.Length==1 && args[0]=="--single-ocr")await Motion.CheckSingleScreenLanguage();
@@ -33,6 +34,7 @@ static class ScreenTextFlowTest {
                 else{
                     bool hold=args.Length==2 && args[0]=="--sample-hold";
                     await Motion.CheckScreenTextFlow(args.FirstOrDefault(),args.Length==2 && (args[0]=="--sample" || hold)?args[1]:null,hold);
+                    if(args.Length==0)Motion.CheckTranslationOptions();
                 }
                 app.Shutdown(0);
             }
@@ -108,6 +110,84 @@ sealed partial class Motion {
         using(var stream=File.Create(file))png.Save(stream);
     }
 
+    internal static void CheckTranslationOptions(){
+        var ui=new Motion(false){desktop=true,translator=null};
+        ui.InitGestures();
+        var rows=new StackPanel();
+        Func<CheckBox> visible=delegate{
+            var group=(Panel)rows.Children.OfType<Border>().Single().Child;
+            var active=group.Children.OfType<CheckBox>().SingleOrDefault(box=>box.Visibility==Visibility.Visible);
+            FlowCheck(active!=null,"translation preference disappeared");
+            return active;
+        };
+        Func<CheckBox> reopen=delegate{
+            rows.Children.Clear();
+            ui.TranslationOptions(rows);
+            return visible();
+        };
+        Action<CheckBox,bool> click=(box,on)=>{
+            FlowCheck(box.IsEnabled,"translation preference disabled");
+            box.IsChecked=on;
+            box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        };
+        try{
+            ui.useGoogleTranslation=false;
+            click(reopen(),true);
+            var online=reopen();
+            FlowCheck(online.IsChecked==true && !ui.NeedsTranslationPack,"Google preference lost on re-entry");
+            ui.useGoogleTranslation=null;
+            online=reopen();
+            FlowCheck(online.IsChecked==true && ui.useGoogleTranslation==null,"default online translation");
+            using(var download=new CancellationTokenSource())
+            using(var request=new CancellationTokenSource()){
+                ui.translationDownload=download;
+                ui.refreshPack();
+                ui.translationWork=request;
+                click(online,false);
+                FlowCheck(ui.NeedsTranslationPack && request.IsCancellationRequested && ui.translationWork==null &&
+                    !download.IsCancellationRequested,"revoking Google during download");
+                ui.translationDownload=null;
+                ui.refreshPack();
+            }
+            ui.useGoogleTranslation=null;ui.LoadSettings();
+            online=reopen();
+            FlowCheck(online.IsChecked==false && ui.NeedsTranslationPack,"offline choice lost after restart");
+            ui.SetTranslationPack(new LocalTranslator(TranslationFolder));
+            ui.refreshPack();
+            var local=visible();
+            FlowCheck(local!=online && local.IsChecked==true && ui.UseLocalTranslation,"local option after installation");
+            click(local,false);
+            ui.SetTranslationPack(null);
+            ui.refreshPack();
+            FlowCheck(visible()==online && online.IsChecked==true && !ui.NeedsTranslationPack,
+                "online choice after removing languages");
+            ui.offline=true;
+            FlowCheck(ui.NeedsTranslationPack &&
+                System.Windows.Automation.AutomationProperties.GetHelpText(reopen()).Contains(ui.TranslationRestriction),
+                "privacy override must be visible despite the saved Google choice");
+            ui.offline=false;
+            ui.translator=new LocalTranslator(TranslationFolder);
+            ui.useGoogleTranslation=null;
+            FlowCheck(ui.UseLocalTranslation,"default local translation");
+            ui.CreatePreferences();
+            ui.Persist();
+            Directory.CreateDirectory(TranslationFolder);
+            var marker=Path.Combine(TranslationFolder,"ScreenPick.pack");
+            File.WriteAllText(marker,"test");
+            using(File.Open(settingsFile,FileMode.Open,FileAccess.Read,FileShare.None)){
+                ui.RemoveConfirmedTranslation();
+                FlowCheck(ui.saveFailed && ui.UseLocalTranslation && File.Exists(marker),
+                    "removal must keep languages until the offline preference is saved");
+            }
+            ui.RemoveConfirmedTranslation();
+            ui.useGoogleTranslation=null;
+            ui.LoadSettings();
+            FlowCheck(!ui.saveFailed && !File.Exists(marker) && ui.NeedsTranslationPack && reopen().IsChecked==false,
+                "default local removal opted into Google after restart");
+            ui.ClosePrefs();
+            Console.WriteLine("PASS translation settings, download-time revocation, reload, installation and removal");
+        }finally{ui.host.Close();}
+    }
     internal static async Task CheckTranslationInstall(){
         var ui=new Motion(false){desktop=true,offline=true};
         ui.InitGestures();

@@ -74,8 +74,8 @@ sealed partial class Motion {
         }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.ComponentModel.Win32Exception){}
     }
     static bool NeedsGuide(){
-        try{return !File.Exists(settingsFile) || Array.IndexOf(File.ReadAllLines(settingsFile),"guide=1")<0;}
-        catch(IOException){return true;}catch(UnauthorizedAccessException){return true;}
+        var settings=ReadSettings();
+        return settings!=null && Array.IndexOf(settings,"guide=1")<0;
     }
     // One resident process owns the shortcuts, the UI exits after the last window and write.
     static void RunDesktop(string[] args){
@@ -138,8 +138,28 @@ sealed partial class Motion {
             "--session "+action+options+(immediate?" --frame":"")){UseShellExecute=false,
             RedirectStandardInput=immediate,RedirectStandardOutput=immediate,CreateNoWindow=true});
     }
+    static string[] ReadShortcutSettings(WaitHandle[] signals,out int request){
+        request=WaitHandle.WaitTimeout;
+        // Only a locked profile needs retries. Missing files already return an empty profile.
+        int delay=250;
+        string[] settings;
+        while((settings=ReadSettings())==null){
+            request=WaitHandle.WaitAny(signals,delay);
+            if(request!=WaitHandle.WaitTimeout)return null;
+            delay=Math.Min(30000,delay*4);
+        }
+        return settings;
+    }
     static Process WaitForShortcut(EventWaitHandle wake,EventWaitHandle settingsWake,EventWaitHandle videoWake,string options,bool local){
-        var settings=ReadSettings()??new string[0];
+        using(var setupWake=new EventWaitHandle(false,EventResetMode.AutoReset,SetupSignal)){
+            int startup;
+            var settings=ReadShortcutSettings(new WaitHandle[]{wake,settingsWake,videoWake,setupWake},out startup);
+            if(settings==null)return startup==3?null:StartSession(new[]{"capture","settings","video"}[startup],options,false);
+            return ListenForShortcut(wake,settingsWake,videoWake,setupWake,options,local,settings);
+        }
+    }
+    static Process ListenForShortcut(EventWaitHandle wake,EventWaitHandle settingsWake,EventWaitHandle videoWake,
+        EventWaitHandle setupWake,string options,bool local,string[] settings){
         var map=ShortcutMap.Read(settings);
         double invoked=0;
         string request=null;
@@ -147,7 +167,6 @@ sealed partial class Motion {
         var apps=ReadShotOptions(settings);
         Action<string> next=null;
         using(var first=new Immediate(settings))
-        using(var setupWake=new EventWaitHandle(false,EventResetMode.AutoReset,SetupSignal))
         using(var bindings=new Hotkeys(null,()=>next("extra")))
         {
             next=value=>{
@@ -365,8 +384,11 @@ sealed partial class Motion {
         var settings=ReadSettings();
         if(settings==null){
             // Never silently drop clip-only or protected-app rules on a locked profile.
-            if(pipe!=null){pipe.Dispose();Environment.ExitCode=local?SleepLocal:SleepNormal;return;}
-            settings=new string[0];
+            if(pipe!=null)pipe.Dispose();
+            else MessageBox.Show("Не удалось прочитать настройки. Проверьте доступ к файлу настроек и откройте ScreenPick снова.",
+                "ScreenPick",MessageBoxButton.OK,MessageBoxImage.Warning);
+            Environment.ExitCode=local?SleepLocal:SleepNormal;
+            return;
         }
         FirstGesture snip=null;
         bool nativeSnip=false;

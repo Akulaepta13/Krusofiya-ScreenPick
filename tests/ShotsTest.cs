@@ -497,6 +497,46 @@ internal static class ShotsTest {
         Console.WriteLine("PASS favorite toggle, history, tab, privacy, missing, replaced and locked PNG");
     }
     static bool EditingBusy(Editor editor){return (bool)typeof(Editor).GetField("busy",Private).GetValue(editor);}
+    static void CloseAfterSave(BitmapSource image,string temp){
+        Shots.Folder=Directory.CreateDirectory(Path.Combine(temp,"close-saved")).FullName;
+        foreach(bool favorite in new[]{false,true}){
+            var shot=new Shots.Shot(image);
+            var editor=new Editor(new[]{shot,new Shots.Shot(image)});
+            var gallery=(StackPanel)Field<Window>(editor,"window").FindName("gallery");
+            Call(editor,"Add",Editor.Frame.Cover(new Rect(2,2,14,14)));
+            Call(editor,"Save",false,favorite);
+            Until(()=>!EditingBusy(editor));
+            var file=favorite?Current(editor).Favorite.File:shot.File;
+            if(favorite)File.Delete(file.FullName);
+            else File.WriteAllText(file.FullName,"changed elsewhere");
+            Call(editor,"HandleKey",Key.Tab,ModifierKeys.Control,false);
+            if(favorite)Call(editor,"Add",Editor.Frame.Cover(new Rect(20,2,14,14)));
+            MessageBox.Default=MessageBoxResult.None;
+            editor.Close();
+            Until(()=>!EditingBusy(editor));
+            Check(!Field<bool>(editor,"closing") && MessageBox.Default==MessageBoxResult.No &&
+                AutomationProperties.GetItemStatus(gallery.Children[0])=="Есть правки",
+                "a missing or replaced PNG on another tab must not silently discard edits");
+            if(favorite){
+                Check(AutomationProperties.GetItemStatus(gallery.Children[1])=="Есть правки",
+                    "declining to discard keeps both tabs marked");
+                Call(editor,"History",false);
+            }
+            Call(editor,"HandleKey",Key.Tab,ModifierKeys.Control,false);
+            Check(Current(editor).Favorite==null && Field<Button>(editor,"favorite").Tag==null,
+                "returning to the tab does not show a stale star");
+            Call(editor,"Save",false,false);
+            Until(()=>!EditingBusy(editor));
+            Check(Pixel(Read(shot.File.FullName),5,5)[0]==0 && (favorite || File.ReadAllText(file.FullName)=="changed elsewhere"),
+                "retry saves the edits and preserves a replaced file");
+            MessageBox.Default=MessageBoxResult.None;
+            editor.Close();
+            Until(()=>!EditingBusy(editor));
+            Check(Field<bool>(editor,"closing") && MessageBox.Default==MessageBoxResult.None,
+                "current saved copy allows closing without another warning");
+        }
+        Console.WriteLine("PASS close checks manual and favorite saves on inactive tabs, keeps edits and external changes");
+    }
     static void Until(Func<bool> done){
         var frame=new DispatcherFrame();
         var deadline=DateTime.UtcNow.AddSeconds(4);
@@ -1884,6 +1924,9 @@ internal static class ShotsTest {
             Check(first.Remaining==225 && second.Remaining==1025 && third.Remaining==3425,
                 "separate deadlines start together only on the first display");
             stack.TogglePin(first);
+            Check(stack.Group(second).SequenceEqual(new[]{second.Shot,third.Shot}) &&
+                stack.Group(first).SequenceEqual(new[]{first.Shot,third.Shot,second.Shot}),
+                "a retained pin never shares an editable file with a sibling tab, direct click opens it first");
             stack.Ticking=false;
             stack.Account(2000);stack.Account(2300);
             Check(first.Remaining==225 && second.Remaining==725 && third.Remaining==3125,
@@ -1898,7 +1941,8 @@ internal static class ShotsTest {
                 "oldest expires alone and does not disturb the pinned capture");
             stack.OnlyPin=true;
             stack.Layout(0);
-            Check(body.Children.OfType<Grid>().Single().Tag==second,"a restored stack displays only the current pin");
+            Check(body.Children.OfType<Grid>().Single().Tag==second && stack.Group(second).SequenceEqual(new[]{second.Shot}),
+                "a restored stack displays and opens only the current pin");
             stack.OnlyPin=false;
             stack.FinishDrop(second,stack.Revision,DragDropEffects.None);
             stack.FinishDrop(second,stack.Revision-1,DragDropEffects.Copy);
@@ -2532,7 +2576,7 @@ internal static class ShotsTest {
             var folder=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"ScreenPick-regression-"+Guid.NewGuid().ToString("N"))).FullName;
             try{
                 if(args[0]=="--auto"){AutoExports(image,folder);AutoPartial(image);}
-                else if(args[0]=="--favorite")FavoriteToggle(image,folder);
+                else if(args[0]=="--favorite"){FavoriteToggle(image,folder);CloseAfterSave(image,folder);}
                 else if(args[0]=="--retry")RetryRedacted(image,folder);
                 else if(args[0]=="--recovery")Recovery(image,folder);
                 else if(args[0]=="--editor"){HeldMask(image,folder);ZoomAndText(image);}
@@ -2633,6 +2677,7 @@ internal static class ShotsTest {
         try{
             Shots.SortByApp=false;
             FavoriteToggle(image,regressions);
+            CloseAfterSave(image,regressions);
             AutoExports(image,regressions);
             RetryRedacted(image,regressions);
             Recovery(image,regressions);

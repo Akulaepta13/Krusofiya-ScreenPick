@@ -195,6 +195,7 @@ sealed partial class Motion {
         button.Content=Recording?new SoundIcon{Style=null,Data=Tabler.Square,Width=15,Height=15,Stretch=Stretch.Uniform,Fill=Brushes.OrangeRed}:cameraIcon;
         button.ToolTip=label;
         System.Windows.Automation.AutomationProperties.SetName(button,label);
+        if(refreshVideoOptions!=null)refreshVideoOptions();
     }
     RegionVideo video;
     Window recordingBar;

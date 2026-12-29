@@ -93,6 +93,10 @@ internal static class RasterText {
 
     static void Row(byte[] mask,int width,int imageHeight,int top,int bottom,int threshold,int cx,int cy,List<LineHit> results){
         int height=bottom-top,gap=Math.Max(5,(int)Math.Round(.67*height));
+        // At small sizes a monospace space plus the two side bearings can exceed the
+        // visible ink height. Stop joining at UI gutters or before a long row outgrows OCR.
+        int wordGap=Math.Max(gap,Math.Min(13,height+4));
+        int joinWidth=48*height;
         int left=-1,right=-1,ink=0,minY=bottom,maxY=top;
         var groups=new List<Tuple<Rect,int>>();
         for(int x=0;x<=width;x++){
@@ -105,7 +109,7 @@ internal static class RasterText {
             if(count>0){
                 if(left<0)left=x;
                 right=x;ink+=count;minY=Math.Min(minY,colTop);maxY=Math.Max(maxY,colBottom);
-            }else if(left>=0 && (x==width || x-right>=gap)){
+            }else if(left>=0 && (x==width || x-right>=(right-left<joinWidth?wordGap:gap))){
                 groups.Add(ExpandGlyphs(mask,width,imageHeight,new Rect(left,minY,right-left+1,maxY-minY),threshold,ink));
                 left=right=-1;ink=0;minY=bottom;maxY=top;
             }

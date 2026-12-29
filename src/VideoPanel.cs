@@ -130,7 +130,7 @@ sealed partial class Motion {
         if(system)soundSystem=enabled;
         else soundMic=enabled;
         UpdateSoundUi();
-        if(refreshVideoSound!=null)refreshVideoSound();
+        if(refreshVideoOptions!=null)refreshVideoOptions();
     }
 
     void ShowSoundProblem(string message,bool mic){

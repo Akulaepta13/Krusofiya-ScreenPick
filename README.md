@@ -35,7 +35,7 @@ To translate between Russian and English offline, open **Настройки → 
 
 **On 1.0.4?** The old channel offers 1.0.5 as a bridge. To upgrade directly from any version before 1.0.7, save your edits, finish recording, open **ScreenPick Settings** from Start, select **Выйти из ScreenPick** and run the latest Setup.
 
-Installed copies check GitHub daily. Select the gear and open **Обновления**. Choose **Проверить обновления** to check now, then **Обновить и перезапустить** to install. After the restart, Settings shows the installed version and **Что нового**. Turn off **Напоминать об этой версии** to mute just this release. From 1.0.7 onward, press **Ctrl + Q** in Settings to quit. Portable users can download the new ZIP.
+Each time you open **Обновления** in Settings, ScreenPick checks GitHub for the latest stable version. Installed copies also support daily background checks. Choose **Обновить и перезапустить** to install. After the restart, Settings shows the installed version and **Что нового**. Turn off **Напоминать об этой версии** to mute just this release. From 1.0.7 onward, press **Ctrl + Q** in Settings to quit. Portable users can download the new ZIP.
 
 To handle capture requests from other apps, open **ScreenPick Settings → Клавиши → Выбрать в Windows** after installation and choose ScreenPick for `MS-SCREENCLIP`. This is optional. The keyboard shortcuts work independently.
 

@@ -389,9 +389,19 @@
     </ListBox>
    </DockPanel>
    <Grid Grid.Column="1">
-    <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="76"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <TextBlock Name="heading" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="32,0" MaxWidth="850"/>
-    <ScrollViewer Grid.Row="1" Name="pane" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0">
+    <Border Grid.Row="1" Name="saveWarning" Visibility="Collapsed" Margin="32,0,32,12" Padding="14,10"
+            Background="{DynamicResource Selection}" CornerRadius="12">
+     <DockPanel>
+      <Button DockPanel.Dock="Right" Name="retrySave" Content="Повторить" Margin="12,0,0,0" VerticalAlignment="Center"
+              AutomationProperties.Name="Повторить сохранение настроек"/>
+      <TextBlock Text="Настройки не сохранены. Проверьте доступ к файлу и свободное место на диске."
+                 TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource SelectedInk}"
+                 AutomationProperties.LiveSetting="Polite"/>
+     </DockPanel>
+    </Border>
+    <ScrollViewer Grid.Row="2" Name="pane" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Padding="0">
      <StackPanel Name="page" Margin="32,0,32,8" MaxWidth="850">
       <Grid Name="preview" Height="196" Margin="0,0,0,18" ClipToBounds="True">
        <Viewbox Stretch="UniformToFill">

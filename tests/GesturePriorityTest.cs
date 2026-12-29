@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -229,6 +230,16 @@ sealed partial class Motion {
             windowsWord.Alternative=confirmedWord;
             full.SetResult(new List<OcrWord>{windowsWord});
             await FlowUntil(()=>ui.words.Count==1,"select-all candidate ready");
+            var textActions=ui.tips.Children[0];
+            ui.FlowClick("QR-код");
+            await FlowUntil(()=>ui.tips.Children.OfType<Border>().Select(pill=>pill.Child).OfType<WrapPanel>()
+                .SelectMany(p=>p.Children.OfType<TextBlock>()).Any(t=>t.Text=="QR-код не найден"),"QR miss on a text fixture");
+            FlowCheck(ui.tips.Children.Contains(textActions),"QR miss removed text tools");
+            ui.input.Text="typed search";
+            FlowCheck(!ui.TextShortcut(Key.A,ModifierKeys.Control),"Ctrl+A intercepted a typed query");
+            ui.input.Clear();
+            await Task.Delay(2500);
+            FlowCheck(ui.tips.Children.Count==1 && ui.tips.Children[0]==textActions,"expired QR notice removed text actions");
             ui.checkLetters=true;ui.previous=new IntPtr(1);
             int sourceChecks=0,modelChecks=0;
             ui.testSourceText=s=>{sourceChecks++;return Task.FromResult(s);};
@@ -303,6 +314,30 @@ sealed partial class Motion {
             FlowCheck(ui.warmedOcr,"idle pointer movement inside the word should warm the model");
             ui.CancelRecognition();
             FlowCheck(hoverToken.IsCancellationRequested,"closing recognition should cancel pending warmup");
+            ui.SelectMode("type");
+            ui.FlowDrag(photoStart,photoEnd,savedModifiers:true);
+            await FlowUntil(()=>!ui.waitingForDrag,"empty area in text mode");
+            FlowCheck(ui.tips.Children.OfType<Border>().Select(pill=>pill.Child).OfType<WrapPanel>()
+                .SelectMany(p=>p.Children.OfType<Button>()).Any(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="QR-код"),
+                "empty area removed text tools");
+            ui.SelectMode("frame");
+            var origin=new Point(100,140);
+            ui.StepRegion(Key.Right,ModifierKeys.Shift,origin);
+            ui.StepRegion(Key.Down,ModifierKeys.Shift|ModifierKeys.Control,origin);
+            FlowCheck(ui.region==new Rect(100,140,1,10),"keyboard step must be one or ten pixels");
+            ui.ZoomAt(new Point(400,200),120);
+            ui.StepRegion(Key.Right,ModifierKeys.Shift,origin);
+            FlowCheck(ui.region==new Rect(100,140,2,10),"keyboard region after zoom="+ui.region);
+            ui.BeginDrag(MouseButton.Middle,photoStart,false);ui.ReleaseDrag(photoStart);
+            ui.StepRegion(Key.Left,ModifierKeys.Shift|ModifierKeys.Control,origin);
+            FlowCheck(ui.region==new Rect(92,140,8,10),"pan reset keyboard anchor");
+            ui.ClearSelection();
+            var edge=ui.View(new Point(3.2,12.2));
+            ui.StepRegion(Key.Left,ModifierKeys.Shift|ModifierKeys.Control,edge);
+            ui.StepRegion(Key.Right,ModifierKeys.Shift,edge);
+            ui.StepRegion(Key.Up,ModifierKeys.Shift,edge);
+            FlowCheck(ui.region==new Rect(1,11,2,1),"keyboard reversal at the screen edge="+ui.region);
+            Console.WriteLine("PASS QR and OCR miss recovery, query focus, keyboard crop after zoom, pan and edge reversal");
             Console.WriteLine("PASS regional preview, late full OCR, both directions, bounded expansion, cancellation, Lens miss, click threshold, screen seam, select-all confirmation, pending copy and hover warmup");
         }finally{ui.host.Close();}
     }

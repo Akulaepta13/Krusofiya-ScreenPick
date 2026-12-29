@@ -466,6 +466,7 @@ internal sealed partial class Editor {
     sealed class Document {
         public readonly Shots.Shot Source;
         public Frame Current,Saved;
+        public FileInfo SavedFile;
         public bool Dirty {get{return Saved!=Current && Current.Favorite==null;}}
         public double Zoom=1,FitScale=1;
         public Vector Pan;
@@ -1843,15 +1844,7 @@ internal sealed partial class Editor {
         stage.LostMouseCapture+=delegate{if(drawing && !stage.IsMouseCaptured)Cancel();};
         window.Deactivated+=delegate{CloseLayers();if(drawing)Cancel();EndPan(true);clickedCover=null;};
         window.PreviewKeyDown+=Keys;
-        window.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){
-            if(closing)return;
-            if(drawing || panning){Cancel();EndPan(true);e.Cancel=true;return;}
-            if(busy){e.Cancel=true;return;}
-            if((!CommitText() || docs.Any(d=>d.Dirty)) && MessageBox.Show(window,
-                "Изменения не сохранены. Закрыть редактор и потерять их?","ScreenPick",
-                MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)e.Cancel=true;
-            if(!e.Cancel){CloseLayers();StopDetection();closing=true;}
-        };
+        window.Closing+=Closing;
         picture.Doc=docs[0];
         if(docs[0].Tab!=null)docs[0].Tab.Tag="current";
         stage.Cursor=Cursors.Cross;
@@ -1885,6 +1878,59 @@ internal sealed partial class Editor {
     }
     public void Show(){window.Show();window.Activate();}
     internal void Close(){window.Close();}
+    static bool MissingCopy(FileInfo file){
+        try{return !Shots.Current(file);}
+        catch(IOException){return true;}
+        catch(UnauthorizedAccessException){return true;}
+        catch(System.Security.SecurityException){return true;}
+    }
+    async Task<bool> VerifyCopies(FileInfo[] files){
+        await Task.Yield(); // A second Close must run after the first Closing event returns.
+        var read=Task.Run(()=>files.Where(MissingCopy).ToArray());
+        if(await Task.WhenAny(read,Task.Delay(1500))!=read)return false;
+        var missing=await read;
+        if(missing.Length==0)return true;
+        bool intact=true;
+        foreach(var doc in docs){
+            bool dirty=doc.Dirty;
+            if(missing.Contains(doc.SavedFile)){doc.Saved=null;doc.SavedFile=null;}
+            var copy=doc.Current.Favorite;
+            if(copy!=null && missing.Contains(copy.File)){
+                doc.Current.Favorite=null;
+                Shots.FavoriteChanged(doc.Source,copy.File,null);
+            }
+            if(!dirty && doc.Dirty)intact=false;
+            doc.UpdateTab();
+        }
+        Refresh();
+        return intact;
+    }
+    async void Closing(object sender,System.ComponentModel.CancelEventArgs e){
+        if(closing)return;
+        if(drawing || panning){Cancel();EndPan(true);e.Cancel=true;return;}
+        if(busy){e.Cancel=true;return;}
+        bool textReady=CommitText();
+        // Recheck explicit saves even when another tab already requires confirmation.
+        var files=docs.SelectMany(d=>new[]{d.Saved==d.Current?d.SavedFile:null,
+            d.Current.Favorite==null?null:d.Current.Favorite.File}).Where(f=>f!=null).ToArray();
+        bool verified=true;
+        if(files.Length!=0){
+            e.Cancel=true;
+            StopDetection();
+            Wait(true);
+            try{verified=await VerifyCopies(files);}
+            finally{Wait(false);}
+        }
+        if((!verified || !textReady || docs.Any(d=>d.Dirty)) && MessageBox.Show(window,
+            (verified?"Изменения не сохранены. ":"Не удалось подтвердить сохранение всех правок. ")+
+            "Закрыть редактор и потерять правки?","ScreenPick",
+            MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){
+            e.Cancel=true;
+            return;
+        }
+        CloseLayers();StopDetection();closing=true;
+        if(files.Length!=0)window.Close();
+    }
     void Maximize(){window.WindowState=window.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;}
     void Tell(string text){
         confirmation.Stop();
@@ -3068,6 +3114,7 @@ internal sealed partial class Editor {
             shot.File=saved;
             Shots.Resolved(shot,true,false);
             Doc.Saved=Doc.Current;
+            Doc.SavedFile=saved;
             Refresh();
             try {
                 await Shots.Copy(bitmap);

@@ -73,7 +73,8 @@ internal sealed class ShortcutMap {
         if(other==index)return;
         if(other>=0)Keys[other]=Keys[index];
         Keys[index]=key;
-        if(index==Extra && key=="" || other==Extra)ExtraAction=Area;
+        // Swapping changes the keys, not the action of a migrated shortcut.
+        if(Keys[Extra]=="")ExtraAction=Area;
     }
     internal bool Live(int row){return row>=0 && (Enabled || row==Extra) && Keys[row]!="";}
     internal static bool IgnoreShift(string command,string gesture){

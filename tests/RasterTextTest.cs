@@ -12,6 +12,8 @@ static class RasterTextTest {
             CheckLabel(false,12,new Point(8,91),new Rect(0,40,280,115),"Cache open");
             CheckLabel(true,17,new Point(152,86),new Rect(65,39,520,136),"Поиск File 204");
             CheckLabel(true,26,new Point(174,119),new Rect(77,72,512,130),"Terminal log");
+            CheckSmallMono(false,12);
+            CheckSmallMono(true,15);
             CheckNeighbors();
             var icons=Render(dc=>{
                 dc.DrawRectangle(Brushes.DarkSlateGray,null,new Rect(0,0,700,280));
@@ -26,9 +28,28 @@ static class RasterTextTest {
                 RasterText.Locate(icons,area,point,new CancellationToken(true));
                 throw new Exception("locator ignored cancellation");
             }catch(OperationCanceledException){}
-            Console.WriteLine("PASS light/dark raster word, absolute coordinates, monitor edge, neighboring words in both directions, distinct groups, repeated icons and cancellation");
+            Console.WriteLine("PASS light/dark raster word, absolute coordinates, monitor edge, small monospace rows, neighboring words in both directions, distinct groups, repeated icons and cancellation");
             return 0;
         }catch(Exception error){Console.Error.WriteLine(error);return 1;}
+    }
+
+    static void CheckSmallMono(bool dark,int size){
+        var brush=dark?Brushes.White:Brushes.Black;
+        var origin=new Point(32,85);
+        var label=new FormattedText("Sync files after save",CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+            new Typeface("Consolas"),size,brush,1);
+        var ink=label.BuildGeometry(origin).Bounds;
+        var frame=Render(dc=>{
+            dc.DrawRectangle(dark?Brushes.Black:Brushes.White,null,new Rect(0,0,700,280));
+            dc.DrawText(label,origin);
+            dc.DrawText(Text("Other column",size,brush),new Point(ink.Right+20,origin.Y));
+        });
+        foreach(double x in new[]{ink.Left+size,ink.Right-size}){
+            var point=new Point(x,ink.Top+ink.Height*.5);
+            var hits=RasterText.Locate(frame,new Rect(0,0,620,170),point,CancellationToken.None);
+            Require(hits.Count==1 && hits[0].Left<=ink.Left+2 && Math.Abs(hits[0].Right-ink.Right)<=2,
+                "small monospace row split or joined to next column at "+size+"px: "+string.Join(" | ",hits));
+        }
     }
 
     static void CheckNeighbors(){

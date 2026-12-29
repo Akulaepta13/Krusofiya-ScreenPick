@@ -149,11 +149,16 @@ sealed partial class Motion {
     }
     void Quit(){if(!closed)host.Close();}
     static string[] ReadSettings(){
-        try{return File.ReadAllLines(settingsFile);}
-        catch(FileNotFoundException){return new string[0];}
-        catch(DirectoryNotFoundException){return new string[0];}
-        catch(IOException){return null;}
-        catch(UnauthorizedAccessException){return null;}
+        for(int attempt=0;;attempt++){
+            try{return File.ReadAllLines(settingsFile);}
+            catch(FileNotFoundException){return new string[0];}
+            catch(DirectoryNotFoundException){return new string[0];}
+            catch(UnauthorizedAccessException){return null;}
+            catch(IOException){
+                if(attempt==2)return null;
+                Thread.Sleep(30);
+            }
+        }
     }
     static bool ReadShotPresentation(string[] lines,bool animateDefault){
         bool animateShots=animateDefault;
@@ -226,8 +231,15 @@ sealed partial class Motion {
             if(guideVisits>0)lines.Add("guideVisits="+guideVisits);
             if(Updates.ParseVersion(skippedVersion)!=null)lines.Add("skipUpdate="+skippedVersion);
             foreach(string app in localApps)lines.Add("localApp="+app);
-            File.WriteAllLines(settingsFile,lines);
-        }catch(Exception){Notice("Не удалось записать настройки");}
+            // Keep the last complete profile if a write fails, e.g. on a full disk.
+            string temp=settingsFile+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                File.WriteAllLines(temp,lines);
+                if(File.Exists(settingsFile))File.Replace(temp,settingsFile,null);
+                else File.Move(temp,settingsFile);
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+            SetSaveWarning(false);
+        }catch(Exception){SetSaveWarning(true);}
     }
     static Button ActionButton(string caption,Action run,bool primary=false){
         var button=new Button{Width=double.NaN,Height=36,FontSize=14,FontWeight=FontWeights.SemiBold,

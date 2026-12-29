@@ -68,6 +68,22 @@ sealed partial class Motion {
             "assigned PrtSc works separately");
         extra=ShortcutMap.Read(new[]{"snip=0","key=PrtSc"});
         AssertPrint(extra.Command("PrintScreen")=="PrintScreen" && !extra.UsesHook("PrintScreen"),"legacy direct PrtSc");
+        foreach(string original in new[]{"PrintScreen","Win+Shift+T","Win+Shift+R"}){
+            var migrated=ShortcutMap.Read(new[]{"snip=1","key="+original});
+            migrated.Assign(ShortcutMap.Area,"Ctrl+F21");
+            migrated.Assign(ShortcutMap.Area,original);
+            var saved=new System.Collections.Generic.List<string>();
+            migrated.Save(saved);
+            var reopened=ShortcutMap.Read(saved.ToArray());
+            AssertPrint(reopened.Command(original)=="Win+Shift+S" && reopened.Command("Ctrl+F21")==original,
+                "swapping with a migrated extra shortcut lost its action: "+original);
+            reopened.Enabled=false;
+            AssertPrint(reopened.Command(original)==null && reopened.Command("Ctrl+F21")==original,
+                "extra shortcut keeps its action when standard shortcuts are disabled");
+            reopened.Assign(ShortcutMap.Extra,"");
+            reopened.Assign(ShortcutMap.Extra,"F21");
+            AssertPrint(reopened.Command("F21")=="extra","clearing a legacy binding restores area selection");
+        }
         var oldArea=ShortcutMap.Read(new[]{"snip=1","key=Ctrl+PrintScreen","printArea=1"});
         AssertPrint(oldArea.Command("Win+Shift+S")=="Win+Shift+S" && oldArea.Command("PrintScreen")=="Win+Shift+S" &&
             oldArea.Command("Ctrl+PrintScreen")=="extra","retain both area gestures and extra");

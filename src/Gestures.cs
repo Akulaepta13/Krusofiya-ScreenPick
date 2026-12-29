@@ -462,6 +462,9 @@ sealed partial class Motion {
     }
     void Strip(Point center,params FrameworkElement[] children){
         tips.Children.Clear();
+        AddStrip(center,children);
+    }
+    Border AddStrip(Point center,params FrameworkElement[] children){
         var area=TipScreen(center);
         var panel=new WrapPanel{MaxWidth=Math.Max(1,area.Width-46),VerticalAlignment=VerticalAlignment.Center};
         foreach(var item in children){
@@ -480,16 +483,21 @@ sealed partial class Motion {
             top=Math.Min(dock.Margin.Top+dock.ActualHeight+8,Math.Max(area.Top+6,area.Bottom-size.Height-8));
         Canvas.SetTop(pill,top);
         tips.Children.Add(pill);
-        if(animate.IsChecked!=true)return;
+        if(animate.IsChecked!=true)return pill;
         var move=new TranslateTransform();pill.RenderTransform=move;
         move.BeginAnimation(TranslateTransform.YProperty,Glide(frozen!=null && center.Y<anchor.Y*ScaleY+panY?5:-5,0,152));
         pill.BeginAnimation(UIElement.OpacityProperty,Glide(0,1,132));
+        return pill;
     }
+    Border captureNotice;
     async void Notice(string message){
         if(!desktop || tips==null)return;
-        Strip(new Point(PanelCenter,PanelArea.Bottom-48),Label(message));
-        var child=tips.Children[0];
+        if(captureNotice!=null)tips.Children.Remove(captureNotice);
+        var child=captureNotice=AddStrip(new Point(PanelCenter,PanelArea.Bottom-48),Label(message));
+        child.IsHitTestVisible=false;
         await Task.Delay(2350);
+        if(captureNotice!=child)return;
+        captureNotice=null;
         tips.Children.Remove(child);
     }
     void UpdateZoom(){
@@ -564,11 +572,12 @@ sealed partial class Motion {
         pan=button==MouseButton.Middle;
         if(!pan && button!=MouseButton.Left && button!=MouseButton.Right)return;
         InvalidateGesture();dragging=true;heldButton=button;
-        pointer=point;anchor=Pixel(point);
+        pointer=point;
         if(pan){
             if(pickedWords!=null)tips.Children.Clear();
             Mouse.Capture(host);return;
         }
+        anchor=Pixel(point);
         translateScreenRequested=false;CancelTranslation();ForgetTranslation();
         byWord=twice;
         tips.Children.Clear();ink.Children.Clear();
@@ -749,7 +758,9 @@ sealed partial class Motion {
         return stamp==version && id==requestId && frozen!=null && !closed && !showing && !closingPanel && !PrefsOpen;
     }
     void RecognitionNotice(string message){
-        ink.Children.Clear();selection.Clear();region=Rect.Empty;Notice(message);
+        ink.Children.Clear();selection.Clear();region=Rect.Empty;
+        if(mode=="type")ShowWords();
+        Notice(message);
     }
     void ReadRasterEndpoint(GestureRead read,Point start,Point end){
         if(read.ReadEndpoint || start==end || !read.Area.Contains(end) || read.Visual.Status!=TaskStatus.RanToCompletion)return;
@@ -1126,8 +1137,8 @@ sealed partial class Motion {
         }
     }
     bool TextShortcut(Key key,ModifierKeys modifiers){
-        if((modifiers&ModifierKeys.Control)==0)return false;
-        if(key==Key.C && input.Text.Length==0 && input.SelectionLength==0){
+        if((modifiers&ModifierKeys.Control)==0 || input.Text.Length!=0 || input.SelectionLength!=0)return false;
+        if(key==Key.C){
             if(!string.IsNullOrEmpty(picked)){CopyText();return true;}
             if(confirmingText){copyAfterConfirmation=true;return true;}
         }
@@ -1143,19 +1154,30 @@ sealed partial class Motion {
         if(dragging && !photo && (e.Key==Key.LeftShift || e.Key==Key.RightShift) && EditHeld())editFirst=true;
         if(TextShortcut(e.Key,Keyboard.Modifiers)){e.Handled=true;return;}
         if(e.Key==Key.Enter && !region.IsEmpty && !photo && !dragging && input.Text.Length==0){
-            e.Handled=true;FinishShot((Keyboard.Modifiers&ModifierKeys.Shift)!=0);return;
+            e.Handled=true;
+            if(region.Width>0 && region.Height>0)FinishShot((Keyboard.Modifiers&ModifierKeys.Shift)!=0);
+            return;
         }
         // Only the explicit action may send OCR content. A focused button handles its own Enter.
         if(e.Key==Key.Enter && !string.IsNullOrEmpty(picked) && input.Text.Length==0){e.Handled=true;return;}
         if(dragging || awaiting || modifying || photo && !region.IsEmpty || (Keyboard.Modifiers&ModifierKeys.Shift)==0 || input.Text.Length>0)return;
         if(e.Key!=Key.Right && e.Key!=Key.Left && e.Key!=Key.Up && e.Key!=Key.Down)return;
         e.Handled=true;
+        StepRegion(e.Key,Keyboard.Modifiers,Mouse.GetPosition(host));
+    }
+    void StepRegion(Key key,ModifierKeys modifiers,Point cursor){
         if(region.IsEmpty){
-            anchor=Pixel(Mouse.GetPosition(host));pointer=View(anchor);photo=false;
+            ClearSelection();
+            var start=Pixel(cursor);
+            anchor=new Point(Math.Round(start.X),Math.Round(start.Y));photo=false;
+            region=new Rect(anchor,anchor);
         }
-        double step=(Keyboard.Modifiers&ModifierKeys.Control)==0?1:10;
-        pointer.X+=e.Key==Key.Left?-step*ScaleX:e.Key==Key.Right?step*ScaleX:0;
-        pointer.Y+=e.Key==Key.Up?-step*ScaleY:e.Key==Key.Down?step*ScaleY:0;
-        region=new Rect(anchor,Pixel(pointer));DrawFrame();
+        // Keep both ends in source pixels. The view may have moved or zoomed between keys.
+        var end=new Point(anchor.X==region.Left?region.Right:region.Left,
+                          anchor.Y==region.Top?region.Bottom:region.Top);
+        double step=(modifiers&ModifierKeys.Control)==0?1:10;
+        end.X=Clamp(end.X+(key==Key.Left?-step:key==Key.Right?step:0),frozen.PixelWidth);
+        end.Y=Clamp(end.Y+(key==Key.Up?-step:key==Key.Down?step:0),frozen.PixelHeight);
+        region=new Rect(anchor,end);DrawFrame();
     }
 }

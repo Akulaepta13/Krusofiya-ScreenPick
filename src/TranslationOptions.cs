@@ -32,29 +32,24 @@ sealed partial class Motion {
         bool bundled=translator!=null && translator.Folder!=TranslationFolder;
         var local=Switch(group,"Переводить на этом ПК",useGoogleTranslation!=true,enabled=>{
             useGoogleTranslation=!enabled;
-            if(translationWork!=null || translateScreenRequested)ClearSelection();
-            UpdateTranslationHint();
-            RefreshTranslationChoice();
-        },"Если выключить, текст получит Google. Ограничения в разделе «Приватность» действуют всегда.");
+            TranslationChanged();
+        },privateMode?TranslationRestriction+" Пока действует ограничение, перевод выполняется на этом ПК.":
+            "Если выключить, текст получит Google. Ограничения в разделе «Приватность» действуют всегда.");
         Choice(group,"Переводить на",new[]{"Русский","Английский"},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
-        var online=Switch(group,"Разрешить перевод через Google",false,enabled=>{
+        var online=Switch(group,"Разрешить перевод через Google",useGoogleTranslation!=false,enabled=>{
             useGoogleTranslation=enabled;
-            UpdateTranslationHint();
-            RefreshTranslationChoice();
-        },"Языки не установлены. При онлайн-переводе распознанный текст получит Google.");
-        bool wasInstalled=translator!=null;
+            TranslationChanged();
+        },privateMode?TranslationRestriction+" Этот выбор действует вне локального режима.":
+            "При онлайн-переводе распознанный текст получит Google. Ограничения в разделе «Приватность» действуют всегда.");
         refreshPack=delegate{
             bool installed=translator!=null;
             bool busy=translationDownload!=null;
             bool cancelling=busy && translationDownload.IsCancellationRequested;
-            if(installed!=wasInstalled){
-                local.IsChecked=useGoogleTranslation!=true;
-                wasInstalled=installed;
-            }
+            local.IsChecked=useGoogleTranslation!=true;
+            online.IsChecked=useGoogleTranslation!=false;
             local.Visibility=installed?Visibility.Visible:Visibility.Collapsed;
-            online.Visibility=!installed && useGoogleTranslation==false && !privateMode?Visibility.Visible:Visibility.Collapsed;
+            online.Visibility=installed?Visibility.Collapsed:Visibility.Visible;
             local.IsEnabled=!busy;
-            online.IsEnabled=!busy;
             action.Visibility=bundled?Visibility.Collapsed:Visibility.Visible;
             action.IsEnabled=!cancelling;
             action.Content=busy?"Отменить":installed?"Удалить":packError!=null?"Повторить":"Скачать и включить";
@@ -63,7 +58,7 @@ sealed partial class Motion {
             progress.Value=packPercent;
             note.Text=busy?(cancelling?"Отменяем загрузку…":packPercent==100?"Проверяем перевод в обе стороны…":
                 "Загрузка · "+packPercent+" %"):packError??(installed?"Языки установлены. Для перевода на ПК интернет не нужен.":
-                TranslationPack.DownloadMB+" МБ для загрузки, около 600 МБ на диске. Текст останется на этом ПК.");
+                TranslationPack.DownloadMB+" МБ для загрузки, около 600 МБ на диске. После установки перевод работает без интернета.");
             AutomationProperties.SetHelpText(action,note.Text);
         };
         action.Click+=delegate{
@@ -81,7 +76,15 @@ sealed partial class Motion {
         if(translationWork!=null || translateScreenRequested || translatedLines!=null)ClearSelection();
         UpdateTranslationHint();
         RefreshTranslationChoice();
-        Persist();
+    }
+
+    void SetTranslationPack(LocalTranslator package){
+        translator=package;
+        if(package!=null){
+            useGoogleTranslation=false;
+            Persist();
+        }
+        TranslationChanged();
     }
 
     async void DownloadTranslation(){
@@ -98,9 +101,7 @@ sealed partial class Motion {
             RefreshTranslationChoice();
             try{
                 await Task.Run(()=>TranslationPack.Install(TranslationFolder,((IProgress<int>)progress).Report,work.Token));
-                translator=new LocalTranslator(TranslationFolder);
-                useGoogleTranslation=false;
-                TranslationChanged();
+                SetTranslationPack(new LocalTranslator(TranslationFolder));
             }catch(Exception ex){
                 if(!work.IsCancellationRequested){
                     packError=ex is WebException?"Не удалось скачать языки. Проверьте подключение и повторите загрузку.":
@@ -123,16 +124,23 @@ sealed partial class Motion {
         }
         if(MessageBox.Show(preferences,"Удалить русский и английский языки с этого ПК? Их можно скачать снова.",
             "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+        RemoveConfirmedTranslation();
+    }
+
+    void RemoveConfirmedTranslation(){
+        // Without a pack, an unset preference would allow online translation on the next launch.
+        if(useGoogleTranslation==null || saveFailed){
+            if(useGoogleTranslation==null)useGoogleTranslation=false;
+            Persist();
+            if(saveFailed)return;
+        }
         try{
             if(!translator.TryStopWorker())throw new IOException();
             TranslationPack.Remove(TranslationFolder);
             packError=null;
         }catch(IOException){packError="Файлы заняты. Попробуйте удалить пакет ещё раз.";}
         catch(UnauthorizedAccessException){packError="Нет доступа к папке перевода.";}
-        if(!Directory.Exists(TranslationFolder)){
-            translator=null;
-            TranslationChanged();
-        }
+        if(!Directory.Exists(TranslationFolder))SetTranslationPack(null);
         if(refreshPack!=null)refreshPack();
     }
 }

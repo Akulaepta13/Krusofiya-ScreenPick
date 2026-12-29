@@ -30,6 +30,7 @@ sealed partial class Motion {
     void RefreshTranslationChoice(){
         if(closed || closingPanel || showing || frozen==null)return;
         if(translationSetup)ShowTranslationSetup();
+        else if(!TranslationPanelBounds.IsEmpty)RefreshTranslationPanel(panelLanguage);
         else if(!string.IsNullOrEmpty(picked) && phraseTranslation==null)RefreshTextActions();
     }
     void ShowTranslationSetup(){

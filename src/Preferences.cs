@@ -16,11 +16,21 @@ using Forms=System.Windows.Forms;
 
 sealed partial class Motion {
     Window preferences;
-    Action refreshVideoSound;
+    Action refreshVideoOptions;
     bool editorFirst;
     int guideVisits;
     const int UpdatesSection=6,IntroSection=7;
     bool PrefsOpen { get { return preferences!=null && preferences.IsVisible; } }
+    bool saveFailed;
+    void SetSaveWarning(bool failed){
+        saveFailed=failed;
+        if(preferences!=null)
+            ((FrameworkElement)preferences.FindName("saveWarning")).Visibility=failed?Visibility.Visible:Visibility.Collapsed;
+        else if(failed){
+            if(host.IsVisible)Notice("Не удалось сохранить настройки");
+            else Shots.Status("Настройки не сохранены","Проверьте доступ к файлу и свободное место на диске.");
+        }
+    }
     bool SettingsMotion { get { return animate.IsChecked==true && SystemParameters.ClientAreaAnimation; } }
     static void SettlePage(FrameworkElement page){
         page.BeginAnimation(UIElement.OpacityProperty,null);
@@ -84,6 +94,8 @@ sealed partial class Motion {
         var view=WindowMarkup.Load(Assembly.GetExecutingAssembly().GetManifestResourceStream("Preferences.xaml"));
         ScreenPick.KeyboardCue.Track(view);
         preferences=view;
+        ((Button)view.FindName("retrySave")).Click+=delegate{Persist();};
+        SetSaveWarning(saveFailed);
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Dove.png"))
             if(stream!=null){
                 var logo=BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
@@ -145,7 +157,7 @@ sealed partial class Motion {
         ((Button)view.FindName("close")).Click+=delegate{ExitPrefs();};
         view.Closed+=delegate{
             sample.Stop();preferences=null;refreshUpdates=refreshPack=null;
-            refreshVideoSound=null;
+            refreshVideoOptions=null;
             if(host.IsVisible && !closed && !closingPanel)input.Focus();
         };
         ListBoxItem keyboardItem=null;
@@ -178,7 +190,7 @@ sealed partial class Motion {
             int index=(int)((ListBoxItem)menu.SelectedItem).Tag;
             ((TextBlock)view.FindName("heading")).Text=names[index];
             refreshUpdates=refreshPack=null;
-            refreshVideoSound=null;
+            refreshVideoOptions=null;
             rows.Children.Clear();
             sample.Stop();
             preview.Visibility=index==5?Visibility.Visible:Visibility.Collapsed;
@@ -449,8 +461,6 @@ sealed partial class Motion {
             b.Width=36;b.Padding=new Thickness(0);b.Margin=new Thickness(5,0,0,0);
             b.Background=Brushes.Transparent;
         }
-        AutomationProperties.SetName(entry,extra?"Назначить сочетание для снимка":"Назначить · "+name);
-        AutomationProperties.SetName(remove,extra?"Удалить сочетание для снимка":"Убрать · "+name);
         AutomationProperties.SetName(reset,"Вернуть "+ShortcutLabel(standard)+" · "+name);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Children={reset,entry,remove}};
         reset.Margin=new Thickness(0,0,5,0);
@@ -476,6 +486,10 @@ sealed partial class Motion {
             confirm.Visibility=Visibility.Collapsed;
             string current=shortcuts.Keys[index];
             string title=extra?labels[shortcuts.ExtraAction]:name;
+            string purpose=shortcuts.ExtraAction==ShortcutMap.Video?"записи видео":
+                shortcuts.ExtraAction==ShortcutMap.Text?"выделения текста":"снимка";
+            AutomationProperties.SetName(entry,extra?"Назначить сочетание для "+purpose:"Назначить · "+title);
+            AutomationProperties.SetName(remove,extra?"Удалить сочетание для "+purpose:"Убрать · "+title);
             ((TextBlock)caption.Children[0]).Text=title;
             string label=current==""?"Назначить":ShortcutLabel(current);
             if(current==""){
@@ -509,7 +523,8 @@ sealed partial class Motion {
             update();
             pending=commit;
             bool exchange=shortcuts.Keys[index]!="";
-            result.Text=ShortcutLabel(gesture)+" уже назначено для действия «"+labels[other]+"».";
+            string action=labels[other==ShortcutMap.Extra?shortcuts.ExtraAction:other];
+            result.Text=ShortcutLabel(gesture)+" уже назначено для действия «"+action+"».";
             accept.Content=exchange?"Поменять местами":"Перенести сюда";
             result.Visibility=confirm.Visibility=Visibility.Visible;
             accept.Focus();
@@ -597,7 +612,6 @@ sealed partial class Motion {
             "В запись попадёт весь звук с основного устройства вывода Windows.");
         var mic=Switch(sound,"Микрофон",soundMic,b=>SetVideoSound(false,b),
             "Микрофон, выбранный в Windows по умолчанию.");
-        refreshVideoSound=delegate{system.IsChecked=soundSystem;mic.IsChecked=soundMic;};
 
         var recording=Group(rows,"Видео");
         Choice(recording,"Частота кадров",new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
@@ -607,6 +621,11 @@ sealed partial class Motion {
         FolderOption(recording,"Папка для видео",videoFolder,p=>videoFolder=p);
         var how=Group(rows,"Быстрый запуск");
         var full=new Button{Content="Записать весь экран",IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};
+        refreshVideoOptions=delegate{
+            system.IsChecked=soundSystem;
+            mic.IsChecked=soundMic;
+            full.IsEnabled=!Recording;
+        };
         full.Click+=delegate{if(!Recording){ClosePrefs();RecordScreen();}};
         Pair(how,"Монитор под курсором",full,"Запись начнётся через 3 секунды.");
 

@@ -1149,7 +1149,8 @@ internal static class Shots {
             }
         }
         internal Shot[] Group(ThumbCard card){
-            return new[]{card.Shot}.Concat(Cards.AsEnumerable().Reverse().Where(c=>c!=card && c.CanPick && (!OnlyPin || c==pinned))
+            // A pin left on screen must not share a mutable file with a tab in another editor.
+            return new[]{card.Shot}.Concat(Cards.AsEnumerable().Reverse().Where(c=>!OnlyPin && c!=card && c!=pinned && c.CanPick)
                 .Select(c=>c.Shot)).ToArray();
         }
         internal void FinishDrop(ThumbCard card,int revision,DragDropEffects result){

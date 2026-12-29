@@ -24,6 +24,8 @@ sealed partial class Motion {
     bool applyingUpdate,installingUpdate;
     DateTime updateStamp;
     Action refreshUpdates;
+    Func<Task<Updates.Package>> requestRelease=()=>Task.Run(()=>Updates.LatestPackage());
+    Task<Updates.Package> checkingRelease;
     Ellipse updateBadge;
     string skippedVersion;
 
@@ -37,9 +39,11 @@ sealed partial class Motion {
         if(refreshUpdates!=null)refreshUpdates();else ShowUpdateBadge();
     }
     void ShowUpdateBadge(){
+        ShowUpdateBadge(automaticUpdates && File.Exists(updateCache)?Updates.Pending(updateCache):null);
+    }
+    void ShowUpdateBadge(Version available){
         updateStamp=Updates.CacheTime(updateCache);
-        Version available=automaticUpdates && File.Exists(updateCache)?Updates.Pending(updateCache):null;
-        SetUpdateIndicators(available!=null && available.ToString()!=skippedVersion && InstalledCopy?available:null);
+        SetUpdateIndicators(automaticUpdates && available!=null && available.ToString()!=skippedVersion && InstalledCopy?available:null);
     }
     void SetUpdateIndicators(Version available){
         bool show=available!=null;
@@ -99,17 +103,25 @@ sealed partial class Motion {
         SetAction(link,"Что нового",Tabler.OpenNewWindow);
         link.ToolTip="Посмотреть изменения на GitHub";
         CheckBox reminders=null;
+        Action refreshReminders=delegate{
+            if(reminders!=null){
+                reminders.Visibility=automaticUpdates && offer!=null?Visibility.Visible:Visibility.Collapsed;
+                reminders.IsChecked=offer!=null && skippedVersion!=offer.ToString();
+            }
+            // A successful check can be newer than a read-only or locked cache.
+            ShowUpdateBadge(offer);
+        };
         StackPanel options=null;
         if(installed){
             options=Group(rows,null);
             Switch(options,"Проверять обновления раз в сутки",automaticUpdates,value=>{
                 automaticUpdates=value;
-                if(refreshUpdates!=null)refreshUpdates();
-            },"Вы сами решаете, когда установить обновление.");
+                refreshReminders();
+            },"При открытии этого раздела ScreenPick всегда проверяет версию.");
             reminders=Switch(options,"Напоминать об этой версии",false,value=>{
                 if(offer==null)return;
                 skippedVersion=value?null:offer.ToString();
-                ShowUpdateBadge();
+                ShowUpdateBadge(offer);
             },"Если отключить, уведомление появится со следующей версией.");
         }else{
             var note=Detail("Скачайте ZIP с GitHub и распакуйте его в новую папку.");
@@ -145,17 +157,13 @@ sealed partial class Motion {
                 SetStatus(card,"Доступна версия "+offer,installed?"Сейчас установлена версия "+Updates.Current+". Настройки сохранятся.":current+"  ·  Доступен новый ZIP",Tabler.Download);
             }
             link.Visibility=installed || offer==null?Visibility.Visible:Visibility.Collapsed;
-            if(installed){
-                var visible=automaticUpdates && offer!=null?Visibility.Visible:Visibility.Collapsed;
-                reminders.Visibility=visible;
-                reminders.IsChecked=offer!=null && skippedVersion!=offer.ToString();
-            }
-            ShowUpdateBadge();
+            refreshReminders();
         };
-        refreshUpdates=delegate{
+        Action reload=delegate{
             if(installed)offer=Updates.Pending(updateCache);
-            refresh();
+            if(primary.IsEnabled)refresh();
         };
+        refreshUpdates=reload;
         refresh();
         if(success && animate.IsChecked==true && SystemParameters.ClientAreaAnimation){
             var check=(Viewbox)card.FindName("symbolBox");
@@ -168,9 +176,9 @@ sealed partial class Motion {
             OpenExternal(page);
         };
         link.Click+=delegate{open();};
-        primary.Click+=async delegate{
-            if(applyingUpdate)return;
-            var selected=offer;
+        // Only an explicit click on an offered version may start a download.
+        Action<Version> run=async selected=>{
+            if(applyingUpdate || !primary.IsEnabled || refreshUpdates!=reload)return;
             if(selected!=null && !installed){open();return;}
             if(selected!=null && translationDownload!=null){
                 SetStatus(card,"Обновление отложено","Дождитесь загрузки языков в разделе «Поиск и перевод».",Tabler.WarningCircle);
@@ -178,24 +186,30 @@ sealed partial class Motion {
             }
             const string busy="Остановите запись или дождитесь сохранения снимка и закройте редактор.";
             if(selected!=null && BusyForUpdate()){SetStatus(card,"Обновление отложено",busy,Tabler.WarningCircle);return;}
-            success=false;
-            applyingUpdate=true;
-            installingUpdate=selected!=null;
+            bool install=selected!=null;
             primary.IsEnabled=link.IsEnabled=false;
-            if(options!=null)options.IsEnabled=false;
-            if(projects!=null)projects.IsEnabled=false;
             var sections=(ListBox)preferences.FindName("sections");
-            sections.IsEnabled=false;
+            if(install){
+                applyingUpdate=installingUpdate=true;
+                if(options!=null)options.IsEnabled=false;
+                if(projects!=null)projects.IsEnabled=false;
+                sections.IsEnabled=false;
+            }
             try{
-                if(installingUpdate && host.IsVisible){Dismiss(false,true);FlushDesktop();}
-                SetStatus(card,"Ищем обновления…",current,Tabler.Refresh,true);
-                var file=await Task.Run(()=>Updates.LatestPackage());
+                if(install && host.IsVisible){Dismiss(false,true);FlushDesktop();}
+                if(!success)SetStatus(card,"Ищем обновления…",current,Tabler.Refresh,true);
+                // Rapid navigation can share an in-flight check. Never reuse it to install.
+                if(!install && (checkingRelease==null || checkingRelease.IsCompleted))checkingRelease=requestRelease();
+                var file=await (install?requestRelease():checkingRelease);
+                if(!install && refreshUpdates!=reload)return;
                 if(installed)Updates.Remember(updateCache,file.Version);
                 offer=file.Version>Updates.Current?file.Version:null;
+                if(offer!=null)success=false;
                 refresh();
-                if(offer==null)SetStatus(card,"Всё актуально",current+"  ·  Проверено сегодня в "+DateTime.Now.ToString("HH:mm"),Tabler.CheckCircle);
-                if(selected==null || selected!=offer){
-                    if(selected!=null && offer!=null)SetStatus(card,"Доступна версия "+offer,"Вышла новая версия. Нажмите «Обновить и перезапустить», чтобы установить её.",Tabler.Download);
+                if(offer==null && !success)SetStatus(card,"Всё актуально",current+"  ·  Проверено сегодня в "+DateTime.Now.ToString("HH:mm"),Tabler.CheckCircle);
+                if(!install)return;
+                if(selected!=offer){
+                    if(offer!=null)SetStatus(card,"Доступна версия "+offer,"Вышла новая версия. Нажмите «Обновить и перезапустить», чтобы установить её.",Tabler.Download);
                     if(!primary.IsVisible && refreshUpdates!=null)refreshUpdates();
                     return;
                 }
@@ -220,22 +234,30 @@ sealed partial class Motion {
                     Quit();
                 }
             }catch(Exception error){
+                if(!install && refreshUpdates!=reload)return;
                 var reason=error is InvalidDataException?"Файл обновления не прошёл проверку. Скачайте его ещё раз.":
                     error is System.Net.WebException?"Не удалось связаться с GitHub. Повторите попытку позже.":
                     error is System.ComponentModel.Win32Exception && ((System.ComponentModel.Win32Exception)error).NativeErrorCode==1223?
                     "Установка отменена.":"Попробуйте ещё раз или скачайте установщик с GitHub.";
-                if(primary.IsVisible){
+                if(!install || primary.IsVisible){
+                    if(!install)offer=null;
                     refresh();
-                    SetStatus(card,installingUpdate?"Не удалось обновить ScreenPick":"Не удалось проверить обновления",reason,Tabler.WarningCircle);
-                    if(!installingUpdate)SetAction(primary,"Повторить проверку",Tabler.Refresh);
-                }else if(installingUpdate)Shots.Status("Осталась версия "+Updates.Current,reason);
+                    if(success)SetStatus(card,"Версия "+Updates.Current+" установлена","Не удалось проверить наличие новых версий.",Tabler.CheckCircle);
+                    else SetStatus(card,install?"Не удалось обновить ScreenPick":"Не удалось проверить обновления",reason,Tabler.WarningCircle);
+                    if(!install)SetAction(primary,"Повторить проверку",Tabler.Refresh);
+                }else Shots.Status("Осталась версия "+Updates.Current,reason);
             }finally{
-                applyingUpdate=installingUpdate=false;
-                primary.IsEnabled=link.IsEnabled=sections.IsEnabled=true;
-                if(options!=null)options.IsEnabled=true;
-                if(projects!=null)projects.IsEnabled=true;
+                primary.IsEnabled=link.IsEnabled=true;
+                if(install){
+                    applyingUpdate=installingUpdate=false;
+                    sections.IsEnabled=true;
+                    if(options!=null)options.IsEnabled=true;
+                    if(projects!=null)projects.IsEnabled=true;
+                }
             }
         };
+        primary.Click+=delegate{success=false;run(offer);};
+        card.Loaded+=delegate{run(null);};
     }
 
     void RevealDesktop(){

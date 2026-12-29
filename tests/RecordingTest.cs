@@ -148,6 +148,12 @@ static class RecordingTest {
         var root=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"rec3")).FullName;
         var area=new Drawing.Rectangle(-1480,10,319,181);
         var exe=RegionVideo.FindEncoder();
+        if(Array.IndexOf(args,"--stall")>=0){
+            Check(exe!=null && File.Exists(Path.Combine(Path.GetDirectoryName(exe),"ffprobe.exe")),"FFmpeg and ffprobe required");
+            VerifyEncoderPause(root,area);
+            VerifyStopWithBacklog(root,area,Path.Combine(Path.GetDirectoryName(exe),"ffprobe.exe"));
+            return;
+        }
         if(Array.IndexOf(args,"--nvenc")>=0){
             Check(exe!=null,"FFmpeg required for NVENC integration test");
             VerifyAudioMode(root,area,false,false,3,"nvenc-silent",true);
@@ -180,6 +186,7 @@ static class RecordingTest {
         VerifyAudioMode(root,area,true,false,4,"system");
         VerifyAudioMode(root,area,false,true,4,"mic");
         VerifyAudioMode(root,area,true,true,4,"both");
+        if(exe!=null && File.Exists(Path.Combine(Path.GetDirectoryName(exe),"ffprobe.exe")))VerifyEncoderPause(root,area);
 
         // Mic failure test
         SoundCapture.TestFailMic=true;
@@ -301,6 +308,45 @@ static class RecordingTest {
         }
     }
 
+    static void VerifyEncoderPause(string root,Drawing.Rectangle area){
+        RegionVideo.TestVideoRequest=ms=>{
+            if(ms<2750)return;
+            RegionVideo.TestVideoRequest=null;
+            Thread.Sleep(333);
+        };
+        try{
+            VerifyAudioMode(root,area,true,true,4,"stall");
+            Check(RegionVideo.TestVideoRequest==null,"encoder did not stall");
+        }finally{RegionVideo.TestVideoRequest=null;}
+    }
+    static void VerifyStopWithBacklog(string root,Drawing.Rectangle area,string probe){
+        var path=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
+        using(var paused=new ManualResetEventSlim())
+        using(var resume=new ManualResetEventSlim()){
+            RegionVideo.TestVideoRequest=ms=>{
+                if(ms<400)return;
+                RegionVideo.TestVideoRequest=null;
+                paused.Set();
+                resume.Wait(5000);
+            };
+            var rec=new RegionVideo(null,path,area,false,30,false,null,new SoundCapture(true,true));
+            double stopped;
+            try{
+                Check(paused.Wait(5000),"waiting for encoder pause");
+                Thread.Sleep(800); // Exceed the half-second backlog before Stop.
+                stopped=rec.Elapsed.Elapsed.TotalSeconds;
+                rec.Stop();
+                Thread.Sleep(350);
+            }finally{RegionVideo.TestVideoRequest=null;resume.Set();rec.Stop();}
+            Check(rec.Finished.Wait(6000) && rec.Finished.Result==path,"stop with full video queue");
+            var streams=RunTool(probe,"-v error -show_entries stream=duration -of csv=p=0 \""+path+"\"")
+                .Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+            Check(streams.Length==2,"two streams after stalled stop");
+            foreach(string duration in streams)
+                Check(Math.Abs(double.Parse(duration,CultureInfo.InvariantCulture)-stopped)<=.15,"stalled stop "+duration+" vs "+stopped);
+            Console.WriteLine("PASS both streams end at Stop while the video queue is full");
+        }
+    }
     static void VerifyAudioMode(string root,Drawing.Rectangle area,bool sys,bool mic,int seconds,string label,bool nvenc=false){
         var path=Path.Combine(root,"audio-"+label+"-"+Guid.NewGuid().ToString("N")+".mp4");
         var sound=(sys||mic)?new SoundCapture(sys,mic):null;
@@ -349,6 +395,16 @@ static class RecordingTest {
         if(sys && !nvenc){
             var vTimeLines=RunTool(probe,"-v error -select_streams v:0 -show_entries frame=best_effort_timestamp_time -of csv=p=0 \""+path+"\"")
                 .Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+            if(label=="stall"){
+                double previous=0,worst=0;
+                foreach(string stamp in vTimeLines){
+                    double time=double.Parse(stamp,CultureInfo.InvariantCulture);
+                    if(time>=2.7 && previous<=3.2)worst=Math.Max(worst,time-previous);
+                    previous=time;
+                }
+                Check(worst>0 && worst<=.100001,"video gap during encoder pause, ms="+worst*1000);
+                Console.WriteLine("PASS worst frame interval during 333 ms encoder pause: {0:F1} ms",worst*1000);
+            }
             byte[] gray=RunToolBytes(encoder,"-v error -i \""+path+"\" -vf scale=16:16 -fps_mode passthrough -f rawvideo -pix_fmt gray pipe:1");
             var aFirstStr=RunTool(probe,"-v error -select_streams a:0 -read_intervals %+#1 -show_entries frame=best_effort_timestamp_time -of csv=p=0 \""+path+"\"").Trim();
             double aBase=string.IsNullOrEmpty(aFirstStr)?0:double.Parse(aFirstStr,CultureInfo.InvariantCulture);

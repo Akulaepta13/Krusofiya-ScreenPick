@@ -3,6 +3,7 @@
 #endif
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -155,7 +156,9 @@ sealed partial class Motion {
     }
     static T FindAction<T>(DependencyObject root,string text) where T:FrameworkElement {
         var b=root as T;
-        if(b!=null && System.Windows.Automation.AutomationProperties.GetName(b)==text)return b;
+        var button=b as Button;
+        if(b!=null && (System.Windows.Automation.AutomationProperties.GetName(b)==text ||
+            button!=null && Equals(button.Content,text)))return b;
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){
             var match=FindAction<T>(VisualTreeHelper.GetChild(root,i),text);
             if(match!=null)return match;
@@ -239,6 +242,152 @@ sealed partial class Motion {
             primary.ActualWidth>100 && link.ActualWidth>100,"buttons "+size+" "+primary.RenderSize+" "+link.RenderSize);
         ExpectWindow(((FrameworkElement)card.FindName("picture")).Visibility==
             (compact || SystemParameters.HighContrast?Visibility.Collapsed:Visibility.Visible),"responsive artwork");
+    }
+    void CheckUpdatesOnOpen(){
+        registered=true;
+        automaticUpdates=true;
+        var stale=new Version("99.0.1");
+        var latest=new Version("99.0.2");
+        Updates.Remember(updateCache,stale);
+        skippedVersion=stale.ToString();
+        var view=CreatePreferences();
+        var menu=(ListBox)view.FindName("sections");
+        var rows=(StackPanel)view.FindName("rows");
+        var notice=(Button)view.FindName("updateNotice");
+        Func<Border> enter=()=>{
+            menu.SelectedItem=view.FindName("updatesItem");
+            var card=(Border)rows.Children[0];
+            card.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            return card;
+        };
+        int calls=0;
+        var pending=new TaskCompletionSource<Updates.Package>();
+        requestRelease=delegate{calls++;return pending.Task;};
+        var first=enter();
+        ExpectWindow(calls==1 && menu.IsEnabled && !((Button)first.FindName("primary")).IsEnabled &&
+            !installingUpdate && !applyingUpdate,"cached offer triggers a non-blocking check, never an installation");
+        menu.SelectedIndex=0;
+        var again=enter();
+        ExpectWindow(calls==1 && again!=first,"share only the unfinished request");
+        pending.SetResult(new Updates.Package{Version=latest});
+        ExpectWindow(Updates.Pending(updateCache)==latest && notice.Visibility==Visibility.Visible &&
+            ((TextBlock)view.FindName("noticeVersion")).Text=="ScreenPick "+latest &&
+            ((TextBlock)again.FindName("headline")).Text=="Доступна версия "+latest &&
+            FindAction<Button>(rows,"Обновить и перезапустить").IsEnabled,"replace the stale offer and badge on entry");
+        var newer=new Version("99.0.3");
+        requestRelease=()=>Task.FromResult(new Updates.Package{Version=newer});
+        FindAction<Button>(rows,"Обновить и перезапустить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ExpectWindow(Updates.Pending(updateCache)==newer && !installingUpdate && menu.IsEnabled &&
+            ((TextBlock)again.FindName("headline")).Text=="Доступна версия "+newer,
+            "an install click checks again and requires confirmation when the release changes");
+        menu.SelectedIndex=0;
+        automaticUpdates=false;
+        requestRelease=delegate{calls++;return Task.FromResult(new Updates.Package{Version=Updates.Current});};
+        var fresh=enter();
+        ExpectWindow(calls==2 && Updates.Pending(updateCache)==null && notice.Visibility==Visibility.Collapsed &&
+            ((TextBlock)fresh.FindName("headline")).Text=="Всё актуально","opening checks again with daily checks disabled");
+        menu.SelectedIndex=0;
+        Updates.Remember(updateCache,stale);
+        pending=new TaskCompletionSource<Updates.Package>();
+        pending.SetException(new System.Net.WebException());
+        requestRelease=()=>pending.Task;
+        var failed=enter();
+        var retry=FindAction<Button>(rows,"Повторить проверку");
+        ExpectWindow(retry!=null && retry.IsEnabled && Updates.Pending(updateCache)==stale &&
+            ((TextBlock)failed.FindName("headline")).Text=="Не удалось проверить обновления","offline preserves the cache and offers retry");
+        var daily=FindAction<CheckBox>(rows,"Проверять обновления раз в сутки");
+        daily.IsChecked=true;
+        daily.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        ExpectWindow(FindAction<Button>(rows,"Повторить проверку")==retry &&
+            ((TextBlock)failed.FindName("headline")).Text=="Не удалось проверить обновления",
+            "changing daily reminders must not turn retry into installation of a stale offer");
+        requestRelease=()=>Task.FromResult(new Updates.Package{Version=latest});
+        using(var cache=File.Open(updateCache,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ExpectWindow(Updates.Pending(updateCache)==stale &&
+                ((TextBlock)failed.FindName("headline")).Text=="Доступна версия "+latest &&
+                ((TextBlock)view.FindName("noticeVersion")).Text=="ScreenPick "+latest,
+                "a locked cache must not replace a fresh update in the sidebar");
+        }
+        menu.SelectedIndex=0;
+        enter();
+        ExpectWindow(Updates.Pending(updateCache)==latest && !installingUpdate && !applyingUpdate,"next check repairs the cache");
+        menu.SelectedIndex=0;
+        pending=new TaskCompletionSource<Updates.Package>();
+        requestRelease=()=>pending.Task;
+        enter();
+        daily=FindAction<CheckBox>(rows,"Проверять обновления раз в сутки");
+        daily.IsChecked=false;
+        daily.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        ExpectWindow(notice.Visibility==Visibility.Collapsed,"disable notifications during an in-flight check immediately");
+        ClosePrefs();
+        pending.SetResult(new Updates.Package{Version=stale});
+        ExpectWindow(Updates.Pending(updateCache)==latest,"ignore late result after close");
+        registered=false;
+        view=CreatePreferences();
+        menu=(ListBox)view.FindName("sections");
+        rows=(StackPanel)view.FindName("rows");
+        requestRelease=()=>Task.FromResult(new Updates.Package{Version=stale});
+        enter();
+        ExpectWindow(FindAction<Button>(rows,"Открыть на GitHub")!=null && Updates.Pending(updateCache)==latest,
+            "portable checks without writing the installed cache or launching a browser");
+        ClosePrefs();
+        registered=true;
+        Updates.Remember(updateCache,Updates.Current);
+        view=CreatePreferences(true);
+        var confirmation=(Border)((StackPanel)view.FindName("rows")).Children[0];
+        requestRelease=()=>Task.FromResult(new Updates.Package{Version=Updates.Current});
+        confirmation.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        ExpectWindow(((TextBlock)confirmation.FindName("headline")).Text=="Версия "+Updates.Current+" установлена",
+            "a check preserves the confirmation on the first visit after setup");
+        ClosePrefs();
+        Console.WriteLine("PASS update on entry, cached and muted offers, navigation, daily opt-out, offline, retry, close and portable");
+    }
+    void CheckLockedProfile(Window view){
+        bool original=captureInterface;
+        var before=File.ReadAllText(settingsFile);
+        using(var signal=new System.Threading.AutoResetEvent(false)){
+            int activation;
+            using(var locked=File.Open(settingsFile,FileMode.Open,FileAccess.Read,FileShare.None)){
+                signal.Set();
+                ExpectWindow(ReadShortcutSettings(new[]{signal},out activation)==null && activation==0,
+                    "a locked profile must still allow explicit activation");
+            }
+            var temporary=File.Open(settingsFile,FileMode.Open,FileAccess.Read,FileShare.None);
+            var unlock=Task.Run(async delegate{await Task.Delay(180);temporary.Dispose();});
+            var restored=ReadShortcutSettings(new[]{signal},out activation);
+            unlock.GetAwaiter().GetResult();
+            ExpectWindow(restored!=null && Array.IndexOf(restored,"guide=1")>=0,
+                "a transient lock must not permanently discard the resident shortcut map");
+        }
+        using(var locked=File.Open(settingsFile,FileMode.Open,FileAccess.Read,FileShare.None)){
+            ExpectWindow(!NeedsGuide(),"an inaccessible profile must not open first-run setup");
+            captureInterface=!original;
+            Persist();
+        }
+        var warning=(FrameworkElement)view.FindName("saveWarning");
+        ExpectWindow(warning!=null && warning.Visibility==Visibility.Visible && File.ReadAllText(settingsFile)==before,
+            "failed save must be visible in settings and preserve the previous profile");
+        ((Button)view.FindName("retrySave")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ExpectWindow(warning.Visibility==Visibility.Collapsed && File.ReadAllText(settingsFile)!=before,
+            "retry writes the pending preference and dismisses the warning");
+        captureInterface=original;
+        LoadSettings();
+        ExpectWindow(captureInterface!=original,"retry survived a reload");
+        captureInterface=original;
+        Persist();
+        Console.WriteLine("PASS locked settings, first-run guard, visible write failure and retry");
+    }
+    void CheckMigratedKeyLabels(){
+        var original=shortcuts;
+        try{
+            shortcuts=ShortcutMap.Read(new[]{"snip=1","key=Win+Shift+R"});
+            var rows=new StackPanel();
+            KeyboardOptions(rows);
+            ExpectWindow(FindAction<Button>(rows,"Назначить сочетание для записи видео")!=null &&
+                FindAction<Button>(rows,"Удалить сочетание для записи видео")!=null,
+                "a migrated recording shortcut must not be announced as a screenshot");
+        }finally{shortcuts=original;}
     }
     internal void CheckUpdateWindow(){
         desktop=true;
@@ -371,8 +520,23 @@ sealed partial class Motion {
                 LoadSettings();
                 ExpectWindow(captureInterface==enabled,"interface capture preference "+enabled);
             }
+            CheckLockedProfile(view);
+            CheckMigratedKeyLabels();
             menu.SelectedIndex=2;
             var videoRows=(StackPanel)view.FindName("rows");
+            var full=FindAction<Button>(videoRows,"Записать весь экран");
+            ExpectWindow(full!=null && full.IsEnabled,"full screen recording is initially available");
+            recordingBar=new Window();
+            RecordingState("Отменить отсчёт");
+            ExpectWindow(!full.IsEnabled,"recording shortcut in settings must disable on countdown");
+            menu.SelectedIndex=1;
+            menu.SelectedIndex=2;
+            full=FindAction<Button>(videoRows,"Записать весь экран");
+            ExpectWindow(!full.IsEnabled,"opening the video page during recording");
+            recordingBar.Close();
+            recordingBar=null;
+            RecordingState("Запись видео");
+            ExpectWindow(full.IsEnabled,"recording shortcut in settings must re-enable after cancellation");
             var system=FindAction<CheckBox>(videoRows,"Звук компьютера");
             var mic=FindAction<CheckBox>(videoRows,"Микрофон");
             ExpectWindow(system!=null && mic!=null && system.IsChecked==false && mic.IsChecked==false,
@@ -409,8 +573,9 @@ sealed partial class Motion {
             Console.WriteLine("PASS optional translation pack, preference and no automatic fallback");
             CheckEditorThemes(view);
             ClosePrefs();
+            CheckUpdatesOnOpen();
             Console.WriteLine("PASS interface capture defaults off and persists both states");
-            Console.WriteLine("PASS recording audio is off by default, shared with toolbar and persistent");
+            Console.WriteLine("PASS recording availability follows countdown and cancellation, audio is shared and persistent");
             Console.WriteLine("PASS compact and standard settings, update actions, badges, reminders, spinner, themed sidebar, project links, update return and intro lifetime");
         }finally{
             File.Delete(settingsFile);File.Delete(updateCache);Directory.Delete(Path.GetDirectoryName(settingsFile));

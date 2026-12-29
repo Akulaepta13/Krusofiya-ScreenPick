@@ -12,6 +12,9 @@ using Windows.Media.Transcoding;
 using Drawing=System.Drawing;
 
 internal sealed partial class RegionVideo {
+#if RECORDING_TEST
+    internal static Action<long> TestVideoRequest;
+#endif
 #if !RECORDING_TEST
     [StructLayout(LayoutKind.Sequential)] struct CursorInfo {
         public int Size,Flags;
@@ -80,6 +83,51 @@ internal sealed partial class RegionVideo {
                 if(sound!=null && Interlocked.Exchange(ref soundFinished,1)==0)
                     sound.Finish(Interlocked.Read(ref next)*SoundMixer.Rate/fps);
             };
+            // Encoder requests can pause independently of the capture clock. Deliver immediately
+            // when possible and bound the backlog to half a second or 32 MiB (at least one frame).
+            int frameSize=checked(width*height*4);
+            int capacity=Math.Max(1,Math.Min(fps/2,32*1024*1024/frameSize));
+            var frames=new BlockingCollection<Tuple<byte[],long>>(capacity);
+            var abort=new CancellationTokenSource();
+            Task producer=null;
+            Action capture=delegate{
+                try{
+#if !RECORDING_TEST
+                    // The capture thread owns the DC for the whole recording.
+                    using(var image=new Motion.Dib(width,height,false))
+#endif
+                    while(!Stopping && !abort.IsCancellationRequested && captureError==null){
+                        long curNext=Interlocked.Read(ref next);
+                        long due=curNext*TimeSpan.TicksPerSecond/fps;
+                        int wait=(int)((due-clock.Elapsed.Ticks)/TimeSpan.TicksPerMillisecond);
+                        if(wait>0)Thread.Sleep(wait);
+                        if(Stopping || abort.IsCancellationRequested)break;
+                        if(!clock.IsRunning)clock.Start();
+                        long index=curNext==0?0:Math.Max(curNext,clock.Elapsed.Ticks*fps/TimeSpan.TicksPerSecond);
+                        byte[] bytes;
+                        if(!pool.TryPop(out bytes))bytes=new byte[frameSize];
+#if RECORDING_TEST
+                        if(index%fps==0){
+                            for(int i=0;i<bytes.Length;i++)bytes[i]=255;
+                        }else{
+                            Buffer.BlockCopy(syntheticFrame,0,bytes,0,bytes.Length);
+                        }
+#else
+                        image.Copy(area);
+                        if(cursor)CopyCursor(image.DC,area);
+                        Marshal.Copy(image.Data,bytes,0,bytes.Length);
+#endif
+                        Interlocked.Exchange(ref next,index+1);
+                        // Never let a full video queue postpone Stop (and the end of audio).
+                        var frame=Tuple.Create(bytes,index);
+                        while(!frames.TryAdd(frame)){
+                            Tuple<byte[],long> old;
+                            if(frames.TryTake(out old))pool.Push(old.Item1);
+                        }
+                    }
+                }catch(Exception ex){captureError=ex;}
+                finally{frames.CompleteAdding();finishSound();}
+            };
             Action<byte[],long> onChunk=(bytes,frameIndex)=>{
                 MediaStreamSourceSampleRequest req=null;
                 MediaStreamSourceSampleRequestDeferral def=null;
@@ -136,7 +184,6 @@ internal sealed partial class RegionVideo {
                                     args.Request.Sample=null;
                                     return;
                                 }
-                                if(Stopping)finishSound();
                                 Tuple<byte[],long> item=null;
                                 bool endedNow=false;
                                 lock(audioLock){
@@ -157,31 +204,16 @@ internal sealed partial class RegionVideo {
                             return;
                         }
                         try{
-                            if(Stopping || captureError!=null || start!=null && (!start.IsCompleted || !start.Result)){finishSound();args.Request.Sample=null;return;}
-                            long curNext=Interlocked.Read(ref next);
-                            long due=curNext*TimeSpan.TicksPerSecond/fps;
-                            int wait=(int)((due-clock.Elapsed.Ticks)/TimeSpan.TicksPerMillisecond);
-                            if(wait>0)Thread.Sleep(wait);
-                            if(Stopping){finishSound();args.Request.Sample=null;return;}
-                            if(!clock.IsRunning)clock.Start();
-                            long index=curNext==0?0:Math.Max(curNext,clock.Elapsed.Ticks*fps/TimeSpan.TicksPerSecond);
-                            Interlocked.Exchange(ref next,index+1);
-                            byte[] bytes;
-                            if(!pool.TryPop(out bytes))bytes=new byte[checked(width*height*4)];
 #if RECORDING_TEST
-                            if(index%fps==0){
-                                for(int i=0;i<bytes.Length;i++)bytes[i]=255;
-                            }else{
-                                Buffer.BlockCopy(syntheticFrame,0,bytes,0,bytes.Length);
-                            }
-#else
-                            // A media callback may arrive on a different worker. A DC belongs to its creating thread.
-                            using(var image=new Motion.Dib(width,height,false)){
-                                image.Copy(area);
-                                if(cursor)CopyCursor(image.DC,area);
-                                Marshal.Copy(image.Data,bytes,0,bytes.Length);
-                            }
+                            var request=TestVideoRequest;
+                            if(request!=null)request(clock.ElapsedMilliseconds);
 #endif
+                            Tuple<byte[],long> captured;
+                            if(producer==null || !frames.TryTake(out captured,Timeout.Infinite)){
+                                args.Request.Sample=null;return;
+                            }
+                            byte[] bytes=captured.Item1;
+                            long index=captured.Item2;
                             var buffer=(Windows.Storage.Streams.IBuffer)(object)bytes.AsBuffer();
                             long pts=index*TimeSpan.TicksPerSecond/fps;
                             var frame=MediaStreamSample.CreateFromBuffer(buffer,TimeSpan.FromTicks(pts));
@@ -204,6 +236,7 @@ internal sealed partial class RegionVideo {
                     if(start!=null && !await start || Stopping)return null;
                     if(!plan.CanTranscode)throw new IOException("Windows не удалось подготовить запись H.264. "+plan.FailureReason);
                     if(sound!=null){sound.Start(onChunk,onEnd);sound.SetOrigin(Stopwatch.GetTimestamp());clock.Start();}
+                    producer=Task.Factory.StartNew(capture,CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
                     var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                     plan.TranscodeAsync().Completed=(op,status)=>{
                         try{op.GetResults();done.TrySetResult(true);}catch(Exception ex){done.TrySetException(ex);}
@@ -216,6 +249,10 @@ internal sealed partial class RegionVideo {
                     return path;
                 }
             }finally{
+                abort.Cancel();
+                if(producer!=null)producer.Wait();
+                frames.Dispose();
+                abort.Dispose();
                 finishSound();
                 MediaStreamSourceSampleRequest req=null;
                 MediaStreamSourceSampleRequestDeferral def=null;
