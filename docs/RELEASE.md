@@ -1,27 +1,23 @@
-[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.1/Krusofiya-ScreenPick-1.2.1-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.1/Krusofiya-ScreenPick-1.2.1-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.1/SHA256SUMS.txt)
+[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.2/Krusofiya-ScreenPick-1.2.2-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.2/Krusofiya-ScreenPick-1.2.2-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.2/SHA256SUMS.txt)
 
-### ScreenPick 1.2.1 · Запись видео, мелкий текст и обновления
+### ScreenPick 1.2.2 · Палитра «Прилив»
 
-При каждом открытии раздела **Обновления** ScreenPick заново проверяет последнюю версию. Если вчера программа нашла один выпуск, а сегодня вышел следующий, можно сразу перейти на него. Если GitHub недоступен, проверку можно повторить.
+В редакторе теперь 12 цветов. В каждой паре слева более насыщенный оттенок для светлого снимка, справа — светлый для тёмного. Например, подчеркните текст кобальтом на белом фоне или голубым льдом на тёмном.
 
-- **Запись видео.** Короткая задержка кодировщика Windows теперь реже приводит к пропускам кадров. Исправили обновление параметров записи в открытых настройках.
-- **Мелкий текст.** При выделении текста ScreenPick реже обрывает строку на первом пробеле, особенно в редакторах кода и терминалах.
-- **Снимки.** Закреплённый снимок остаётся отдельным при открытии другой миниатюры. Если сохранённый файл исчез, редактор повторно проверит изменения перед закрытием.
-- **Клавиши и настройки.** Исправили выделение стрелками после масштабирования и перенос назначений при обмене сочетаниями. При ошибке сохранения настроек можно повторить запись. Если не удалось сохранить выбор способа перевода, локальный пакет останется на месте.
+- Палитра общая для кисти, маркера, стрелок, линий, фигур и подписей. При смене темы цвет пометок сохраняется.
+- В узком окне рядом с параметрами объекта остаётся по одному оттенку из каждой пары. Нажмите **…**, чтобы выбрать второй. Выбранный цвет останется на панели.
 
-**Как обновиться.** В установленной версии откройте **Настройки → Обновления**. Если старая версия по-прежнему предлагает предыдущий выпуск, запустите установщик 1.2.1 по ссылке выше. Для переносной версии распакуйте новый ZIP в отдельную папку.
+**Как обновиться.** В настройках откройте **Обновления → Обновить и перезапустить**. Для переносной версии распакуйте весь ZIP в отдельную папку.
 
-### ScreenPick 1.2.1 · Recording, small text and updates
+### ScreenPick 1.2.2 · Tide palette
 
-Opening **Обновления** now checks the latest stable release even when ScreenPick has already found an update. You can skip intermediate releases and retry a failed check.
+The editor now has 12 colors in six pairs. Try the deeper shade on a light screenshot and the lighter shade on a dark one.
 
-- **Video.** Short Windows encoder stalls are less likely to drop frames. Recording controls stay in sync with the settings window.
-- **Small text.** Selecting a line is less likely to stop at the first space, especially in code editors and terminals.
-- **Screenshots.** Opening another thumbnail keeps a pinned screenshot separate. The editor checks for missing saved copies before closing.
-- **Shortcuts and settings.** Fixed arrow-key selection after zooming and preserved shortcut actions when swapping keys. You can retry saving preferences. If the translation preference cannot be saved, the local pack stays installed.
+- Brushes, highlighters, arrows, lines, shapes and captions share the same palette. Changing the app theme keeps your annotations in their original colors.
+- When space is tight, the object toolbar shows one shade from each pair. Choose **…** to pick the other shade. The selected color stays on the toolbar.
 
-**Updating.** Open **Настройки → Обновления**. If an older copy still offers an earlier release, run the 1.2.1 installer above. For the portable edition, extract the new ZIP into a separate folder.
+**Updating.** Open **Настройки → Обновления → Обновить и перезапустить**. For the portable edition, extract the entire ZIP into a separate folder.
 
 Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. The installer is unsigned. Windows may show a warning. Google features require WebView2. Right-dragging an image sends the selection to Google Lens. Choose **Работать без Google** for offline use.
 
-[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.1/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.1/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.1/docs/DEMO.md)
+[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.2/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.2/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.2/docs/DEMO.md)

@@ -984,9 +984,17 @@ internal sealed partial class Editor {
     Frame erasedObjects;
     Point lastErase;
     readonly List<Button> swatches=new List<Button>();
-    readonly SolidColorBrush[] colors={new SolidColorBrush(Color.FromRgb(223,49,71)),
-        new SolidColorBrush(Color.FromRgb(255,198,57)),new SolidColorBrush(Color.FromRgb(93,200,255)),Brushes.White,
-        new SolidColorBrush(Color.FromRgb(41,46,64)),new SolidColorBrush(Color.FromRgb(16,147,139))};
+    readonly Button moreColors;
+    int? activeInk;
+    // Each pair has a deeper and a lighter shade. Keep the same ink in both editor themes.
+    static readonly string[] inkNames={"Кармин","Роза","Коралл","Мёд","Малахит","Мята",
+        "Кобальт","Лёд","Ирис","Лаванда","Чернила","Белый"};
+    readonly SolidColorBrush[] colors={
+        Ink(0xDD294C),Ink(0xFF889B), Ink(0xFF7749),Ink(0xFFD35C), Ink(0x018479),Ink(0x5ADEC3),
+        Ink(0x436CE2),Ink(0x77DBF6), Ink(0x8755CE),Ink(0xC2A1FF), Ink(0x192439),Brushes.White};
+    static SolidColorBrush Ink(int rgb){
+        return new SolidColorBrush(Color.FromRgb((byte)(rgb>>16),(byte)(rgb>>8),(byte)rgb));
+    }
     const int Redact=7,Eraser=8,AutoFind=9,DoubleArrow=10,StraightLine=11,Marker=12,Star=13,Triangle=14,Diamond=15;
     static readonly int[] shapeChoices={6,5,Star,Triangle,Diamond};
     static bool IsShape(int kind){return kind==5 || kind==6 || kind>=Star && kind<=Diamond;}
@@ -1720,16 +1728,16 @@ internal sealed partial class Editor {
         fillShape.SetResourceReference(Control.ForegroundProperty,"EditorText");
         fillShape.Click+=delegate{SetShapeFill(fillShape.IsChecked==true);};
         settings.Children.Add(fillShape);
-        var labels=new[]{"Карминовый","Жёлтый","Голубой","Белый","Графитовый","Бирюзовый"};
         for(int i=0;i<colors.Length;i++){
             int k=i;
-            var dot=new Border{Width=18,Height=18,Background=colors[k],CornerRadius=new CornerRadius(9),BorderThickness=new Thickness(1)};
-            dot.SetResourceReference(Border.BorderBrushProperty,"EditorSwatchEdge");
-            var ring=new Border{Child=dot,Padding=new Thickness(3),BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(14)};
-            var swatch=ButtonAt(settings,labels[i],ring,delegate{Tint(k);});
-            swatch.MinWidth=31;swatch.Padding=new Thickness(1,0,1,0);
+            var ring=new Border{Child=InkDot(i),Padding=new Thickness(3),BorderThickness=new Thickness(1.5),CornerRadius=new CornerRadius(14)};
+            var swatch=ButtonAt(settings,inkNames[i],ring,delegate{Tint(k);});
+            swatch.MinWidth=29;swatch.Padding=new Thickness(0);
             swatches.Add(swatch);
         }
+        moreColors=Icon(settings,"Ещё оттенки",Tabler.Dots,delegate{
+            if(!busy && !drawing && !panning && detection==null)ColorMenu().IsOpen=true;
+        },null,17);
         var sizes=new StackPanel{Orientation=Orientation.Horizontal};
         sizeGroup=new ScreenPick.SmoothBorder{Child=sizes,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7)};
         sizeGroup.SetResourceReference(Border.BorderBrushProperty,"EditorStroke");
@@ -1785,11 +1793,15 @@ internal sealed partial class Editor {
         backdrop=Icon(settings,"Фон подписи",Tabler.TextSquare,ToggleBackdrop,null,18);
         editLabel=Icon(settings,"Изменить подпись (Enter)",Tabler.Pencil,delegate{EditSelectedText();},null,16);
         remove=Icon(settings,"Удалить объект (Delete)",Tabler.Trash,RemoveSelection,null,16);
+        var status=Get<TextBlock>("size");
+        status.SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
+            // Hidden retains the grid slot so the hint can reappear when the palette shrinks.
+            status.Visibility=e.NewSize.Width<170?Visibility.Hidden:Visibility.Visible;
+        };
         ((FrameworkElement)window.Content).SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
             double w=e.NewSize.Width;
             if(layers!=null)layers.MaxHeight=LayerHeight(e.NewSize.Height);
             bool narrow=w<850;
-            Get<TextBlock>("size").Visibility=narrow?Visibility.Collapsed:Visibility.Visible;
             zoomSlider.Width=narrow?62:96;
             Get<ColumnDefinition>("zoomColumn").MinWidth=narrow?136:177;
             double room=w+(docs.Length==1?150:docs.Length==2?46:0);
@@ -1800,7 +1812,7 @@ internal sealed partial class Editor {
                 doc.Thumbnail.Margin=new Thickness(w<960?0:18,0,0,0);
                 doc.Thumbnail.Width=w<760?24:38;
             }
-            ShowToolName(w);
+            LayoutProperties(w);
         };
         Get<Grid>("workspace").SizeChanged+=delegate{LayoutRail();};
         var zoomBar=Get<StackPanel>("zoomTools");
@@ -1873,7 +1885,7 @@ internal sealed partial class Editor {
             var hit=e.OriginalSource as Visual;
             if(hit!=owner && (hit==null || !owner.IsAncestorOf(hit)))return;
             if(e.ChangedButton==MouseButton.Right || e.ChangedButton==MouseButton.Left &&
-                (owner==objectStyle || InCorner(owner,e)))e.Handled=true;
+                (owner==objectStyle || owner==moreColors || InCorner(owner,e)))e.Handled=true;
         };
     }
     public void Show(){window.Show();window.Activate();}
@@ -1990,6 +2002,25 @@ internal sealed partial class Editor {
             return "Чтобы выбрать другой объект, нажмите Ctrl и щёлкните по нему.";
         }
     }
+    Border InkDot(int index){
+        var dot=new Border{Width=18,Height=18,Background=colors[index],CornerRadius=new CornerRadius(9),BorderThickness=new Thickness(1)};
+        dot.SetResourceReference(Border.BorderBrushProperty,"EditorSwatchEdge");
+        return dot;
+    }
+    ContextMenu ColorMenu(){
+        var menu=Choices(moreColors,System.Windows.Controls.Primitives.PlacementMode.Top);
+        for(int i=0;i<swatches.Count;i++){
+            if(swatches[i].Visibility==Visibility.Visible)continue;
+            int k=i;
+            var item=new MenuItem{Header=inkNames[k],Icon=InkDot(k),Style=(Style)window.FindResource("Choice"),
+                MinWidth=150,Cursor=Cursors.Hand};
+            AutomationProperties.SetName(item,inkNames[k]);
+            item.Click+=delegate{Tint(k);};
+            menu.Items.Add(item);
+        }
+        menu.Opened+=delegate{if(menu.Items.Count!=0)((MenuItem)menu.Items[0]).Focus();};
+        return menu;
+    }
     void Tint(int index){
         if(drawing || panning || busy || detection!=null)return;
         if(!CommitText())return;
@@ -2037,9 +2068,22 @@ internal sealed partial class Editor {
         else weight=direction==0?(weight+1)%3:Math.Max(0,Math.Min(2,weight+direction));
         UpdateObjectControls();
     }
-    void ShowToolName(double width){
+    void LayoutProperties(double width,bool animate=false){
         bool needsLabel=sizeGroup.Visibility==Visibility.Collapsed || tool==Eraser;
         toolSettingsHint.Visibility=width<880 && !needsLabel?Visibility.Collapsed:Visibility.Visible;
+        bool shape=fillShape.Visibility==Visibility.Visible;
+        bool extra=shape || backdrop.Visibility==Visibility.Visible || remove.Visibility==Visibility.Visible;
+        bool folded=activeInk.HasValue && extra && width<(shape?1024:940);
+        for(int i=0;i<swatches.Count;i++){
+            var button=swatches[i];
+            // Keep the active shade on the bar, with its partner in the overflow menu.
+            bool show=activeInk.HasValue && (!folded || (i%2==0?activeInk!=i+1:activeInk==i));
+            button.Margin=new Thickness(!folded && i>0 && i%2==0?9:0,0,0,0);
+            Reveal(button,show?Visibility.Visible:Visibility.Collapsed,animate);
+            ((Border)button.Content).BorderBrush=i==activeInk?
+                (highContrast?SystemColors.WindowTextBrush:(Brush)palette["EditorSelectedText"]):Brushes.Transparent;
+        }
+        Reveal(moreColors,folded?Visibility.Visible:Visibility.Collapsed,animate);
     }
     void UpdateObjectControls(bool animate=false){
         var selected=SelectedMark;
@@ -2085,19 +2129,14 @@ internal sealed partial class Editor {
         if(erasing && !diameterInput.IsKeyboardFocused)diameterInput.Text=eraserDiameter.ToString();
         // Leave the shared inset untouched at either end of the properties bar.
         sizeGroup.Margin=new Thickness(hasInk || erasing?6:0,0,kind==3 || erasing || text || selected!=null?6:0,0);
-        ShowToolName(((FrameworkElement)window.Content).ActualWidth);
+        activeInk=hasInk?(note==null?color:Array.IndexOf<Brush>(colors,note.Ink)):(int?)null;
+        LayoutProperties(((FrameworkElement)window.Content).ActualWidth,animate);
         thickness.ToolTip=text?"Размер подписи":kind==3?"Диаметр размытия":"Толщина линии";
         double size=note!=null?note.Size:text?TextSize:Width;
         smaller.IsEnabled=erasing?eraserDiameter>1:note==null?weight>0:size>(text?7:1);
         larger.IsEnabled=erasing?eraserDiameter<256:note==null?weight<2:size<note.MaxSize;
         thickness.Content=Math.Round(size,1)+" px";
         AutomationProperties.SetName(thickness,thickness.ToolTip+" · "+thickness.Content);
-        for(int i=0;i<swatches.Count;i++){
-            var button=swatches[i];
-            Reveal(button,hasInk?Visibility.Visible:Visibility.Collapsed,animate);
-            ((Border)button.Content).BorderBrush=(note==null?i==color:note.Ink==colors[i])?
-                (highContrast?SystemColors.WindowTextBrush:(Brush)palette["EditorSelectedText"]):Brushes.Transparent;
-        }
     }
     void ReplaceMark(Drawing previous,Drawing next){
         int index=Doc.Current.Marks.IndexOf(previous);

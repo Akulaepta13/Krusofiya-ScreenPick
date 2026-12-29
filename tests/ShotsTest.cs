@@ -1529,7 +1529,7 @@ internal static class ShotsTest {
             var bitmap=(BitmapSource)tile.Source;
             return Pixel(bitmap,bitmap.PixelWidth*55/108,bitmap.PixelHeight*45/85);
         };
-        var sourceColor=new byte[]{71,49,223,255};
+        var sourceColor=new byte[]{0x4C,0x29,0xDD,0xFF}; // Carmine in BGRA order.
         byte[] black={0,0,0,255};
         Check(Pixel(above.Flatten(image),55,45).SequenceEqual(sourceColor) && thumb().SequenceEqual(sourceColor),
             "filled shape above mask looks the same in raster and thumbnail");
@@ -1606,7 +1606,7 @@ internal static class ShotsTest {
         Check(MarkField<bool>(original,"Backdrop") && caption.Children.Count==2 &&
             ((GeometryDrawing)caption.Children[0]).Geometry is RectangleGeometry &&
             ((GeometryDrawing)caption.Children[1]).Brush==Brushes.White,"legible foreground on the default caption background");
-        Call(editor,"Tint",3);
+        Call(editor,"Tint",11);
         caption=(DrawingGroup)Current(editor).Marks.Single();
         Check(((GeometryDrawing)caption.Children[1]).Brush==Brushes.Black,"light caption backgrounds use dark lettering");
         Call(editor,"History",false);
@@ -2391,12 +2391,12 @@ internal static class ShotsTest {
             menu.ApplyTemplate();
             var menuBody=(Border)VisualTreeHelper.GetChild(menu,0);
             Call(editor,"Mode",1);
-            Call(editor,"Tint",3);
+            Call(editor,"Tint",11);
             Drag(editor,new Point(12,12),new Point(95,52));
             Call(editor,"ZoomAt",new Point(180,170),2d);
             var matrix=Field<MatrixTransform>(editor,"viewTransform").Matrix;
             var frame=Current(editor);
-            var swatch=(Border)Field<List<Button>>(editor,"swatches")[3].Content;
+            var swatch=(Border)Field<List<Button>>(editor,"swatches")[11].Content;
             var initial=window.Background;
             if(!SystemParameters.HighContrast){
                 Shots.Theme="light";
@@ -2433,13 +2433,64 @@ internal static class ShotsTest {
         }
         Console.WriteLine("PASS editor theme switch, menu, swatch, high contrast, zoom and caption draft");
     }
+    static void BrushPalette(BitmapSource image){
+        var editor=new Editor(new[]{new Shots.Shot(image)});
+        var dots=Field<List<Button>>(editor,"swatches");
+        string[] expected="DD294C FF889B FF7749 FFD35C 018479 5ADEC3 436CE2 77DBF6 8755CE C2A1FF 192439 FFFFFF".Split(' ');
+        Check(dots.Count==expected.Length,"six pairs of ink colors");
+        var more=Field<Button>(editor,"moreColors");
+        var inks=Field<SolidColorBrush[]>(editor,"colors");
+        Layout(editor,680,420);
+        Call(editor,"Mode",0);
+        for(int i=0;i<dots.Count;i++){
+            var dot=(Border)((Border)dots[i].Content).Child;
+            Check(inks[i].Color.ToString()=="#FF"+expected[i] &&
+                dot.Background==inks[i] && AutomationProperties.GetName(dots[i]).Length>0,"ink "+i);
+            dots[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Field<int>(editor,"color")==i,"select ink "+i);
+        }
+        foreach(int kind in new[]{0,12,6,5,13,14,15,1,2}){
+            Call(editor,"PickVariant",kind);
+            foreach(int width in new[]{680,849,850,879,880,940,1023,1024,1060,680}){
+                Layout(editor,width,420);
+                var count=dots.Count(b=>b.Visibility==Visibility.Visible);
+                Check(count==(more.Visibility==Visibility.Visible?6:12) && dots[11].Visibility==Visibility.Visible,
+                    "active white remains available at "+width);
+                Check((kind!=0 && kind!=12 && width<1024) || count==12,"full brush palette "+width);
+            }
+        }
+        Call(editor,"Mode",5);
+        Drag(editor,new Point(8,8),new Point(98,62));
+        foreach(int width in new[]{1024,1023,940,880,850,820,680})Layout(editor,width,420);
+        Check(more.Visibility==Visibility.Visible,"more colors with a selected shape");
+        for(int i=0;i<inks.Length;i++){
+            int next=i%2==0?i+1:i-1;
+            var menu=(ContextMenu)Call(editor,"ColorMenu");
+            Check(menu.Items.Count==6,"one additional shade per pair");
+            var item=(MenuItem)menu.Items[i/2];
+            Check((string)item.Header==AutomationProperties.GetName(dots[next]),"partner name "+next);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Layout(editor,680,420);
+            Check(MarkField<Brush>(Current(editor).Marks.Single(),"Ink")==inks[next] &&
+                dots[next].Visibility==Visibility.Visible && dots[next^1].Visibility==Visibility.Collapsed,"apply shade "+next);
+        }
+        Call(editor,"History",false);
+        Check(dots[11].Visibility==Visibility.Visible,"undo restores compact selection");
+        foreach(int shape in new[]{6,13,14,15}){
+            Call(editor,"SetVariant",shape);
+            foreach(int width in new[]{680,850,880,1023,1024,1060})Layout(editor,width,420);
+        }
+        Call(editor,"Mode",3);
+        Check(more.Visibility==Visibility.Collapsed && dots.All(b=>b.Visibility==Visibility.Collapsed),"no ink on blur");
+        Console.WriteLine("PASS 12 Tide shades, compact palette, object color, undo and all editor widths");
+    }
     static void MenuToggle(BitmapSource image){
         var editor=new Editor(new[]{new Shots.Shot(image)});
         var window=Field<Window>(editor,"window");
         var rail=Field<Button[]>(editor,"modes")[1];
         var layers=Field<Button>(editor,"objects");
         var style=Field<Button>(editor,"objectStyle");
-        foreach(var button in new[]{style,rail}){
+        foreach(var button in new[]{style,rail,Field<Button>(editor,"moreColors")}){
             var key=button==rail?MouseButton.Right:MouseButton.Left;
             var menu=(ContextMenu)Call(editor,"Choices",button,PlacementMode.Right);
             Action outside=delegate{
@@ -2534,7 +2585,8 @@ internal static class ShotsTest {
                     "tab selection survives resize to "+width);
                 if(i==1){
                     Check(PictureDrawing(editor,"Selection")==frames[i].Marks.Single() &&
-                        Field<List<Button>>(editor,"swatches").Count(b=>b.Visibility==Visibility.Visible)==6 &&
+                        Field<List<Button>>(editor,"swatches").Count(b=>b.Visibility==Visibility.Visible)==
+                            (Field<Button>(editor,"moreColors").Visibility==Visibility.Visible?6:12) &&
                         Field<Button>(editor,"backdrop").Visibility==Visibility.Visible &&
                         Field<Button>(editor,"editLabel").Visibility==Visibility.Visible &&
                         Field<Button>(editor,"remove").Visibility==Visibility.Visible,"selected caption properties fit at "+width);
@@ -2565,6 +2617,10 @@ internal static class ShotsTest {
         for(int i=3;i<pixels.Length;i+=4)pixels[i]=0;
         var image=BitmapSource.Create(120,100,96,96,PixelFormats.Bgr32,null,pixels,120*4);
         image.Freeze();
+        if(args.Length==0 || args.Length==1 && args[0]=="--palette"){
+            try{BrushPalette(image);}catch(Exception e){Console.WriteLine(e);Environment.ExitCode=1;return;}
+            if(args.Length==1)return;
+        }
         if(args.Length==1 && args[0]=="--menu"){
             try{MenuToggle(image);}catch(Exception e){Console.WriteLine(e);Environment.ExitCode=1;}
             return;
