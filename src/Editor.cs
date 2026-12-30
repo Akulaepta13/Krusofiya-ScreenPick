@@ -959,6 +959,8 @@ internal sealed partial class Editor {
       </Grid></Window>";
 
     readonly Window window=(Window)WindowMarkup.Parse(Layout);
+    readonly bool practice;
+    BitmapSource practiceResult;
     readonly ResourceDictionary palette=new ResourceDictionary();
     HwndTarget editorTarget;
     bool lightTheme,highContrast;
@@ -1615,7 +1617,36 @@ internal sealed partial class Editor {
     void SetEditorBackground(){
         if(editorTarget!=null)editorTarget.BackgroundColor=((SolidColorBrush)palette["EditorBackground"]).Color;
     }
-    public Editor(Shots.Shot[] group){
+    internal static void Practice(Window owner,BitmapSource pixels,Action<BitmapSource> copied){
+        if(owner==null)throw new ArgumentNullException("owner");
+        if(pixels==null)throw new ArgumentNullException("pixels");
+        if(copied==null)throw new ArgumentNullException("copied");
+        if(!pixels.IsFrozen){pixels=pixels.CloneCurrentValue();pixels.Freeze();}
+        var editor=new Editor(new[]{new Shots.Shot(pixels)},true);
+        editor.ToggleRail(false);
+        editor.Mode(1);
+        editor.window.Owner=owner;
+        editor.window.ShowInTaskbar=false;
+        editor.window.WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        if(editor.window.ShowDialog()==true && editor.practiceResult!=null)copied(editor.practiceResult);
+    }
+    static bool ClipboardCommand(ICommand command){
+        return command==ApplicationCommands.Copy || command==ApplicationCommands.Cut || command==ApplicationCommands.Paste;
+    }
+    internal static void PracticeInput(TextBox input){
+        input.AllowDrop=false;
+        input.ContextMenu=null;
+        CommandManager.AddPreviewCanExecuteHandler(input,(s,e)=>{
+            if(ClipboardCommand(e.Command)){e.CanExecute=false;e.Handled=true;}
+        });
+        CommandManager.AddPreviewExecutedHandler(input,(s,e)=>{if(ClipboardCommand(e.Command))e.Handled=true;});
+        // Dragging a selection out of a TextBox bypasses the Copy command.
+        DataObject.AddCopyingHandler(input,(s,e)=>e.CancelCommand());
+        DataObject.AddPastingHandler(input,(s,e)=>e.CancelCommand());
+    }
+    public Editor(Shots.Shot[] group):this(group,false){}
+    Editor(Shots.Shot[] group,bool practice){
+        this.practice=practice;
         window.Resources.MergedDictionaries.Add(palette);
         RefreshTheme();
         window.SourceInitialized+=delegate{
@@ -1628,6 +1659,7 @@ internal sealed partial class Editor {
             RefreshTheme();
         };
         window.Closed+=delegate{
+            if(practice){closing=true;CloseLayers();StopDetection();}
             confirmation.Stop();
             editorTarget=null;
             Shots.ThemeChanged-=RefreshTheme;
@@ -1653,7 +1685,13 @@ internal sealed partial class Editor {
         stage.Children.Add(picture.Live);
         stage.Children.Add(footprint);
         var gallery=Get<StackPanel>("gallery");
-        if(docs.Length==1)Get<Border>("strip").Visibility=Visibility.Collapsed;
+        if(practice){
+            window.Title="Учебный снимок";
+            var label=new TextBlock{Text="Тяните к вершине   ·   Ctrl + C для возврата",TextTrimming=TextTrimming.CharacterEllipsis,
+                VerticalAlignment=VerticalAlignment.Center};
+            label.SetResourceReference(TextBlock.ForegroundProperty,"EditorMuted");
+            gallery.Children.Add(label);
+        }else if(docs.Length==1)Get<Border>("strip").Visibility=Visibility.Collapsed;
         if(docs.Length>1)for(int i=0;i<docs.Length;i++){
             var doc=docs[i];
             doc.Thumbnail=new Image{Width=38,Height=24,Stretch=Stretch.Uniform};
@@ -1675,13 +1713,14 @@ internal sealed partial class Editor {
         favorite.Margin=new Thickness(0,0,8,0);
         exportButtons[2]=Icon(actions,"Сохранить как… (Ctrl+Shift+S)",Tabler.Download,
             delegate{Save(true);},null,24);
-        var copy=exportButtons[1]=Icon(actions,"Копировать (Ctrl+C)",Tabler.Copy,
+        if(practice)favorite.Visibility=exportButtons[2].Visibility=Visibility.Collapsed;
+        var copy=exportButtons[1]=Icon(actions,practice?"Копировать в урок (Ctrl+C)":"Копировать (Ctrl+C)",Tabler.Copy,
             Copy,null,24);
         foreach(var button in exportButtons){button.MinWidth=37;button.Height=34;}
         copy.Margin=new Thickness(5,0,2,0);
         copy.Tag="primary";
         Gap(actions);
-        Icon(actions,"Свернуть",Tabler.Minus,delegate{window.WindowState=WindowState.Minimized;},null,11);
+        if(!practice)Icon(actions,"Свернуть",Tabler.Minus,delegate{window.WindowState=WindowState.Minimized;},null,11);
         var maximize=Icon(actions,"Развернуть",Tabler.Square,Maximize,null,11);
         window.StateChanged+=delegate{
             bool full=window.WindowState==WindowState.Maximized;
@@ -1749,6 +1788,7 @@ internal sealed partial class Editor {
         diameterInput=new TextBox{Width=32,MaxLength=3,FontSize=12,TextAlignment=TextAlignment.Center,
             Background=Brushes.Transparent,BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(0,3,0,3),
             ToolTip="Диаметр ластика от 1 до 256 пикселей"};
+        if(practice)PracticeInput(diameterInput);
         diameterInput.SetResourceReference(Control.ForegroundProperty,"EditorText");
         diameterInput.SetResourceReference(Control.BorderBrushProperty,"EditorToolAccent");
         AutomationProperties.SetName(diameterInput,(string)diameterInput.ToolTip);
@@ -1918,7 +1958,7 @@ internal sealed partial class Editor {
         return intact;
     }
     async void Closing(object sender,System.ComponentModel.CancelEventArgs e){
-        if(closing)return;
+        if(closing || practice)return;
         if(drawing || panning){Cancel();EndPan(true);e.Cancel=true;return;}
         if(busy){e.Cancel=true;return;}
         bool textReady=CommitText();
@@ -2135,6 +2175,9 @@ internal sealed partial class Editor {
         double size=note!=null?note.Size:text?TextSize:Width;
         smaller.IsEnabled=erasing?eraserDiameter>1:note==null?weight>0:size>(text?7:1);
         larger.IsEnabled=erasing?eraserDiameter<256:note==null?weight<2:size<note.MaxSize;
+        ShowThickness(size);
+    }
+    void ShowThickness(double size){
         thickness.Content=Math.Round(size,1)+" px";
         AutomationProperties.SetName(thickness,thickness.ToolTip+" · "+thickness.Content);
     }
@@ -2239,7 +2282,7 @@ internal sealed partial class Editor {
     void UpdateActions(){
         bool idle=!busy && detection==null;
         bool dragging=drawing || panning;
-        foreach(var button in exportButtons)SetAction(button,idle,dragging);
+        foreach(var button in exportButtons)SetAction(button,idle && (!practice || button==exportButtons[1]),dragging);
         Get<StackPanel>("tools").IsEnabled=idle;
         SetAction(fold,idle,dragging);
         SetAction(objects,idle && Doc.Current.Marks.Count>0,dragging);
@@ -2260,7 +2303,8 @@ internal sealed partial class Editor {
         if(Doc.Current.Bounds!=frame.Bounds){Doc.Zoom=1;Doc.Pan=new Vector();}
         Doc.Current.PassBlurTo(frame);
         Doc.Undo.Push(Doc.Current);Doc.Current=frame;Doc.Redo.Clear();
-        Shots.Remember(Doc.Source,frame);Refresh();
+        if(!practice)Shots.Remember(Doc.Source,frame);
+        Refresh();
     }
     void Add(Drawing mark){
         mark.Freeze();
@@ -2277,12 +2321,15 @@ internal sealed partial class Editor {
         Doc.Current.PassBlurTo(frame);
         if(Doc.Current.Bounds!=frame.Bounds){Doc.Zoom=1;Doc.Pan=new Vector();}
         Doc.Current=frame;
-        Shots.Remember(Doc.Source,Doc.Current);
+        if(!practice)Shots.Remember(Doc.Source,Doc.Current);
         Refresh();
+    }
+    bool PracticeExportKey(Key key,ModifierKeys modifiers){
+        return practice && (modifiers&ModifierKeys.Control)!=0 && (key==Key.C || key==Key.S);
     }
     void Keys(object sender,KeyEventArgs e){
         FinishToolMotion();
-        if(diameterInput.IsKeyboardFocused){
+        if(diameterInput.IsKeyboardFocused && !PracticeExportKey(e.Key,Keyboard.Modifiers)){
             if(e.Key==Key.Escape || e.Key==Key.Enter){
                 if(e.Key==Key.Escape)diameterInput.Text=eraserDiameter.ToString();
                 stage.Focus();e.Handled=true;
@@ -2298,9 +2345,16 @@ internal sealed partial class Editor {
         e.Handled=HandleKey(e.Key==Key.System?e.SystemKey:e.Key,Keyboard.Modifiers,e.IsRepeat);
     }
     bool HandleKey(Key key,ModifierKeys modifiers,bool repeat){
-        if(busy)return true;
+        if(busy){
+            if(practice && key==Key.Escape && !repeat)window.Close();
+            return true;
+        }
         bool ctrl=(modifiers&ModifierKeys.Control)!=0;
         if(entry==null && !drawing && !panning && detection==null && LayerKey(key,modifiers))return true;
+        if(PracticeExportKey(key,modifiers)){
+            if(key==Key.C && modifiers==ModifierKeys.Control && !repeat)Copy();
+            return true;
+        }
         // A held key must not export when detection finishes, or close the editor after cancelling it.
         if(repeat && (key==Key.Escape || key==Key.Enter && !modifiers.HasFlag(ModifierKeys.Shift) ||
             ctrl && (key==Key.S || entry==null && (key==Key.C || key==Key.Z || key==Key.Y)) ||
@@ -2369,7 +2423,7 @@ internal sealed partial class Editor {
         }
         Doc.Pan=new Vector(Math.Max(-limitX,Math.Min(limitX,pan.X)),Math.Max(-limitY,Math.Min(limitY,pan.Y)));
         viewTransform.Matrix=new Matrix(scale,0,0,scale,x+Doc.Pan.X,y+Doc.Pan.Y);
-        if(picture.Scale!=scale && thickness!=null && SelectedMark==null)thickness.Content=Math.Round(tool==2?TextSize:Width,1)+" px";
+        if(picture.Scale!=scale && thickness!=null && SelectedMark==null)ShowThickness(tool==2?TextSize:Width);
         if(picture.Scale!=scale){picture.Scale=scale;picture.InvalidateVisual();}
     }
     void ZoomAt(Point anchor,double factor){
@@ -2915,6 +2969,7 @@ internal sealed partial class Editor {
             FontFamily=window.FontFamily,CaretBrush=ink,SelectionBrush=contrast?SystemColors.HighlightBrush:(Brush)window.Resources["EditorToolAccent"],BorderThickness=new Thickness(0),
             Background=contrast?SystemColors.WindowBrush:filled?entryInk:CaptionInk(entryInk),
             Padding=CaptionInset(size,filled),AcceptsReturn=true};
+        if(practice)PracticeInput(entry);
         double left=Math.Max(0,Math.Min(note==null?area.Width-size*3:area.Width-1,at.X-area.Left));
         entryTop=at.Y-area.Top;
         entry.MaxWidth=note==null?area.Width-left:Math.Min(note.WrapWidth,area.Width-left);
@@ -3075,7 +3130,7 @@ internal sealed partial class Editor {
     void BlockDetection(bool blocked){
         UpdateActions();
         stage.IsEnabled=!blocked;
-        Shots.Preparing(Doc.Source,blocked);
+        if(!practice)Shots.Preparing(Doc.Source,blocked);
     }
     void StopDetection(){
         var request=detection;
@@ -3089,7 +3144,7 @@ internal sealed partial class Editor {
         busy=value;
         ((UIElement)window.Content).IsEnabled=!value;
         UpdateActions();
-        Shots.Preparing(Doc.Source,value);
+        if(!practice)Shots.Preparing(Doc.Source,value);
     }
     async void Copy(){
         if(drawing || panning || busy || detection!=null)return;
@@ -3098,12 +3153,16 @@ internal sealed partial class Editor {
         try {
             await Doc.Source.Pending;
             var bitmap=await Doc.Current.Export(Doc.Source.Image);
+            if(practice){
+                if(!closing){practiceResult=bitmap;window.DialogResult=true;}
+                return;
+            }
             await Shots.Copy(bitmap);
             Shots.Remember(Doc.Source,Doc.Current,bitmap);
             Shots.Resolved(Doc.Source,false,true);
             Tell("Скопировано в буфер обмена");
         }catch(Exception){Tell("Не удалось скопировать. Повторите Ctrl+C.");}
-        finally{Wait(false);}
+        finally{if(!practice || !closing)Wait(false);}
     }
     async Task ToggleFavorite(Shots.Shot shot){
         var frame=Doc.Current;
@@ -3135,7 +3194,7 @@ internal sealed partial class Editor {
         confirmation.Start();
     }
     async void Save(bool saveAs,bool toFavorites=false){
-        if(drawing || panning || busy || detection!=null)return;
+        if(practice || drawing || panning || busy || detection!=null)return;
         if(!CommitText())return;
         Cancel();
         Wait(true);

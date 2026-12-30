@@ -58,7 +58,7 @@ Copy-Item -LiteralPath "packages\$model.onnx","packages\$model.yml",'docs\Paddle
 Copy-Item docs\ZXing-LICENSE.txt,docs\Tabler-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.2.2'
+$tag='v1.2.3'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -84,10 +84,7 @@ if($LASTEXITCODE){throw 'Toolbar render failed'}
 $app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
 $app+=@('/resource:src\TranslationAssets.tsv,TranslationAssets.tsv','/resource:src\translate.py,translate.py','/resource:docs\TRANSLATION.md,TRANSLATION.md')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
-Build-Target out\GuideArt ($src+'tests\GuideArt.cs') @('/main:Editor','/resource:src\Dove.png,Dove.png')
-& .\out\GuideArt.exe out
-if($LASTEXITCODE){throw 'Guide artwork failed'}
-$app+=@('/resource:out\GuideLight.png,GuideLight.png','/resource:out\GuideDark.png,GuideDark.png')
+$app+=@('/resource:src\GuideSunset.jpeg,GuideSunset.jpeg','/resource:src\GuideRange.jpeg,GuideRange.jpeg','/resource:src\GuideGlacier.jpeg,GuideGlacier.jpeg')
 $ocr=@('src\Ocr.cs','src\OcrSelection.cs','src\OcrAgreement.cs','src\PaddleOcr.cs')
 function Write-SetupBanner {
     Add-Type -AssemblyName PresentationFramework

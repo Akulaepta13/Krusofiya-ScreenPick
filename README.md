@@ -11,7 +11,7 @@ Capture a highlight, copy subtitles or look up an object without leaving the vid
 ## Your first screenshot
 
 1. Run **Setup** and click **Install**. No admin rights needed. The app interface is in Russian.
-2. Try the gestures on the sample photo. Select **Включить клавиши и автозапуск** to enable shortcuts and start ScreenPick at sign-in.
+2. Right-click the peak to try Google Lens or type a query and press Enter. Choose **Далее · Снимок** to continue or **К настройке** to review the settings. New profiles have shortcuts and startup at Windows sign-in preselected. Confirm with **Начать работу**.
 3. Press **PrtSc** to capture the whole desktop or **Win + Shift + S** to select a region. Paste with **Ctrl + V**.
 
 To select a region with **PrtSc**, open **Настройки → Клавиши**. Click the shortcut next to **Выделить область**, press **PrtSc** and choose **Поменять местами** to swap the two shortcuts.

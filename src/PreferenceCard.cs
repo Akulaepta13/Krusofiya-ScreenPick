@@ -37,8 +37,8 @@ sealed partial class Motion {
     void IntroOptions(StackPanel rows,Window view,Action openShortcuts){
         var card=FeatureCard(rows,true);
         ((Viewbox)card.FindName("symbolBox")).Visibility=Visibility.Collapsed;
-        ((TextBlock)card.FindName("headline")).Text="Снимки, текст и поиск";
-        ((TextBlock)card.FindName("details")).Text="Семь коротких уроков на учебном фото.\nБуфер обмена останется без изменений.";
+        ((TextBlock)card.FindName("headline")).Text="Поиск прямо с экрана";
+        ((TextBlock)card.FindName("details")).Text="Попробуйте Google Lens и ещё пять уроков.\nФото и запросы останутся на этом ПК.";
         var practice=(Button)card.FindName("primary");
         var keysButton=(Button)card.FindName("secondary");
         SetAction(practice,"Попробовать на фото",Tabler.Play);

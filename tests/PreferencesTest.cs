@@ -113,15 +113,11 @@ sealed partial class Motion {
 
     static void CheckNarrowGuide(Window window){
         var offlineBox=(CheckBox)window.FindName("offline");
-        var label=Descendants<TextBlock>(offlineBox).Single(c=>c.Text=="Работать без Google");
-        RequirePref(label.TextWrapping==TextWrapping.Wrap && label.ActualWidth>80 &&
-            label.TranslatePoint(new Point(label.ActualWidth,0),offlineBox).X<=offlineBox.ActualWidth+1,"offline label fits narrow guide");
-        var replay=(Button)window.FindName("replay");
-        RequirePref(((TextBlock)window.FindName("replayLabel")).Visibility==Visibility.Collapsed &&
-            System.Windows.Automation.AutomationProperties.GetName(replay).StartsWith("Повторить"),"compact replay keeps accessible label");
-        var start=(Button)window.FindName("start");
         var trial=(Button)window.FindName("trial");
-        RequirePref(start.TranslatePoint(new Point(),trial).Y>=trial.ActualHeight-1,"narrow setup actions wrap");
+        foreach(FrameworkElement element in new FrameworkElement[]{offlineBox,trial, (FrameworkElement)window.FindName("back")}){
+            var p=element.TranslatePoint(new Point(element.ActualWidth,element.ActualHeight),window);
+            RequirePref(element.IsVisible && element.ActualWidth>40 && p.X<=window.ActualWidth && p.Y<=window.ActualHeight,"narrow guide fits");
+        }
     }
     void CheckPrintChoice(StackPanel rows){
         var area=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить · Выделить область");
@@ -174,28 +170,21 @@ sealed partial class Motion {
         host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle,(Action)delegate{
             var window=Application.Current.Windows.Cast<Window>().Single(w=>w.FindName("lessons")!=null);
             try{
-                var list=(ListBox)window.FindName("lessons");
+                var list=(StackPanel)window.FindName("lessons");
                 var titles=new HashSet<string>();
                 var button=(Button)window.FindName("start");
-                RequirePref(list.Items.Count==7 && list.SelectedIndex==0,"lesson count");
-                RequirePref(button.IsVisible && button.Content.ToString()=="Включить клавиши и автозапуск","one-click setup");
-                for(int i=0;i<7;i++){
-                    list.SelectedIndex=i;
-                    RequirePref(!list.IsKeyboardFocusWithin || ((ListBoxItem)list.SelectedItem).IsKeyboardFocused,"lesson focus");
-                    ((Button)window.FindName("replay")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    titles.Add(((TextBlock)window.FindName("heading")).Text);
-                    RequirePref(!string.IsNullOrWhiteSpace(((TextBlock)window.FindName("gesture")).Text),"missing gesture");
-                    RequirePref(((ScaleTransform)window.FindName("progress")).ScaleX==1,"reduced motion should end on the result");
-                    RequirePref(((TextBlock)window.FindName("instruction")).Text.Length>20,"lesson instructions");
+                RequirePref(list.Children.Count==6 && ((Grid)window.FindName("dock")).IsVisible,"search first");
+                foreach(Grid tile in list.Children){
+                    ((Button)tile.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    titles.Add(((TextBlock)((StackPanel)window.FindName("panel")).Children[0]).Text);
                 }
-                RequirePref(titles.Count==7 && boot==null && !host.IsVisible,"local lessons");
+                RequirePref(titles.Count==6 && boot==null && !host.IsVisible,"local lessons");
                 window.Width=632;
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
                 CheckNarrowGuide(window);
                 ((CheckBox)window.FindName("offline")).IsChecked=true;
                 var trial=(Button)window.FindName("trial");
-                RequirePref(((TextBlock)window.FindName("trialHint")).IsVisible && !string.IsNullOrEmpty(
-                    System.Windows.Automation.AutomationProperties.GetHelpText(trial)),"trial behavior explained");
                 trial.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }catch(Exception ex){failed=ex;window.Close();}
         });
@@ -240,7 +229,7 @@ sealed partial class Motion {
         RequirePref(view.Icon!=null && ((Image)view.FindName("brand")).Source!=null,"branded preferences");
         var quit=(Button)view.FindName("quit");
         RequirePref(quit.IsVisible && quit.IsEnabled && quit.Content as string=="Выйти из ScreenPick" &&
-            view.FindName("guide")==null,"visible exit and no permanent tutorial");
+            view.FindName("guide")==null,"visible exit without a duplicate tutorial button");
         RequirePref(menu.Items.Count==8 && guideVisits==1,"intro on first visit");
         RequirePref(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro first");
         for(int position=0;position<menu.Items.Count;position++){
@@ -334,7 +323,7 @@ sealed partial class Motion {
         OpenPrefs();
         RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==8 && guideVisits==2,"second intro visit");
         ClosePrefs();LoadSettings();OpenPrefs();
-        RequirePref(((ListBox)preferences.FindName("sections")).Items.Count==7,"intro retired");
+        RequirePref((int)((ListBoxItem)((ListBox)preferences.FindName("sections")).Items[7]).Tag==IntroSection,"training remains available");
         ClosePrefs();
         host.Show();EnterBar();OpenPrefs();
         var outgoing=preferences;

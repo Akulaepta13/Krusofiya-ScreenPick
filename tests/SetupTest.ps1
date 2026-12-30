@@ -1,5 +1,5 @@
 ﻿param(
-    [string]$Installer = 'out\Krusofiya-ScreenPick-1.2.2-x64-Setup.exe',
+    [string]$Installer = 'out\Krusofiya-ScreenPick-1.2.3-x64-Setup.exe',
     [string]$PreviousInstaller
 )
 $ErrorActionPreference = 'Stop'
@@ -49,21 +49,21 @@ try {
     if ($PreviousInstaller) {
         $initial = $PreviousInstaller
     } elseif ($env:GITHUB_ACTIONS -eq 'true') {
-        $initial = "$PWD\out\upgrade-from-1.2.1.exe"
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.1/Krusofiya-ScreenPick-1.2.1-x64-Setup.exe' -OutFile $initial
+        $initial = "$PWD\out\upgrade-from-1.2.2.exe"
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.2/Krusofiya-ScreenPick-1.2.2-x64-Setup.exe' -OutFile $initial
     }
     if ($upgrade) {
         $profileFile = Join-Path $env:LOCALAPPDATA 'Krusofiya\CircleSnip\settings.ini'
         if (Test-Path -LiteralPath $profileFile) { throw 'Use a disposable runner with no existing settings' }
-        if ((Get-FileHash -LiteralPath $initial).Hash -ne '311716B04D6C650AA44B5076049BED35E0C27BBDAC629B257C08010451F2F9F3') { throw 'Legacy installer hash mismatch' }
+        if ((Get-FileHash -LiteralPath $initial).Hash -ne '5AB4DA216C67752AF9F7DF93BBFAA7BE60ADA5570432434D4D86573E4061C1AA') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     Assert-ScreenPickRegistration
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
     # Simulate the old resident's lock and let Setup replace the actual test installation.
     if ($upgrade) {
-        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.1.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed verified original 1.2.1'
+        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.2.0') { throw 'Legacy installation failed' }
+        Write-Output 'PASS installed verified original 1.2.2'
         $null = New-Item -ItemType Directory -Path (Split-Path $profileFile) -Force
         $options = @('guide=1','updates=0','offline=1','snip=0','key=Ctrl+Alt+F11','theme=dark','lang=en','videoFps=30')
         [IO.File]::WriteAllLines($profileFile,[string[]]$options)
@@ -119,8 +119,8 @@ try {
     foreach($name in $ocrFiles){
         if((Get-FileHash -LiteralPath "$target\$name").Hash -ne (Get-FileHash -LiteralPath "bin\$name").Hash){throw "Changed OCR file: $name"}
     }
-    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.2.0' -or
-        (Get-ItemProperty $reg).DisplayVersion -ne '1.2.2') { throw 'Version mismatch' }
+    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.3.0' -or
+        (Get-ItemProperty $reg).DisplayVersion -ne '1.2.3') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
     if (Test-Path -LiteralPath "$target\unins000.exe") {

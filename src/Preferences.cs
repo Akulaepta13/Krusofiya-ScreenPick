@@ -165,7 +165,8 @@ sealed partial class Motion {
         var paths=new[]{Tabler.Keyboard,Tabler.Photo,Tabler.Video,Tabler.Language,
             Tabler.ShieldCheck,Tabler.Adjustments,Tabler.Refresh,Tabler.Movie};
         bool lessons=guideVisits<2;
-        for(int i=0;i<names.Length-(lessons?0:1);i++){
+        if(!lessons)names[IntroSection]="Обучение";
+        for(int i=0;i<names.Length;i++){
             var icon=Tabler.Symbol(paths[i],24);
             icon.Margin=new Thickness(0,0,10,0);
             icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new Binding("Foreground"){
@@ -181,7 +182,7 @@ sealed partial class Motion {
                 view.RegisterName("updatesItem",item);
             }
             AutomationProperties.SetName(item,names[i]);
-            if(i==IntroSection)menu.Items.Insert(0,item);else menu.Items.Add(item);
+            if(lessons && i==IntroSection)menu.Items.Insert(0,item);else menu.Items.Add(item);
         }
         menu.SizeChanged+=delegate{if(menu.SelectedItem!=null)menu.ScrollIntoView(menu.SelectedItem);};
         menu.SelectionChanged+=delegate{

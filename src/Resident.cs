@@ -527,7 +527,7 @@ sealed partial class Motion {
                 if(deferredKey==null)deferredKey=key;
             }else{
                 createUi();
-                if(request=="welcome" && !ui.Guide(null))return;
+                if(request=="welcome" && !ui.Guide(null,settings.Length==0))return;
                 bool trial=request=="welcome" && !ui.snipKeys && ui.shortcut=="";
                 ui.Setup(bindings,dispatch);
                 if(request=="welcome")ui.Persist();

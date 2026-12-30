@@ -18,6 +18,114 @@ static class UpdateWindowTest {
     }
 }
 
+internal sealed partial class GuideLesson {
+    static void Verify(bool ok,string label){if(!ok)throw new Exception("guide: "+label);}
+    static void Press(Panel area,string title){
+        foreach(UIElement child in area.Children){
+            var row=child is Border?((Border)child).Child as Panel:child as Panel;
+            if(row==null)continue;
+            foreach(UIElement element in row.Children){
+                var button=element as Button;
+                if(button==null || System.Windows.Automation.AutomationProperties.GetName(button)!=title)continue;
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                return;
+            }
+        }
+        throw new Exception("guide: missing action "+title);
+    }
+    internal void CheckLessons(){
+        var top=new Point(230,148);
+        var word=new Point(151,470);
+        Verify(tab=="search" && nav.Children.Count==6 && !VideoBusy,"search first");
+        Search("северное сияние");
+        Press(overlay,"Попробовать Google Lens");
+        Verify(triedWords && triedLens && lens,"both searches without restarting the lesson");
+        Press(panel,"Далее · Снимок");
+        Verify(tab=="shot","both searches advance to snapshot");
+        Open("search");
+        Finish(top,top,MouseButton.Right,ModifierKeys.Control);
+        Verify(confirm && lens,"review before Lens");
+        Lens(peak);
+        Verify(!confirm && lens && selection.Width==382,"offline Lens results");
+        foreach(string name in new[]{"Денали на закате","Массив Аннапурна","Денали с высоты"}){
+            Press(panel,name);
+            Verify(lens && query.Text=="" && back!=null && selection.Visibility==Visibility.Hidden,"expand in Lens");
+        }
+        back();
+        Verify(lens && selection.Visibility==Visibility.Visible,"return to Lens");
+        Press(panel,"Далее · Снимок");
+        Verify(tab=="shot" && !lens,"never repeat search after Lens");
+        Lens(peak);
+        Finish(word,word,MouseButton.Right,ModifierKeys.None);
+        Verify(lens && lessonText==null,"explicit Lens wins on a word");
+        Search(example);
+        Verify(query.Text==example && !lens,"typed search");
+        Search("  северное сияние ");
+        Verify(((TextBlock)panel.Children[0]).Text=="Северное сияние","case insensitive example");
+        Search("Где эта гора?");
+        Press(panel,"Далее · Снимок");
+        Verify(tab=="shot","unprepared query can continue");
+        Open("search");
+        Finish(new Point(380,470),word,MouseButton.Right,ModifierKeys.None);
+        Verify(tab=="text" && lessonText=="Northern lights","reverse selection");
+        Search(lessonText,()=>PickWords(new Point(380,470),word,true));
+        Verify(tab=="text","search in selection stays in lesson");
+        Press(panel,"К выделению");
+        Paste();
+        Verify(lessonText=="Northern lights" && pendingText==null,"selection alone is not a copy");
+        CopyText(lessonText);
+        Verify(pendingText=="Northern lights","local copy");
+        Paste();
+        Verify(pendingText==null,"local paste");
+        Press(panel,"Далее · Перевод");
+        Verify(tab=="translate","paste advances to translation");
+        WordResult(new[]{practiceWords[4]},false,compared:true);
+        Verify(tab=="translate" && lessonText=="Northern","original keeps phrase in translation");
+        Open("text");
+        SelectAllWords();
+        Verify(lessonText=="FIELD NOTES / 01\r\nNorthern lights","all lines");
+        Open("translate");
+        Verify(lessonText=="ПОЛЕВЫЕ ЗАМЕТКИ / 01\r\nСеверное сияние","both translations");
+        Finish(word,word,MouseButton.Right,ModifierKeys.Alt);
+        Verify(lens && tab=="search","Alt selects photo");
+        Open("shot");
+        Finish(top,new Point(111,82),MouseButton.Left,ModifierKeys.None);
+        Verify(pendingShot.PixelWidth==119 && pendingShot.PixelHeight==66,"crop backwards");
+        var fragment=pendingShot;
+        Result(fragment,true);
+        Verify(overlay.Background==null,"a stray click cannot replace the edited shot");
+        Options();Resume();
+        Verify(tab=="edit" && pendingShot==fragment,"setup roundtrip preserves the edited screenshot");
+        Press(panel,"Далее · Текст");
+        Verify(tab=="text" && pendingShot==null,"no second paste required");
+        Open("edit");
+        Verify(pendingShot==null && overlay.Children.Count>0,"clear previous example");
+        Open("translate");
+        Press(panel,"Далее · Запись");
+        Verify(tab=="video","translation advances to video");
+        VideoRegion(new Rect(0,0,2,2));
+        Verify(!VideoBusy,"tiny area rejected");
+        videoMic=true;
+        VideoRegion(peak);
+        Verify(VideoBusy,"video countdown");
+        EndVideo();
+        Verify(!VideoBusy && videoMic,"cancel preserves choices");
+        VideoRegion(VideoFrame);
+        Open("search");
+        Verify(!VideoBusy && !videoMic && !lens && query.Text=="","leaving video releases timer");
+        VideoLesson();
+        VideoRegion(peak);
+        videoLive=true;
+        EndVideo();
+        Verify(start.Visibility==Visibility.Collapsed && !VideoBusy,"one finish action");
+        Press(panel,"К настройке");
+        Verify(options.Visibility==Visibility.Visible && nav.Visibility==Visibility.Collapsed,"setup replaces lesson navigation");
+        Resume();
+        Verify(tab=="video" && nav.Visibility==Visibility.Visible && start.Visibility==Visibility.Collapsed && !VideoBusy,"return to completed lesson");
+        Console.WriteLine("PASS interactive guide, search, OCR, translation, snapshot and recording lifecycle");
+    }
+}
+
 sealed partial class Motion {
     static void ExpectWindow(bool ok,string label){if(!ok)throw new Exception(label);}
     sealed partial class Immediate {
@@ -191,18 +299,35 @@ sealed partial class Motion {
         menu.SelectedIndex=5;
         ExpectWindow(ReferenceEquals(move,page.RenderTransform),"navigation must not restart the same panel transition");
         bool previous=color;
-        var photo=GuideImage("Practice.jpg");
         foreach(bool enabled in new[]{false,true}){
             color=enabled;
-            var canvas=new Canvas();
-            var demo=new GuideMotion(canvas,photo,SettingsMotion,this,new ScaleTransform());
-            demo.Play(0);
-            var light=(EdgeLight)canvas.Children[canvas.Children.Count-1];
-            light.Measure(new Size(1120,630));light.Arrange(new Rect(0,0,1120,630));
-            light.Frame(180);
-            bool lit=VisualTreeHelper.GetOpacity((Visual)VisualTreeHelper.GetChild(light,0))>0;
-            demo.Stop();
-            ExpectWindow(lit==(enabled && SettingsMotion),"first-run tutorial respects edge light preference");
+            var guide=CreateGuide(null,enabled);
+            var keys=(CheckBox)guide.FindName("hotkeys");
+            var startup=(CheckBox)guide.FindName("startup");
+            var local=(CheckBox)guide.FindName("offline");
+            if(enabled){
+                ExpectWindow(keys.IsChecked==true && startup.IsChecked==startup.IsEnabled && local.IsChecked==false,
+                    "fresh profile suggests shortcuts and available startup, Google allowed");
+                ((Button)guide.FindName("start")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                keys.IsChecked=false;
+                startup.IsChecked=false;
+                local.IsChecked=true;
+                ExpectWindow(((TextBlock)guide.FindName("privacy")).Text.StartsWith("Поиск отключён.") &&
+                    (shortcut!="" || (string)((Button)guide.FindName("trial")).Content=="Открыть захват"),"switch changes without a mouse click update instructions");
+                ((Button)guide.FindName("back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ((Button)guide.FindName("start")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ExpectWindow(keys.IsChecked==false && startup.IsChecked==false && local.IsChecked==true,"keep user choices on setup return");
+                ((Button)guide.FindName("back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }else{
+                bool accessible;
+                ExpectWindow(keys.IsChecked==snipKeys && startup.IsChecked==CurrentStartup(out accessible) && local.IsChecked==offline,
+                    "existing profile keeps prior choices");
+            }
+            var edge=(Grid)guide.FindName("edge");
+            ExpectWindow((edge.Children.Count!=0)==(enabled && SettingsMotion && !SystemParameters.HighContrast),
+                "first-run tutorial respects edge light preference");
+            if(enabled)((GuideLesson)guide.Tag).CheckLessons();
+            guide.Close();
         }
         color=previous;
         animate.IsChecked=false;
@@ -486,7 +611,7 @@ sealed partial class Motion {
             ClosePrefs();LoadSettings();
             view=CreatePreferences();
             menu=(ListBox)view.FindName("sections");
-            ExpectWindow(menu.Items.Count==7 && (int)((ListBoxItem)menu.SelectedItem).Tag==UpdatesSection,"new version after mute");
+            ExpectWindow(menu.Items.Count==8 && (int)((ListBoxItem)menu.SelectedItem).Tag==UpdatesSection,"new version after mute");
             automaticUpdates=false;refreshUpdates();
             ExpectWindow(updateBadge.Visibility==Visibility.Collapsed &&
                 FindAction<Button>((StackPanel)view.FindName("rows"),"Обновить и перезапустить")!=null,"disabled notifications, manual install");
@@ -507,8 +632,9 @@ sealed partial class Motion {
             ExpectWindow(!glyph.RenderTransform.HasAnimatedProperties,"motion disabled");
             RevealDesktop();LoadSettings();
             view=CreatePreferences();
-            ExpectWindow(((ListBox)view.FindName("sections")).Items.Count==7 && !host.IsVisible,"intro retired");
+            ExpectWindow(((ListBox)view.FindName("sections")).Items.Count==8 && !host.IsVisible,"training remains available");
             menu=(ListBox)view.FindName("sections");
+            ExpectWindow((int)((ListBoxItem)menu.Items[7]).Tag==IntroSection,"training moves below updates");
             CheckMotionInterruptions(view,menu);
             var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),"Снимать интерфейс ScreenPick");
             ExpectWindow(!captureInterface && capture.IsChecked==false,"interface capture defaults off");
