@@ -2,6 +2,40 @@
 <html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
+<script>
+// Resolve the language before loading the page. An explicit /en/ link always opens in English.
+(() => {
+  const url = new URL(location.href);
+  const lang = document.documentElement.lang;
+  const choice = url.searchParams.get('lang');
+  const key = 'screenpick.language';
+  const file = url.protocol === 'file:' ? 'index.html' : '';
+  const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+  let preferred = languages.find(value => /^(ru|en)(-|$)/i.test(value)) || 'en';
+  if (choice === 'ru' || choice === 'en') {
+    preferred = choice;
+    if (choice === lang) {
+      try {
+        localStorage.setItem(key, choice);
+        url.searchParams.delete('lang');
+        history.replaceState(null, '', url);
+      } catch {} // Keep ?lang= when storage is blocked.
+    }
+  } else {
+    if (lang === 'en') return;
+    try {
+      const saved = localStorage.getItem(key);
+      if (saved === 'en' || saved === 'ru') preferred = saved;
+    } catch {}
+  }
+  const target = /^ru(-|$)/i.test(preferred) ? 'ru' : 'en';
+  if (target !== lang) {
+    const next = new URL((target === 'en' ? 'en/' : '../') + file, url);
+    document.documentElement.hidden = true;
+    location.replace(next.href + url.search + url.hash);
+  }
+})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
@@ -9,30 +43,30 @@
 <link rel="canonical" href="{{url}}">
 <link rel="alternate" hreflang="ru" href="{{home}}">
 <link rel="alternate" hreflang="en" href="{{home}}en/">
-<link rel="alternate" hreflang="x-default" href="{{home}}en/">
-<link rel="icon" href="/media/Dove.ico">
+<link rel="alternate" hreflang="x-default" href="{{home}}">
+<link rel="icon" href="{{path}}media/Dove.ico">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{title}}">
 <meta property="og:description" content="{{description}}">
 <meta property="og:url" content="{{url}}">
-<meta property="og:image" content="{{home}}media/cover.jpg">
+<meta property="og:image" content="{{home}}{{media}}edge.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preload" href="/media/practice.jpg" as="image">
-<link rel="stylesheet" href="/style.css?v={{version}}">
+<link rel="preload" href="{{path}}media/practice.jpg" as="image">
+<link rel="stylesheet" href="{{path}}style.css?v={{version}}">
 <script type="application/ld+json">{{schema}}</script>
-<script defer src="/demo.js"></script>
+<script defer src="{{path}}demo.js?v={{version}}"></script>
 </head>
-<body>
+<body id="top">
 <main>
 <section class="hero" aria-labelledby="title">
   <div class="panorama" aria-hidden="true"></div>
   <header class="wrap">
-    <a class="brand" href="{{/|/en/}}"><img width="42" height="42" src="/media/Dove.png" alt="">Krusofiya</a>
+    <a class="brand" href="#top"><img width="42" height="42" src="{{path}}media/Dove.png" alt="">Krusofiya</a>
     <nav aria-label="{{Навигация|Navigation}}">
       <a href="#in-action">{{Возможности|Features}}</a>
       <a href="#getting-started">{{Установка|Get started}}</a>
       <a href="{{repo}}">GitHub {{arrow}}</a>
-      <a class="language" href="{{/en/|/}}" lang="{{en|ru}}" hreflang="{{en|ru}}">{{EN|RU}}</a>
+      <a class="language" href="{{en/?lang=en|../?lang=ru}}" lang="{{en|ru}}" hreflang="{{en|ru}}" aria-label="{{Switch to English|Переключить на русский}}" title="{{Switch to English|Переключить на русский}}">{{EN|RU}}</a>
     </nav>
   </header>
   <div class="crop" aria-hidden="true">
@@ -42,48 +76,52 @@
   <div class="wrap headline">
     <div>
       <h1 id="title">ScreenPick</h1>
-      <p>{{Сделай скриншот, скопируй текст из видео или найди предмет в Google Lens. Всё с одной панели поверх экрана.|Take a screenshot, copy text from a video or find an object with Google Lens. All from one toolbar over your screen.}}</p>
+      <p>{{Нажми|Press}} <span class="keys">Win + Shift + S</span>{{, затем щёлкни по предмету правой кнопкой для поиска в Google&nbsp;Lens. С той же панели можно сделать снимок или скопировать текст из видео.|, then right-click an object to find it with Google&nbsp;Lens. Use the same toolbar to take screenshots or copy text from a video.}}</p>
       <div class="actions">
         <a class="install" href="{{setup}}">{{win}}{{Скачать для Windows|Download for Windows}}</a>
-        <a class="watch" href="/media/ScreenPick.mp4">{{play}}{{Демо|Demo}} <time datetime="PT39S">0:39</time></a>
+        <a class="watch" href="{{path}}{{media}}ScreenPick.mp4" aria-haspopup="dialog">{{play}}{{Демо|Demo}} <time datetime="PT14S">0:14</time></a>
       </div>
       <div class="meta">{{Бесплатно|Free}} <i>·</i> <a href="{{repo}}/releases/tag/v{{version}}" aria-label="{{Что нового в версии|Release notes for}} {{version}}">v{{version}}</a> <i>·</i> x64 <i>·</i> <a href="{{zip}}">{{Без установки|Portable ZIP}}</a></div>
-      <small>{{Windows 10 и 11 · Интерфейс на русском|Windows 10 and 11 · Russian interface}}</small>
+      <small>{{Windows 10 и 11 · Открытый исходный код|Windows 10 and 11 · Open source}}</small>
     </div>
   </div>
 </section>
 <section class="wrap tour" id="demo">
   <h2 id="in-action">{{В действии|In action}}</h2>
   <div class="showcase">
-    <div class="choices" role="group" aria-label="{{Выбери действие|Choose an action}}">{{tabs}}</div>
-    <p id="action" aria-live="polite"></p>
+    <div class="choices" hidden role="group" aria-label="{{Выбери действие|Choose an action}}">{{tabs}}</div>
     <figure id="stage">
-      <div class="viewport"><img id="shot" src="/media/cover.jpg" width="1104" height="622" alt="{{Панель ScreenPick поверх горного пейзажа|ScreenPick toolbar over a mountain lake}}"></div>
-      <figcaption><span>{{Уроки ScreenPick. Поиск и перевод показаны на примерах.|In-app lessons. Search and translation use example results.}}<a class="anchor" id="lesson-link" href="#edge" title="{{Ссылка на этот урок|Link to this lesson}}" aria-label="{{Ссылка на этот урок|Link to this lesson}}">#</a></span>
-        <button hidden type="button" id="motion" data-on="{{Включить анимацию|Play animation}}" data-off="{{Остановить|Stop}}"></button>
+      <div class="viewport"><video id="shot" poster="{{path}}{{media}}edge.jpg" width="1120" height="630" aria-label="{{Панель ScreenPick поверх горного пейзажа|ScreenPick toolbar over a mountain lake}}" muted playsinline preload="none"></video></div>
+      <figcaption hidden>
+        <a id="lesson-link" href="#edge">{{Ссылка на урок|Lesson link}}</a>
+        <a id="enlarge" href="{{path}}{{media}}edge.mp4" aria-haspopup="dialog">{{Развернуть|Enlarge}}</a>
+        <button type="button" id="motion" aria-controls="shot" data-on="{{Смотреть|Play}}" data-off="{{Пауза|Pause}}" data-resume="{{Продолжить|Resume}}" data-replay="{{Повторить|Replay}}"></button>
       </figcaption>
+      <p id="action" aria-live="polite"></p>
     </figure>
   </div>
-  <noscript><a href="{{repo}}/blob/main/docs/DEMO.md">{{Посмотреть все уроки|View all lessons}}</a></noscript>
+  <noscript><p>{{links}}</p></noscript>
 </section>
 <section class="wrap help" id="guide">
   <h2 id="getting-started">{{Первый запуск|Getting started}}</h2>
   <div>
-    <details open><summary id="setup">{{Как заменить «Ножницы»?|How do I switch from Snipping Tool?}}</summary>
-    <p>{{Запусти установщик и выбери «Использовать ScreenPick по умолчанию». Это включит автозапуск и привычные сочетания клавиш. Чтобы открыть панель, нажми|Run Setup and choose «Использовать ScreenPick по умолчанию» to enable startup and the usual capture shortcuts. Open the toolbar with}} <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>. <kbd>PrtSc</kbd> {{сразу снимает весь рабочий стол без панели.|captures the whole desktop immediately without opening the toolbar.}} {{Сами «Ножницы» останутся на компьютере.|Snipping Tool stays installed.}}</p></details>
-    <details><summary id="offline">{{Можно работать без Google?|Can I work offline?}}</summary>
-    <p>{{Да. Выбери «Работать без Google». Снимки, редактор и распознавание текста работают локально. Если включить Google, поиск по картинке отправляет выделенный фрагмент, перевод — распознанный текст. Текстовый запрос уходит по Enter.|Yes. Enable «Работать без Google». Capture, editing and OCR run locally. With Google enabled, Lens receives the crop, and translation sends recognized text. Text searches are sent on Enter.}}</p></details>
+    <details open><summary id="setup">{{Как открыть панель?|How do I open the toolbar?}}</summary>
+    <p>{{При первом запуске выбери «К&nbsp;настройке». Оставь горячие клавиши включёнными и нажми «Начать&nbsp;работу». Чтобы открыть панель, нажми|On first launch, choose Set&nbsp;up. Leave keyboard shortcuts on and select Get&nbsp;started. Open the toolbar with}} <span class="keys"><kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></span>.</p>
+    <p>{{По умолчанию|By default,}} <kbd>PrtSc</kbd> {{снимает весь рабочий стол. Чтобы вместо этого выделять область, измени действие для этой клавиши в разделе «Клавиши».|captures the entire desktop. To select an area instead, change the action for this key in Settings → Shortcuts.}}</p></details>
+    <details><summary id="offline">{{Можно работать без Google?|Can I use ScreenPick without Google?}}</summary>
+    <p>{{Да. Включи «Работать без Google». Снимки, редактор и распознавание текста работают на компьютере. Для перевода между русским и английским открой «Настройки → Поиск и перевод» и нажми «Скачать и включить». Пакет занимает около 535 МБ при загрузке.|Yes. Turn on Work without Google. You can take screenshots, edit them and recognize text on your PC. To translate between English and Russian offline, go to Settings → Search &amp; translation and choose Download and enable. The download is about 535 MB.}}</p>
+    <p>{{При включённых сервисах Google поиск по словам отправляет запрос по Enter, Google Lens получает выбранную область, а онлайн-перевод — распознанный текст.|If you enable Google services, pressing Enter sends your search terms to Google. Lens receives the selected image, and online translation sends the recognized text.}}</p></details>
     <details><summary id="self-capture">{{Как сделать скриншот самого ScreenPick?|How do I capture ScreenPick itself?}}</summary>
-    <p>{{В разделе «Настройки → Снимки» включи «Снимать интерфейс ScreenPick». Открой панель, настройки или поиск, ещё раз нажми|In Settings → Screenshots (Настройки → Снимки), turn on «Снимать интерфейс ScreenPick». With the toolbar, settings or search results visible, press}} <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> {{и выдели нужную область. По умолчанию эта опция выключена.|again and select a region. This option is off by default.}}</p></details>
-    <details><summary id="requirements">{{Что нужно для установки?|What do I need?}}</summary>
-    <p>{{Windows 10 начиная с версии 1809 или Windows 11, x64, .NET Framework 4.8. Для функций Google нужен WebView2. Запись MP4 со звуком работает через Windows. Для экспериментального NVIDIA NVENC с версии 1.1.6 нужен FFmpeg с поддержкой WGC. Установщик без цифровой подписи, поэтому Windows может показать предупреждение.|Windows 10 (1809+) or Windows 11 x64 with .NET Framework 4.8. Google features need WebView2. MP4 recording with audio uses Windows. Experimental NVIDIA NVENC is available from 1.1.6 and requires FFmpeg with WGC capture support. Windows may show a warning because the installer is unsigned.}} <a href="{{sums}}">SHA-256</a></p></details>
+    <p>{{В разделе «Настройки → Снимки» включи «Снимать интерфейс ScreenPick». Открой панель, настройки или результаты поиска, ещё раз нажми|In Settings → Screenshots, turn on Include the ScreenPick interface. With the toolbar, settings or search results visible, press}} <span class="keys"><kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></span> {{и выдели нужную область.|again and select an area.}}</p></details>
+    <details><summary id="requirements">{{Что нужно для установки?|What are the system requirements?}}</summary>
+    <p>{{Windows 10 версии 1809 или новее либо Windows 11, x64 и .NET Framework 4.8. Для функций Google нужен WebView2. У установщика нет цифровой подписи, поэтому Windows может показать предупреждение.|You’ll need a 64-bit PC running Windows 10 (version 1809 or later) or Windows 11, with .NET Framework 4.8. Google features require WebView2. Windows may show a warning because the installer is unsigned.}} <a href="{{sums}}">{{Контрольные суммы SHA-256|SHA-256 checksums}}</a></p></details>
     <details><summary id="updates">{{Как обновиться?|How do I update?}}</summary>
-    <p>{{Нажми на шестерёнку и открой «Обновления». ScreenPick проверяет обновления раз в сутки. Чтобы проверить сейчас, нажми «Проверить обновления» («Проверить» в 1.0.7). Когда появится новая версия, нажми «Обновить и перезапустить». После установки ScreenPick вернётся в настройки и покажет номер новой версии.|Select the gear and open «Обновления». ScreenPick checks once a day. To check now, choose «Проверить обновления» («Проверить» in 1.0.7). When a new version appears, choose «Обновить и перезапустить». ScreenPick returns to Settings and shows the installed version.}}</p>
-    <p>{{Версия 1.0.4 видит только 1.0.5. Чтобы сразу перейти на последнюю версию, заверши запись, сохрани правки, выйди из ScreenPick через настройки и запусти установщик с этой страницы. Начиная с 1.0.7 для выхода нажми Ctrl + Q в настройках. Для переносной версии скачай новый ZIP.|Version 1.0.4 only sees 1.0.5. To upgrade directly, finish recording, save your edits, quit ScreenPick from Settings and run Setup from this page. From 1.0.7 onward, press Ctrl + Q in Settings to quit. Portable users can download the new ZIP.}}</p></details>
+    <p>{{Открой настройки через шестерёнку на панели. При переходе в раздел «Обновления» ScreenPick проверит, есть ли новая версия. Если есть, нажми «Обновить и перезапустить».|Click the gear on the toolbar to open Settings. ScreenPick checks for a new version each time you open Updates. If one is available, select Update and restart.}}</p>
+    <p>{{Для переносной версии скачай|For the portable version, download the}} <a href="{{zip}}">{{новый ZIP|latest ZIP}}</a> {{и распакуй его в новую папку.|and extract it to a new folder.}} {{Если в старой версии нет нужной кнопки, сохрани правки, заверши запись, выйди из ScreenPick и запусти установщик с этой страницы.|If your older version has no update button, save your edits, stop any recording, quit ScreenPick and run the installer from this page.}}</p></details>
   </div>
 </section>
 </main>
 <footer class="wrap"><b>Krusofiya ScreenPick</b><a href="{{repo}}/blob/main/LICENSE">MIT</a><a href="{{repo}}/issues">{{Сообщить об ошибке|Report an issue}}</a><a href="{{repo}}">GitHub {{arrow}}</a></footer>
-<dialog aria-label="{{Семь уроков ScreenPick|Seven ScreenPick lessons}}"><form method="dialog"><button aria-label="{{Закрыть|Close}}">{{close}}</button></form><video controls muted playsinline preload="none" poster="/media/cover.jpg"></video></dialog>
+<dialog><form method="dialog"><button aria-label="{{Закрыть|Close}}">{{close}}</button></form><video controls muted playsinline preload="none"></video></dialog>
 </body>
 </html>

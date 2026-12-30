@@ -28,6 +28,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check language selection and video playback
+        run: node --test tests/SiteLocale.test.mjs tests/SitePlayback.test.mjs
       - name: Build with verified release links
         env:
           GH_TOKEN: ${{ github.token }}

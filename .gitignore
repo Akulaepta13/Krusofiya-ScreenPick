@@ -17,11 +17,15 @@
 *.mp4
 !docs/media/CircleSnip.mp4
 !docs/media/ScreenPick.mp4
+!site/media/ru/*.mp4
+!site/media/en/*.mp4
 *.png
 !src/Dove.png
 !src/Happ.png
 *.jpg
 !docs/media/practice.jpg
 !docs/media/cover.jpg
+!site/media/ru/*.jpg
+!site/media/en/*.jpg
 *.WebView2/
 .vs/

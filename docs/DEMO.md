@@ -1,63 +1,29 @@
 # ScreenPick in motion · ScreenPick в действии
 
-[**Seven lessons for 1.1.8 · 1080p60 · 39 s · MP4**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.3/Krusofiya-ScreenPick-1.2.3-x64-Setup.exe)　·　[English](../README.md)　·　[Русский](../README.ru.md)
+**[Watch the 14-second demo](https://screenpick.krusofiya.fun/media/en/ScreenPick.mp4)　·　[Посмотреть демо за 14 секунд](https://screenpick.krusofiya.fun/media/ru/ScreenPick.mp4)**
 
-[![ScreenPick · Win + Shift + S](media/edge.webp)](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
+[All lessons in the player](https://screenpick.krusofiya.fun/en/#in-action)　·　[Все уроки в плеере](https://screenpick.krusofiya.fun/?lang=ru#in-action)　·　[Install / Установить](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Setup.exe)
 
-These animations use the first-run lessons. You can practice on the photo without capturing your desktop, changing your clipboard or sending anything to Google. Search results and translations are examples.
+| English · MP4 | Русский · MP4 | Shortcut · Действие |
+| --- | --- | --- |
+| [Open the toolbar](https://screenpick.krusofiya.fun/media/en/edge.mp4) | [Открыть панель](https://screenpick.krusofiya.fun/media/ru/edge.mp4) | Win + Shift + S |
+| [Capture a region](https://screenpick.krusofiya.fun/media/en/capture.mp4) | [Снять область](https://screenpick.krusofiya.fun/media/ru/capture.mp4) | Left drag · ЛКМ |
+| [Add an arrow and a caption](https://screenpick.krusofiya.fun/media/en/edit.mp4) | [Добавить стрелку и подпись](https://screenpick.krusofiya.fun/media/ru/edit.mp4) | Shift + left drag · Shift + ЛКМ |
+| [Copy text from a picture](https://screenpick.krusofiya.fun/media/en/copy.mp4) | [Скопировать текст с картинки](https://screenpick.krusofiya.fun/media/ru/copy.mp4) | Right-drag from a word · ПКМ на слове |
+| [Search with Google Lens](https://screenpick.krusofiya.fun/media/en/lens.mp4) | [Найти по фото в Google Lens](https://screenpick.krusofiya.fun/media/ru/lens.mp4) | Right-click an object · ПКМ по предмету |
+| [Search Google by text](https://screenpick.krusofiya.fun/media/en/search.mp4) | [Найти по словам в Google](https://screenpick.krusofiya.fun/media/ru/search.mp4) | Enter |
+| [Translate on your PC](https://screenpick.krusofiya.fun/media/en/translate.mp4) | [Перевести на компьютере](https://screenpick.krusofiya.fun/media/ru/translate.mp4) | Translate screen · Перевести экран |
+| [Record a region](https://screenpick.krusofiya.fun/media/en/record.mp4) | [Записать область](https://screenpick.krusofiya.fun/media/ru/record.mp4) | Win + Shift + R |
 
-В ролике показаны уроки из первого запуска. На фото можно тренироваться без захвата экрана, записи в буфер и отправки данных в Google. Выдача и перевод в уроках — примеры.
+The videos show real Google results and local translation. The interactive lessons inside ScreenPick use offline examples. Outside the lessons, right-clicking an image sends a crop to Google Lens. Hold **Ctrl** to review it first. For text only, press **Win + Shift + T**.
 
-### 01　Capture · Снимок
+В роликах показаны настоящая выдача Google и локальный перевод. Встроенные уроки работают на готовых примерах без отправки данных. Вне уроков щелчок правой кнопкой по изображению отправляет фрагмент в Google Lens. Удерживай **Ctrl**, чтобы проверить рамку перед отправкой. Для работы только с текстом нажми **Win + Shift + T**.
 
-**Win + Shift + S**　Drag over the peak. Click the thumbnail to edit.<br>
-Выдели вершину левой кнопкой мыши. Чтобы открыть редактор, нажми на миниатюру.
+[English](../README.md) · [Русский](../README.ru.md)
 
-![The screenshot thumbnail slides in from the edge](media/capture.webp)
+## Archive · Архив
 
-### 02　Edit · Редактор
-
-**Shift + left drag**　Draw an arrow, then paint over the caption with the blur brush.<br>
-Зажми **Shift** и выдели область левой кнопкой. Добавь стрелку и проведи кистью размытия по надписи.
-
-![An arrow and a freehand blur stroke](media/edit.webp)
-
-### 03　Copy text · Копирование текста
-
-**Win + Shift + T**　Select text, or start a right drag on a word in the capture overlay.<br>
-Проведи по тексту или начни выделение правой кнопкой со слова на обычной панели.
-
-![Right-drag to select Northern lights and copy it](media/copy.webp)
-
-### 04　Google Lens · Поиск по фото
-
-**Right drag**　Start outside the text. In the app, releasing the button sends the crop to Google.<br>
-Начни правой кнопкой на фоне. В рабочем режиме при отпускании кнопки выделение уйдёт в Google.
-
-![Lens practice with a sample result](media/lens.webp)
-
-### 05　Web search · Поиск в Google
-
-**Enter**　Type on the capture toolbar, then press Enter to send the query. Esc returns to the overlay.<br>
-Начни печатать на панели, нажми Enter для отправки запроса. Esc вернёт к выделению.
-
-![Typing a query and opening a sample result](media/search.webp)
-
-### 06　Translate · Перевод экрана
-
-**Перевести экран**　The translation appears over the original. Google receives recognized text only for online translation. For offline translation, download Russian and English in **Настройки → Поиск и перевод**.<br>
-Нажми кнопку перевода. Перевод появится поверх оригинала. При онлайн-переводе Google получит распознанный текст. Для перевода на компьютере скачай русский и английский в разделе **Настройки → Поиск и перевод**.
-
-![Northern lights becomes Северное сияние](media/translate.webp)
-
-### 07　Record · Запись видео
-
-**Win + Shift + R**　Select a region or click **Весь экран** (with monitor chips on multi-display setups) and toggle system audio or microphone (off by default). After the countdown, press the red square to finish the MP4. ScreenPick uses Windows recording when audio is enabled or FFmpeg is absent.<br>
-Выдели область или нажми **«Весь экран»** (с выбором монитора при нескольких экранах) и при необходимости включи звук компьютера или микрофон (по умолчанию выключены). Запись начнётся после отсчёта. Нажми красный квадрат, чтобы сохранить MP4. Со звуком или без [FFmpeg](../GUIDE.ru.md#как-записать-сам-screenpick) запись идёт средствами Windows.
-
-![Region selection, countdown, recording and save](media/record.webp)
-
----
+[ScreenPick 1.1.8 · 7 lessons / 7 уроков · 39 s](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.1.8/ScreenPick.mp4)
 
 [**Live Google results · Запись с настоящей выдачей Google · 21 s**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v0.1.0-alpha.7/CircleSnip.mp4)
 
