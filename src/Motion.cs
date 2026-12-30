@@ -142,7 +142,7 @@ sealed partial class Motion {
         host.Closed+=delegate {closed=true;serial++;CancelRecognition();CancelTranslation();StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
         host.ContentRendered+=delegate {if(!desktop){EnterBar();input.Focus();}};
         Btn("whole").Click+=async delegate{
-            if(frozen==null || showing || privateMode){if(privateMode)Notice("Локальный режим");return;}
+            if(frozen==null || showing || privateMode){if(privateMode)Notice(Ui.T("Локальный режим"));return;}
             SelectMode("lens");
             photo=forced=true;region=PanelPixels;
             DrawFrame();await SendRegion(false);
@@ -253,12 +253,12 @@ sealed partial class Motion {
         }
         if(returning || compactDock || animate.IsChecked!=true)return;
         double w=compact+DockFixedWidth;
-        var clip=new RectangleGeometry(new Rect(w*.35,0,w*.30,57),DockRadius,DockRadius);
+        var clip=new RectangleGeometry(new Rect(w*.35,0,w*.30,DockHeight),DockRadius,DockRadius);
         dock.Clip=clip;
         var open=new RectAnimationUsingKeyFrames();
-        open.KeyFrames.Add(new DiscreteRectKeyFrame(new Rect(w*.35,0,w*.30,57),TimeSpan.Zero));
-        open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(0,0,w,57),TimeSpan.FromMilliseconds(300),new KeySpline(.31,0,.45,1)));
-        open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(-32,-32,w+64,121),TimeSpan.FromMilliseconds(376),new KeySpline(.33,0,.67,1)));
+        open.KeyFrames.Add(new DiscreteRectKeyFrame(clip.Rect,TimeSpan.Zero));
+        open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(0,0,w,DockHeight),TimeSpan.FromMilliseconds(300),new KeySpline(.31,0,.45,1)));
+        open.KeyFrames.Add(new SplineRectKeyFrame(new Rect(-32,-32,w+64,DockHeight+64),TimeSpan.FromMilliseconds(376),new KeySpline(.33,0,.67,1)));
         open.Completed+=delegate{if(dock.Clip==clip)dock.Clip=null;};
         clip.BeginAnimation(RectangleGeometry.RectProperty,open);
     }
@@ -485,7 +485,7 @@ sealed partial class Motion {
     void UpdateLocation(string url){
         if(!showing || !Http(url))return;
         var u=new Uri(url);
-        title.Text=expected==GoogleLens.Upload && GoogleLens.IsResult(url)?"Google Объектив":(u.Scheme=="https" && u.IdnHost=="www.google.com")?"Поиск":u.GetLeftPart(UriPartial.Authority);
+        title.Text=expected==GoogleLens.Upload && GoogleLens.IsResult(url)?Ui.T("Google Объектив"):(u.Scheme=="https" && u.IdnHost=="www.google.com")?Ui.T("Поиск"):u.GetLeftPart(UriPartial.Authority);
     }
     void UpdateHistory(bool can){
         if(!showing)return;
@@ -519,7 +519,7 @@ sealed partial class Motion {
     }
     async Task Search(string url,byte[] png){
         if(pending || showing || closed || closingPanel)return;
-        if(privateMode){Notice("В локальном режиме сеть отключена");return;}
+        if(privateMode){Notice(Ui.T("В локальном режиме сеть отключена"));return;}
 #if SCREEN_TEXT_TEST
         if(testNavigation==null)throw new InvalidOperationException("Test requires a navigation sink");
         await testNavigation(url,png);return;
@@ -532,7 +532,7 @@ sealed partial class Motion {
         priming=false;nav=0;
         pending=firstPage=true;
         UpdateVideoBar();
-        title.Text="Поиск";
+        title.Text=Ui.T("Поиск");
         back.Visibility=Visibility.Collapsed;
         Get<FrameworkElement>("symbol").Visibility=Visibility.Visible;
         ClosePrefs();
@@ -557,7 +557,7 @@ sealed partial class Motion {
 #elif LOAD
             failure=e.Message;
 #else
-            MessageBox.Show(host,e.Message,"Не удалось открыть Google");
+            MessageBox.Show(host,e.Message,Ui.T("Не удалось открыть Google"));
 #endif
         }
 #endif

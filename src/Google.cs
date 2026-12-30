@@ -4,8 +4,8 @@ using System.Text;
 using Microsoft.Web.WebView2.Core;
 
 internal static class GoogleLens {
-    internal const string Upload="https://lens.google.com/upload?hl=ru";
-    internal const string Manual="https://www.google.com/imghp?hl=ru";
+    internal static readonly string Upload="https://lens.google.com/upload?hl="+Ui.Language;
+    internal static readonly string Manual="https://www.google.com/imghp?hl="+Ui.Language;
 
     internal static bool Allowed(string url) {
         Uri uri;
@@ -33,7 +33,7 @@ internal static class GoogleLens {
     internal static MemoryStream Body(byte[] png,string boundary) {
         if(png==null || png.Length<24 || png[0]!=137 || png[1]!=80 || png[2]!=78 || png[3]!=71 ||
            png[4]!=13 || png[5]!=10 || png[6]!=26 || png[7]!=10)
-            throw new ArgumentException("Нужен фрагмент в формате PNG.","png");
+            throw new ArgumentException(Ui.T("Нужен фрагмент в формате PNG."),"png");
         byte[] before=Encoding.ASCII.GetBytes("--"+boundary+"\r\n"+
             "Content-Disposition: form-data; name=\"encoded_image\"; filename=\"fragment.png\"\r\n"+
             "Content-Type: image/png\r\n\r\n");

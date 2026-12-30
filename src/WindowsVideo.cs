@@ -138,7 +138,7 @@ internal sealed partial class RegionVideo {
                     }else if(!audioEnded){
                         if(audioQueue.Count>=150){
                             audioQueue.Dequeue();
-                            sound.SetWarning("Переполнение очереди звука. Часть аудио пропущена.");
+                            sound.SetWarning(Ui.T("Переполнение очереди звука. Часть аудио пропущена."));
                         }
                         audioQueue.Enqueue(Tuple.Create(bytes,frameIndex));
                     }
@@ -234,7 +234,7 @@ internal sealed partial class RegionVideo {
                     };
                     var plan=await prepare.Task;
                     if(start!=null && !await start || Stopping)return null;
-                    if(!plan.CanTranscode)throw new IOException("Windows не удалось подготовить запись H.264. "+plan.FailureReason);
+                    if(!plan.CanTranscode)throw new IOException(Ui.T("Windows не удалось подготовить запись H.264. ")+plan.FailureReason);
                     if(sound!=null){sound.Start(onChunk,onEnd);sound.SetOrigin(Stopwatch.GetTimestamp());clock.Start();}
                     producer=Task.Factory.StartNew(capture,CancellationToken.None,TaskCreationOptions.LongRunning,TaskScheduler.Default);
                     var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -243,8 +243,8 @@ internal sealed partial class RegionVideo {
                     };
                     try{await done.Task;}
                     catch(Exception){if(Stopping && Interlocked.Read(ref next)==0)return null;throw;}
-                    if(captureError!=null)throw new IOException("Не удалось захватить кадр.",captureError);
-                    if(!Stopping || Interlocked.Read(ref next)==0 || file.Length<256)throw new IOException("Windows не удалось сохранить видео.");
+                    if(captureError!=null)throw new IOException(Ui.T("Не удалось захватить кадр."),captureError);
+                    if(!Stopping || Interlocked.Read(ref next)==0 || file.Length<256)throw new IOException(Ui.T("Windows не удалось сохранить видео."));
                     if(sound!=null)SoundWarning=sound.Warning;
                     return path;
                 }

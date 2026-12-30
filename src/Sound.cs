@@ -39,10 +39,10 @@ internal sealed class StereoConverter {
             var sub=new Guid(subBytes);
             flt=sub==new Guid("00000003-0000-0010-8000-00aa00389b71");
         }else if(tag!=1 && tag!=3){
-            throw new SoundException("Неподдерживаемый формат аудиоустройства: "+tag);
+            throw new SoundException(Ui.T("Неподдерживаемый формат аудиоустройства: ")+tag);
         }
         if(ch<1 || sr<=0 || (bps!=16 && bps!=24 && bps!=32))
-            throw new SoundException("Неподдерживаемые параметры аудио: "+ch+"ch "+sr+"Hz "+bps+"bit");
+            throw new SoundException(Ui.T("Неподдерживаемые параметры аудио: ")+ch+"ch "+sr+"Hz "+bps+"bit");
         return new StereoConverter(sr,ch,bps,flt);
     }
 
@@ -383,11 +383,11 @@ internal sealed class SoundCapture:IDisposable {
     internal static string Check(bool system,bool mic){
         if(!system && !mic)return null;
 #if RECORDING_TEST && !REAL_SOUND
-        if(mic && TestFailMic)return "Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.";
+        if(mic && TestFailMic)return Ui.T("Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.");
         return null;
 #else
         if(mic && MicDeniedInRegistry())
-            return "Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.";
+            return Ui.T("Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.");
         IMMDeviceEnumerator enumerator=null;
         try{
             enumerator=(IMMDeviceEnumerator)new MMDeviceEnumerator();
@@ -395,17 +395,17 @@ internal sealed class SoundCapture:IDisposable {
                 IMMDevice dev;
                 int hr=enumerator.GetDefaultAudioEndpoint(0,0,out dev);
                 if(dev!=null)Marshal.ReleaseComObject(dev);
-                if(hr!=0)return "Не найдено устройство воспроизведения для записи звука компьютера.";
+                if(hr!=0)return Ui.T("Не найдено устройство воспроизведения для записи звука компьютера.");
             }
             if(mic){
                 IMMDevice dev;
                 int hr=enumerator.GetDefaultAudioEndpoint(1,0,out dev);
                 if(dev!=null)Marshal.ReleaseComObject(dev);
-                if(hr!=0)return "Микрофон не найден. Подключите его или выключите микрофон на панели записи.";
+                if(hr!=0)return Ui.T("Микрофон не найден. Подключите его или выключите микрофон на панели записи.");
             }
             return null;
         }catch(COMException){
-            return "Не удалось проверить аудиоустройства Windows.";
+            return Ui.T("Не удалось проверить аудиоустройства Windows.");
         }finally{
             if(enumerator!=null)Marshal.ReleaseComObject(enumerator);
         }
@@ -414,11 +414,11 @@ internal sealed class SoundCapture:IDisposable {
 
     static string MapError(int hr,bool mic){
         if(hr==E_ACCESSDENIED && mic)
-            return "Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.";
+            return Ui.T("Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.");
         if(hr==E_NOTFOUND)
-            return mic?"Микрофон не найден. Подключите его или выключите микрофон на панели записи."
-                :"Не найдено устройство воспроизведения для записи звука компьютера.";
-        return "Не удалось открыть "+(mic?"микрофон":"звук компьютера")+": 0x"+hr.ToString("X8");
+            return mic?Ui.T("Микрофон не найден. Подключите его или выключите микрофон на панели записи.")
+                :Ui.T("Не найдено устройство воспроизведения для записи звука компьютера.");
+        return Ui.T("Не удалось открыть ")+(mic?Ui.T("микрофон"):Ui.T("звук компьютера"))+": 0x"+hr.ToString("X8");
     }
 
     static Source OpenSource(IMMDeviceEnumerator enumerator,int track,bool loopback){
@@ -489,7 +489,7 @@ internal sealed class SoundCapture:IDisposable {
             try{
 #if RECORDING_TEST && !REAL_SOUND
                 if(useMic && TestFailMic)
-                    throw new SoundException("Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.");
+                    throw new SoundException(Ui.T("Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи."));
                 int count=(useSystem?1:0)+(useMic?1:0);
                 Opened=count;
                 var mixer=new SoundMixer(count);
@@ -509,7 +509,7 @@ internal sealed class SoundCapture:IDisposable {
                     startError=ex;
                     ready.Set();
                 }else if(!abort){
-                    SetWarning("Запись звука прервалась.");
+                    SetWarning(Ui.T("Запись звука прервалась."));
                     SystemLost=useSystem;
                     MicLost=useMic;
                 }
@@ -525,7 +525,7 @@ internal sealed class SoundCapture:IDisposable {
         worker.Start();
         if(!ready.Wait(3000)){
             abort=true;
-            throw new SoundException("Не удалось запустить запись звука: превышено время ожидания.");
+            throw new SoundException(Ui.T("Не удалось запустить запись звука: превышено время ожидания."));
         }
         if(startError!=null){
             var se=startError as SoundException;
@@ -612,7 +612,7 @@ internal sealed class SoundCapture:IDisposable {
 
     void MarkLost(Source s){
         s.Lost=true;
-        SetWarning(s.Loopback?"Запись звука компьютера прервалась.":"Запись микрофона прервалась.");
+        SetWarning(s.Loopback?Ui.T("Запись звука компьютера прервалась."):Ui.T("Запись микрофона прервалась."));
         if(s.Loopback)SystemLost=true;
         else MicLost=true;
         s.Release();

@@ -4,11 +4,14 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 sealed class Selection : FrameworkElement {
+    internal const int Radius=14,GlowPadding=12,CornerSize=24,Small=12;
+    // At native size a one-pixel stroke survives even on a very narrow selection.
+    internal static readonly int[] RimCorners={Small/2,8,12,16,CornerSize};
     readonly ImageBrush pixels=new ImageBrush{ViewportUnits=BrushMappingMode.Absolute,Stretch=Stretch.Fill};
     readonly RectangleGeometry cut=new RectangleGeometry();
     static readonly Pen white=new Pen(Brushes.White,1.15),backing=new Pen(Brushes.Gray,3.15),
-        outline=new Pen(Brushes.White,1.65),
-        corners=new Pen(Brushes.White,4){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
+        outline=new Pen(Brushes.White,1.35),
+        corners=new Pen(Brushes.White,2.7){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
     Pen[] halo;
     Brush tint;
     static Pen Colored(Brush source,double width,double alpha){
@@ -18,11 +21,13 @@ sealed class Selection : FrameworkElement {
         return new Pen(b,width);
     }
     bool lens,held;
+    internal bool AwaitingFirstOutline {get;private set;}
     Point start;
     readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
     public Selection(){RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.NearestNeighbor);}
     public void Clear(){
         Stop();
+        AwaitingFirstOutline=false;
         cut.Rect=Rect.Empty;
         pixels.ImageSource=null;
         halo=null;tint=null;
@@ -37,14 +42,15 @@ sealed class Selection : FrameworkElement {
         if(pixels.ImageSource!=source)pixels.ImageSource=source;
         if(pixels.Viewport!=full)pixels.Viewport=full;
         bool refresh=cut.Rect.IsEmpty || lens!=photo;
+        if(refresh)AwaitingFirstOutline=photo && dragging;
         lens=photo;
         cut.Rect=box;
         if(photo){
-            cut.RadiusX=cut.RadiusY=Math.Min(17,Math.Min(box.Width,box.Height)*.25);
+            cut.RadiusX=cut.RadiusY=Math.Min(Radius,Math.Min(box.Width,box.Height)*.25);
             if(color!=null && tint!=color){
                 tint=color;
-                halo=new[]{Colored(color,26,.027),Colored(color,20,.042),Colored(color,15,.06),Colored(color,11,.085),
-                    Colored(color,8,.13),Colored(color,5.5,.21),Colored(color,3.5,.47)};
+                halo=new[]{Colored(color,18,.026),Colored(color,13,.055),Colored(color,9,.1),
+                    Colored(color,6,.21),Colored(color,3.6,.53)};
             }
             if(color==null){halo=null;tint=null;}
             if(wave && !clock.IsRunning){clock.Restart();CompositionTarget.Rendering+=Ripple;}
@@ -96,16 +102,22 @@ sealed class Selection : FrameworkElement {
         if(b.IsEmpty)return;
         if(!lens)dc.DrawGeometry(null,backing,cut);
         dc.DrawGeometry(pixels,lens?null:white,cut);
-        if(!lens)return;
-        double r=cut.RadiusX,a=Math.Min(26,.46*Math.Min(b.Width,b.Height));
+        if(lens)DrawLens(dc,true);
+        AwaitingFirstOutline=false;
+    }
+    // The cold window uses the same outline, baked with and without the corner accents.
+    internal void DrawLens(DrawingContext dc,bool accents,int corner=CornerSize){
+        Rect b=cut.Rect;
+        double r=cut.RadiusX,a=Math.Min(Math.Min(CornerSize-2,corner-1),.46*Math.Min(b.Width,b.Height));
         Geometry shape=clock.IsRunning?Wave(b,r):cut;
-        if(halo!=null)foreach(var pen in halo)dc.DrawGeometry(null,pen,shape);
+        if(halo!=null && Math.Min(b.Width,b.Height)>=Small)foreach(var pen in halo)dc.DrawGeometry(null,pen,shape);
         dc.DrawGeometry(null,outline,shape);
+        if(!accents || a<7)return;
         if(held){
             Point end=new Point(start.X<=b.Left+1?b.Right:b.Left,start.Y<=b.Top+1?b.Bottom:b.Top);
             var focus=new StreamGeometry();
             using(var c=focus.Open())Corner(c,end,end.X==b.Right?-1:1,end.Y==b.Bottom?-1:1,a,r);
-            if(a>=7)dc.DrawGeometry(null,corners,focus);
+            dc.DrawGeometry(null,corners,focus);
             return;
         }
         if(clock.IsRunning)a*=1-Math.Pow(1-Math.Min(1,clock.Elapsed.TotalMilliseconds/122),3);

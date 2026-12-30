@@ -120,27 +120,80 @@ internal static class TranslationPack {
         Directory.Delete(retired,true);
     }
 
-    internal static void Install(string target,Action<int> report,CancellationToken token){
-        token.ThrowIfCancellationRequested();
-        if(Directory.Exists(target))throw new IOException("Package directory already exists");
-        var drive=new DriveInfo(Path.GetPathRoot(target));
-        if(drive.AvailableFreeSpace<620000000)throw new IOException("Insufficient space");
-        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
-        var assets=Assets();
+    internal static bool CanResume(string target){return Directory.Exists(target+".downloads");}
+
+    // Keep raw downloads until the last one passes. Never activate a directory from a previous attempt.
+    static void Fetch(string target,string stage,string[][] assets,Action<int> report,CancellationToken token){
+        string cache=target+".downloads";
+        var paths=assets.Select(a=>Path.Combine(stage,a[0])).ToArray();
+        var saved=assets.Select(a=>Path.Combine(cache,a[0].Replace('\\','_')+".download")).ToArray();
+        var ready=new bool[assets.Length];
         long done=0,total=assets.Sum(a=>long.Parse(a[2]));
         int previous=-1;
+        Action<long> progress=bytes=>{
+            int percent=(int)((done+bytes)*100/total);
+            if(percent!=previous)report(previous=percent);
+        };
+        bool complete=false;
+        if(Directory.Exists(cache) && (File.GetAttributes(cache)&FileAttributes.ReparsePoint)!=0)
+            throw new UnauthorizedAccessException();
+        try{
+            for(int i=0;i<assets.Length;i++){
+                token.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(Path.GetDirectoryName(paths[i]));
+                if(!File.Exists(saved[i]))continue;
+                if((File.GetAttributes(saved[i])&FileAttributes.ReparsePoint)!=0)throw new UnauthorizedAccessException();
+                File.Move(saved[i],paths[i]);
+                long size=long.Parse(assets[i][2]);
+                try{
+                    using(var input=File.OpenRead(paths[i]))
+                        CopyVerified(input,Stream.Null,size,assets[i][3],_=>{},token);
+                }catch(InvalidDataException){File.Delete(paths[i]);continue;}
+                ready[i]=true;
+                done+=size;
+                progress(0);
+            }
+            if(new DriveInfo(Path.GetPathRoot(target)).AvailableFreeSpace+done<620000000)
+                throw new IOException("Insufficient space");
+            for(int i=0;i<assets.Length;i++){
+                if(ready[i])continue;
+                Download(assets[i],paths[i],progress,token);
+                ready[i]=true;
+                done+=long.Parse(assets[i][2]);
+            }
+            complete=true;
+        }finally{
+            // A deliberate cancellation discards the saved files too.
+            bool discard=token.IsCancellationRequested;
+            if(discard){
+                if(Directory.Exists(cache))foreach(string file in saved)File.Delete(file);
+            }else if(!complete && ready.Any(value=>value)){
+                Directory.CreateDirectory(cache);
+                for(int i=0;i<assets.Length;i++)
+                    if(ready[i])File.Move(paths[i],saved[i]);
+            }
+            if(Directory.Exists(cache) && !Directory.EnumerateFileSystemEntries(cache).Any())Directory.Delete(cache);
+        }
+    }
+
+    internal static void Install(string target,Action<int> report,CancellationToken token){
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(Path.GetDirectoryName(target));
+        using(new FileStream(target+".lock",FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose))
+            InstallExclusive(target,report,token);
+    }
+
+    static void InstallExclusive(string target,Action<int> report,CancellationToken token){
+        if(Directory.Exists(target))throw new IOException("Package directory already exists");
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+        var assets=Assets().OrderBy(a=>long.Parse(a[2])).ToArray();
         string stage=target+"-"+Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(stage);
         try{
-            // Check that all upstreams are reachable before fetching the two large weights.
-            foreach(var asset in assets.OrderBy(a=>long.Parse(a[2]))){
+            Fetch(target,stage,assets,report,token);
+            // Unpack the largest archive first to stay within the original disk budget.
+            foreach(var asset in assets.Reverse()){
                 string path=Path.Combine(stage,asset[0]);
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                Download(asset,path,bytes=>{
-                    int percent=(int)((done+bytes)*100/total);
-                    if(percent!=previous)report(previous=percent);
-                },token);
-                done+=long.Parse(asset[2]);
                 if(path.EndsWith(".zip") || path.EndsWith(".whl"))Expand(path,stage,token);
             }
             foreach(string name in new[]{"translate.py","TRANSLATION.md"})

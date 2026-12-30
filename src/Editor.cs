@@ -488,8 +488,8 @@ internal sealed partial class Editor {
             if(Tab==null)return;
             bool dirty=Dirty;
             DirtyDot.Visibility=dirty?Visibility.Visible:Visibility.Collapsed;
-            Tab.ToolTip=AutomationProperties.GetName(Tab)+(dirty?" · Есть правки":"")+"\nCtrl+Tab — следующий снимок";
-            AutomationProperties.SetItemStatus(Tab,dirty?"Есть правки":"");
+            Tab.ToolTip=AutomationProperties.GetName(Tab)+(dirty?Ui.T(" · Есть правки"):"")+Ui.T("\nCtrl+Tab — следующий снимок");
+            AutomationProperties.SetItemStatus(Tab,dirty?Ui.T("Есть правки"):"");
             if(Current==displayed)return;
             var area=Current.Bounds;
             Thumbnail.Source=null;
@@ -989,8 +989,8 @@ internal sealed partial class Editor {
     readonly Button moreColors;
     int? activeInk;
     // Each pair has a deeper and a lighter shade. Keep the same ink in both editor themes.
-    static readonly string[] inkNames={"Кармин","Роза","Коралл","Мёд","Малахит","Мята",
-        "Кобальт","Лёд","Ирис","Лаванда","Чернила","Белый"};
+    static readonly string[] inkNames={Ui.T("Кармин"),Ui.T("Роза"),Ui.T("Коралл"),Ui.T("Мёд"),Ui.T("Малахит"),Ui.T("Мята"),
+        Ui.T("Кобальт"),Ui.T("Лёд"),Ui.T("Ирис"),Ui.T("Лаванда"),Ui.T("Чернила"),Ui.T("Белый")};
     readonly SolidColorBrush[] colors={
         Ink(0xDD294C),Ink(0xFF889B), Ink(0xFF7749),Ink(0xFFD35C), Ink(0x018479),Ink(0x5ADEC3),
         Ink(0x436CE2),Ink(0x77DBF6), Ink(0x8755CE),Ink(0xC2A1FF), Ink(0x192439),Brushes.White};
@@ -1047,8 +1047,8 @@ internal sealed partial class Editor {
         Tabler.Brush,Tabler.ArrowUpRight,Tabler.Text,Tabler.Blur,Tabler.Crop,
         Tabler.Rectangle,Tabler.Circle,Tabler.Redact,Tabler.Eraser,Tabler.MagicWand,
         Tabler.DoubleArrow,Tabler.Line,Tabler.Highlight,Tabler.Star,Tabler.Triangle,Tabler.Rhombus};
-    static readonly string[] names={"Кисть","Стрелка","Текст","Размытие","Обрезать","Прямоугольник","Овал",
-        "Чёрный прямоугольник","Ластик","Авто","Двусторонняя стрелка","Линия","Маркер","Звезда","Треугольник","Ромб"};
+    static readonly string[] names={Ui.T("Кисть"),Ui.T("Стрелка"),Ui.T("Текст"),Ui.T("Размытие"),Ui.T("Обрезать"),Ui.T("Прямоугольник"),Ui.T("Овал"),
+        Ui.T("Чёрный прямоугольник"),Ui.T("Ластик"),Ui.T("Авто"),Ui.T("Двусторонняя стрелка"),Ui.T("Линия"),Ui.T("Маркер"),Ui.T("Звезда"),Ui.T("Треугольник"),Ui.T("Ромб")};
     int shapeKind=6,coverKind=3;
     bool marker,withBackdrop=true,withFill;
     int Variant(int group){
@@ -1109,11 +1109,11 @@ internal sealed partial class Editor {
             CornerRadius=new CornerRadius(10),Padding=new Thickness(5),BorderThickness=new Thickness(1)};
         layers.SetResourceReference(Border.BackgroundProperty,"EditorBar");
         layers.SetResourceReference(Border.BorderBrushProperty,"EditorRim");
-        AutomationProperties.SetName(layers,"Слои");
+        AutomationProperties.SetName(layers,Ui.T("Слои"));
         Grid.SetRowSpan(layers,3);
         root.Children.Add(layers);
         RefreshLayers();
-        if(layerRows.Children.Count==0){CloseLayers();Tell("В этой области нет слоёв.");return;}
+        if(layerRows.Children.Count==0){CloseLayers();Tell(Ui.T("В этой области нет слоёв."));return;}
         FocusLayer(SelectedMark,0);
     }
     static double LayerHeight(double height){return Math.Max(44,Math.Min(430,height-70));}
@@ -1133,7 +1133,7 @@ internal sealed partial class Editor {
             var row=new Grid{Tag=mark};
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(32)});
-            var name=note.Tool==Redact?"Скрытие":names[note.Variant];
+            var name=note.Tool==Redact?Ui.T("Скрытие"):names[note.Variant];
             var label=new TextBlock{Text=name,VerticalAlignment=VerticalAlignment.Center};
             var content=new DockPanel{LastChildFill=true};
             if(!highContrast && note.Ink is SolidColorBrush){
@@ -1141,8 +1141,8 @@ internal sealed partial class Editor {
                 DockPanel.SetDock(swatch,Dock.Right);content.Children.Add(swatch);
             }
             var button=new Button{Content=content,Height=34,HorizontalContentAlignment=HorizontalAlignment.Stretch,
-                ToolTip=note.IsStroke?"Закреплён · часть мазка можно стереть ластиком (E)":"Выбрать слой · Alt+↑/↓ меняет порядок"};
-            AutomationProperties.SetName(button,note.IsStroke?name+" · закреплён":name);
+                ToolTip=note.IsStroke?Ui.T("Закреплён · часть мазка можно стереть ластиком (E)"):Ui.T("Выбрать слой · Alt+↑/↓ меняет порядок")};
+            AutomationProperties.SetName(button,note.IsStroke?name+Ui.T(" · закреплён"):name);
             button.IsTabStop=true;
             var glyph=Glyph(button,glyphs[note.Variant],16,note.Tool==Redact);
             if(note.Tool==Redact && !highContrast)glyph.Fill=Brushes.Black;
@@ -1161,7 +1161,7 @@ internal sealed partial class Editor {
             Grid.SetColumn(grip,1);
             row.Children.Add(grip);
             if(!note.IsStroke){
-                grip.ToolTip="Перетащить слой";
+                grip.ToolTip=Ui.T("Перетащить слой");
                 grip.MouseLeftButtonDown+=(sender,e)=>{
                     e.Handled=true;
                     if(drawing || panning || busy || detection!=null || Frame.IsCover(mark) && !Doc.Source.Pending.IsCompleted)return;
@@ -1319,7 +1319,7 @@ internal sealed partial class Editor {
         var menu=Choices(owner,changeSelected?System.Windows.Controls.Primitives.PlacementMode.Top:System.Windows.Controls.Primitives.PlacementMode.Right);
         foreach(int variant in variants){
             int k=variant;
-            string label=k==3?"Размытие кистью":k==AutoFind?"Авто · Найти и закрыть личные данные":names[k];
+            string label=k==3?Ui.T("Размытие кистью"):k==AutoFind?Ui.T("Авто · Найти и закрыть личные данные"):names[k];
             var item=new MenuItem{Header=label,Style=(Style)window.FindResource("Choice"),
                 IsChecked=k==current,MinWidth=174,Cursor=Cursors.Hand};
             var glyph=Glyph(item,glyphs[k],16,k==Redact);
@@ -1428,7 +1428,7 @@ internal sealed partial class Editor {
         compact=!compact;
         double to=compact?NarrowRail:WideRail;
         viewport.Margin=new Thickness(to+14,14,14,12);
-        string label=compact?"Показать названия инструментов":"Свернуть до значков";
+        string label=compact?Ui.T("Показать названия инструментов"):Ui.T("Свернуть до значков");
         fold.ToolTip=label;
         AutomationProperties.SetName(fold,label);
         ((Shape)((Panel)fold.Content).Children[0]).Data=compact?Tabler.SidebarExpand:Tabler.SidebarCollapse;
@@ -1479,17 +1479,17 @@ internal sealed partial class Editor {
             var label=(TextBlock)row.Children[1];
             var disk=(Border)row.Children[0];
             label.FontWeight=active?FontWeights.SemiBold:FontWeights.Normal;
-            string title=kind==3?"Размыть":IsShape(kind)?"Фигуры":kind==7?"Заливка":kind==DoubleArrow?"Двойная":names[kind];
+            string title=kind==3?Ui.T("Размыть"):IsShape(kind)?Ui.T("Фигуры"):kind==7?Ui.T("Заливка"):kind==DoubleArrow?Ui.T("Двойная"):names[kind];
             if(Equals(disk.Tag,kind))continue;
             disk.Tag=kind;
             label.Text=title;
             var icon=Glyph(button,glyphs[kind],24,kind==Redact);
             if(kind==Redact && !SystemParameters.HighContrast)icon.Fill=Brushes.Black;
             disk.Child=icon;
-            string hint=kind==Eraser?"Ластик (E)\nСтирает мазки или целые объекты. Чёрная заливка останется.":
-                kind==3?"Размытие, заливка и автопоиск личных данных":IsShape(kind)?"Фигуры · "+names[kind]:names[kind];
-            button.ToolTip=hint+(face.Children.Count>1?"\nВарианты · нажмите на уголок, ПКМ или →":"")+
-                (kind==3?"\nДля личных данных используйте чёрную заливку.":"");
+            string hint=kind==Eraser?Ui.T("Ластик (E)\nСтирает мазки или целые объекты. Чёрная заливка останется."):
+                kind==3?Ui.T("Размытие, заливка и автопоиск личных данных"):IsShape(kind)?Ui.T("Фигуры · ")+names[kind]:names[kind];
+            button.ToolTip=hint+(face.Children.Count>1?Ui.T("\nВарианты · нажмите на уголок, ПКМ или →"):"")+
+                (kind==3?Ui.T("\nДля личных данных используйте чёрную заливку."):"");
             AutomationProperties.SetHelpText(button,(string)button.ToolTip);
             AutomationProperties.SetName(button,IsShape(kind)?hint:names[kind]);
         }
@@ -1686,8 +1686,8 @@ internal sealed partial class Editor {
         stage.Children.Add(footprint);
         var gallery=Get<StackPanel>("gallery");
         if(practice){
-            window.Title="Учебный снимок";
-            var label=new TextBlock{Text="Тяните к вершине   ·   Ctrl + C для возврата",TextTrimming=TextTrimming.CharacterEllipsis,
+            window.Title=Ui.T("Учебный снимок");
+            var label=new TextBlock{Text=Ui.T("Тяните к вершине   ·   Ctrl + C для возврата"),TextTrimming=TextTrimming.CharacterEllipsis,
                 VerticalAlignment=VerticalAlignment.Center};
             label.SetResourceReference(TextBlock.ForegroundProperty,"EditorMuted");
             gallery.Children.Add(label);
@@ -1703,43 +1703,43 @@ internal sealed partial class Editor {
             doc.TabNumber=new TextBlock{Text=(i+1).ToString(),Width=16,FontSize=12,FontWeight=FontWeights.SemiBold,
                 HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center};
             var tabBody=new Grid{Children={doc.TabNumber,doc.Thumbnail,dot}};
-            doc.Tab=ButtonAt(gallery,"Снимок "+(i+1),tabBody,delegate{Select(doc);});
+            doc.Tab=ButtonAt(gallery,Ui.T("Снимок ")+(i+1),tabBody,delegate{Select(doc);});
             doc.Tab.Padding=new Thickness(6,0,6,0);doc.Tab.Margin=new Thickness(1,0,1,0);doc.Tab.Height=36;
             doc.UpdateTab();
         }
         window.Icon=Logo();
-        favorite=exportButtons[0]=Icon(actions,"Сохранить копию в «Избранное»",Tabler.Star,
+        favorite=exportButtons[0]=Icon(actions,Ui.T("Сохранить копию в «Избранное»"),Tabler.Star,
             delegate{Save(false,true);},null,24);
         favorite.Margin=new Thickness(0,0,8,0);
-        exportButtons[2]=Icon(actions,"Сохранить как… (Ctrl+Shift+S)",Tabler.Download,
+        exportButtons[2]=Icon(actions,Ui.T("Сохранить как… (Ctrl+Shift+S)"),Tabler.Download,
             delegate{Save(true);},null,24);
         if(practice)favorite.Visibility=exportButtons[2].Visibility=Visibility.Collapsed;
-        var copy=exportButtons[1]=Icon(actions,practice?"Копировать в урок (Ctrl+C)":"Копировать (Ctrl+C)",Tabler.Copy,
+        var copy=exportButtons[1]=Icon(actions,practice?Ui.T("Копировать в урок (Ctrl+C)"):Ui.T("Копировать (Ctrl+C)"),Tabler.Copy,
             Copy,null,24);
         foreach(var button in exportButtons){button.MinWidth=37;button.Height=34;}
         copy.Margin=new Thickness(5,0,2,0);
         copy.Tag="primary";
         Gap(actions);
-        if(!practice)Icon(actions,"Свернуть",Tabler.Minus,delegate{window.WindowState=WindowState.Minimized;},null,11);
-        var maximize=Icon(actions,"Развернуть",Tabler.Square,Maximize,null,11);
+        if(!practice)Icon(actions,Ui.T("Свернуть окно"),Tabler.Minus,delegate{window.WindowState=WindowState.Minimized;},null,11);
+        var maximize=Icon(actions,Ui.T("Развернуть"),Tabler.Square,Maximize,null,11);
         window.StateChanged+=delegate{
             bool full=window.WindowState==WindowState.Maximized;
             ((Shape)((Panel)maximize.Content).Children[0]).Data=full?Tabler.Copy:Tabler.Square;
-            maximize.ToolTip=full?"Восстановить":"Развернуть";
+            maximize.ToolTip=full?Ui.T("Восстановить"):Ui.T("Развернуть");
             AutomationProperties.SetName(maximize,(string)maximize.ToolTip);
         };
-        Icon(actions,"Закрыть (Esc)",Tabler.Close,window.Close,null,11);
+        Icon(actions,Ui.T("Закрыть (Esc)"),Tabler.Close,window.Close,null,11);
         Get<DockPanel>("title").MouseLeftButtonDown+=delegate(object s,MouseButtonEventArgs e){
             if(e.ClickCount==2)Maximize();
             else if(e.LeftButton==MouseButtonState.Pressed)window.DragMove();
         };
         var history=Get<StackPanel>("history");
-        undo=Icon(history,"Отменить (Ctrl+Z)",Tabler.Undo,delegate{History(false);},null,24);
-        redo=Icon(history,"Повторить (Ctrl+Y или Ctrl+Shift+Z)",Tabler.Redo,delegate{History(true);},null,24);
+        undo=Icon(history,Ui.T("Отменить (Ctrl+Z)"),Tabler.Undo,delegate{History(false);},null,24);
+        redo=Icon(history,Ui.T("Повторить (Ctrl+Y или Ctrl+Shift+Z)"),Tabler.Redo,delegate{History(true);},null,24);
         Gap(history);
-        objects=Icon(history,"Слои · наведите на строку, чтобы найти объект на снимке",Tabler.Layers,
-            OpenObjects,"Слои",24);
-        AutomationProperties.SetName(objects,"Слои");
+        objects=Icon(history,Ui.T("Слои · наведите на строку, чтобы найти объект на снимке"),Tabler.Layers,
+            OpenObjects,Ui.T("Слои"),24);
+        AutomationProperties.SetName(objects,Ui.T("Слои"));
         var more=Glyph(objects,Tabler.ChevronDown,10);
         more.Margin=new Thickness(7,0,1,0);
         ((StackPanel)objects.Content).Children.Add(more);
@@ -1751,7 +1751,7 @@ internal sealed partial class Editor {
         Rail(Eraser);
         AutomationProperties.SetAcceleratorKey(modes[Eraser],"E");
         Rail(4);
-        fold=Icon(Get<StackPanel>("railFooter"),"Показать названия инструментов",Tabler.SidebarExpand,FoldRail,"Свернуть",15);
+        fold=Icon(Get<StackPanel>("railFooter"),Ui.T("Показать названия инструментов"),Tabler.SidebarExpand,FoldRail,Ui.T("Свернуть"),15);
         var foldLabel=(TextBlock)((Panel)fold.Content).Children[1];
         foldLabel.Margin=new Thickness(13,0,0,0);
         foldLabel.Visibility=Visibility.Collapsed;
@@ -1763,7 +1763,7 @@ internal sealed partial class Editor {
         toolSettingsHint=new TextBlock{FontSize=13,FontWeight=FontWeights.SemiBold,
             VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(9,0,10,0)};
         settings.Children.Add(toolSettingsHint);
-        fillShape=new CheckBox{Content="Заполнить",Margin=new Thickness(6,0,3,0),VerticalAlignment=VerticalAlignment.Center};
+        fillShape=new CheckBox{Content=Ui.T("Заполнить"),Margin=new Thickness(6,0,3,0),VerticalAlignment=VerticalAlignment.Center};
         fillShape.SetResourceReference(Control.ForegroundProperty,"EditorText");
         fillShape.Click+=delegate{SetShapeFill(fillShape.IsChecked==true);};
         settings.Children.Add(fillShape);
@@ -1774,7 +1774,7 @@ internal sealed partial class Editor {
             swatch.MinWidth=29;swatch.Padding=new Thickness(0);
             swatches.Add(swatch);
         }
-        moreColors=Icon(settings,"Ещё оттенки",Tabler.Dots,delegate{
+        moreColors=Icon(settings,Ui.T("Ещё оттенки"),Tabler.Dots,delegate{
             if(!busy && !drawing && !panning && detection==null)ColorMenu().IsOpen=true;
         },null,17);
         var sizes=new StackPanel{Orientation=Orientation.Horizontal};
@@ -1782,12 +1782,12 @@ internal sealed partial class Editor {
         sizeGroup.SetResourceReference(Border.BorderBrushProperty,"EditorStroke");
         sizeGroup.SetResourceReference(Border.BackgroundProperty,"EditorBackground");
         settings.Children.Add(sizeGroup);
-        smaller=ButtonAt(sizes,"Уменьшить размер",null,delegate{AdjustSize(-1);});
-        thickness=ButtonAt(sizes,"Выбрать следующий размер","",delegate{AdjustSize(0);});
+        smaller=ButtonAt(sizes,Ui.T("Уменьшить размер"),null,delegate{AdjustSize(-1);});
+        thickness=ButtonAt(sizes,Ui.T("Выбрать следующий размер"),"",delegate{AdjustSize(0);});
         var diameter=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
         diameterInput=new TextBox{Width=32,MaxLength=3,FontSize=12,TextAlignment=TextAlignment.Center,
             Background=Brushes.Transparent,BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(0,3,0,3),
-            ToolTip="Диаметр ластика от 1 до 256 пикселей"};
+            ToolTip=Ui.T("Диаметр ластика от 1 до 256 пикселей")};
         if(practice)PracticeInput(diameterInput);
         diameterInput.SetResourceReference(Control.ForegroundProperty,"EditorText");
         diameterInput.SetResourceReference(Control.BorderBrushProperty,"EditorToolAccent");
@@ -1797,7 +1797,7 @@ internal sealed partial class Editor {
         diameter.Children.Add(diameterInput);
         diameter.Children.Add(new TextBlock{Text="px",FontSize=12,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(2,0,4,0)});
         sizes.Children.Add(diameter);
-        larger=ButtonAt(sizes,"Увеличить размер",null,delegate{AdjustSize(1);});
+        larger=ButtonAt(sizes,Ui.T("Увеличить размер"),null,delegate{AdjustSize(1);});
         foreach(var button in new[]{smaller,thickness,larger}){
             button.MinWidth=button==thickness?52:27;
             button.Tag="step";button.Height=33;button.Padding=new Thickness(2,0,2,0);
@@ -1807,32 +1807,32 @@ internal sealed partial class Editor {
         }
         for(int i=0;i<eraserModes.Length;i++){
             bool whole=i==1;
-            var choice=ButtonAt(settings,whole?"Удалить стрелки, линии, фигуры и текст целиком":
-                "Стереть кисть, маркер и размытие. На месте размытия станет виден снимок.",
-                new TextBlock{Text=whole?"Объекты":"Мазки"},delegate{
+            var choice=ButtonAt(settings,whole?Ui.T("Удалить стрелки, линии, фигуры и текст целиком"):
+                Ui.T("Стереть кисть, маркер и размытие. На месте размытия станет виден снимок."),
+                new TextBlock{Text=whole?Ui.T("Объекты"):Ui.T("Мазки")},delegate{
                     if(drawing || panning || busy || detection!=null)return;
                     eraseObjects=whole;UpdateObjectControls();Tell(ToolHint);
                 });
             choice.FontSize=13;
             eraserModes[i]=choice;
         }
-        string[] levels={"Слабо","Средне","Сильно"};
+        string[] levels={Ui.T("Слабо"),Ui.T("Средне"),Ui.T("Сильно")};
         for(int i=0;i<levels.Length;i++){
             int k=i;
-            strengths[i]=ButtonAt(settings,"Размытие · "+levels[i],new TextBlock{Text=levels[i]},delegate{SetBlur(k);});
+            strengths[i]=ButtonAt(settings,Ui.T("Размытие · ")+levels[i],new TextBlock{Text=levels[i]},delegate{SetBlur(k);});
             strengths[i].Padding=new Thickness(8,0,8,0);
             strengths[i].FontSize=13;
         }
-        objectStyle=Icon(settings,"Вид объекта",glyphs[1],delegate{
+        objectStyle=Icon(settings,Ui.T("Вид объекта"),glyphs[1],delegate{
             var note=MarkOf(SelectedMark);
             if(note!=null)OpenVariants(objectStyle,note.Tool==1?new[]{1,DoubleArrow,StraightLine}:shapeChoices);
         },null,15);
         var caret=Glyph(objectStyle,Tabler.ChevronDown,9);
         caret.Margin=new Thickness(6,0,0,0);
         ((Panel)objectStyle.Content).Children.Add(caret);
-        backdrop=Icon(settings,"Фон подписи",Tabler.TextSquare,ToggleBackdrop,null,18);
-        editLabel=Icon(settings,"Изменить подпись (Enter)",Tabler.Pencil,delegate{EditSelectedText();},null,16);
-        remove=Icon(settings,"Удалить объект (Delete)",Tabler.Trash,RemoveSelection,null,16);
+        backdrop=Icon(settings,Ui.T("Фон подписи"),Tabler.TextSquare,ToggleBackdrop,null,18);
+        editLabel=Icon(settings,Ui.T("Изменить подпись (Enter)"),Tabler.Pencil,delegate{EditSelectedText();},null,16);
+        remove=Icon(settings,Ui.T("Удалить объект (Delete)"),Tabler.Trash,RemoveSelection,null,16);
         var status=Get<TextBlock>("size");
         status.SizeChanged+=delegate(object sender,SizeChangedEventArgs e){
             // Hidden retains the grid slot so the hint can reappear when the palette shrinks.
@@ -1862,7 +1862,7 @@ internal sealed partial class Editor {
             if(Doc!=null && Math.Abs(zoom-Doc.Zoom)>.000001)
                 ZoomAt(ViewCenter,zoom/Doc.Zoom);
         };
-        zoomReset=Icon(zoomBar,"Вписать снимок в окно (Ctrl+0)",Tabler.Search,ResetView,null,15);
+        zoomReset=Icon(zoomBar,Ui.T("Вписать снимок в окно (Ctrl+0)"),Tabler.Search,ResetView,null,15);
         zoomLevel=new TextBlock{Width=42,Margin=new Thickness(4,0,0,0),FontSize=12,VerticalAlignment=VerticalAlignment.Center,
             TextAlignment=TextAlignment.Center};
         ((StackPanel)zoomReset.Content).Children.Add(zoomLevel);
@@ -1974,8 +1974,8 @@ internal sealed partial class Editor {
             finally{Wait(false);}
         }
         if((!verified || !textReady || docs.Any(d=>d.Dirty)) && MessageBox.Show(window,
-            (verified?"Изменения не сохранены. ":"Не удалось подтвердить сохранение всех правок. ")+
-            "Закрыть редактор и потерять правки?","ScreenPick",
+            (verified?Ui.T("Изменения не сохранены. "):Ui.T("Не удалось подтвердить сохранение всех правок. "))+
+            Ui.T("Закрыть редактор и потерять правки?"),"ScreenPick",
             MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes){
             e.Cancel=true;
             return;
@@ -1994,9 +1994,9 @@ internal sealed partial class Editor {
         var area=Doc.Current.Bounds;
         string dimensions=area.Width+" × "+area.Height+" px";
         bool editable=Doc.Current.Marks.Any(m=>VisibleLayer(m) && !MarkOf(m).IsStroke);
-        status.Text=tool==Eraser?(eraseObjects?"Чёрная заливка защищена":"Стирание раскроет детали"):
-            editable?"ПКМ по объекту — действия":dimensions;
-        status.ToolTip=dimensions+(Doc.Dirty?" · Есть правки":"")+"\n"+hint;
+        status.Text=tool==Eraser?(eraseObjects?Ui.T("Чёрная заливка защищена"):Ui.T("Стирание раскроет детали")):
+            editable?Ui.T("ПКМ по объекту — действия"):dimensions;
+        status.ToolTip=dimensions+(Doc.Dirty?Ui.T(" · Есть правки"):"")+"\n"+hint;
     }
     void Select(Document item){
         if(drawing || panning || busy || detection!=null)return;
@@ -2027,19 +2027,19 @@ internal sealed partial class Editor {
         get {
             var mark=MarkOf(SelectedMark);
             if(mark!=null){
-                if(mark.IsText)return "Дважды щёлкните, чтобы изменить текст.";
-                if(mark.Tool==1)return "Потяните за линию или за конец стрелки.";
-                if(mark.Tool==Redact)return "При перемещении прежнее место откроется.";
-                return "Потяните за угол, чтобы изменить размер.";
+                if(mark.IsText)return Ui.T("Дважды щёлкните, чтобы изменить текст.");
+                if(mark.Tool==1)return Ui.T("Потяните за линию или за конец стрелки.");
+                if(mark.Tool==Redact)return Ui.T("При перемещении прежнее место откроется.");
+                return Ui.T("Потяните за угол, чтобы изменить размер.");
             }
             if(tool==Eraser)return (string)eraserModes[eraseObjects?1:0].ToolTip;
-            if(tool==Redact)return "Обведите область. Двойной щелчок снимает заливку.";
-            if(tool==3)return "Для личных данных выберите заливку правой кнопкой мыши.";
-            if(tool==2)return "Enter завершает ввод. Shift+Enter добавляет строку.";
-            if(tool==4)return "Выделите область, которую хотите оставить.";
-            if(tool==0)return "E — стереть часть мазка. Ctrl+Z — отменить мазок.";
-            if(tool==5 || tool==6)return "Зажмите Shift перед рисованием для круга или квадрата.";
-            return "Чтобы выбрать другой объект, нажмите Ctrl и щёлкните по нему.";
+            if(tool==Redact)return Ui.T("Обведите область. Двойной щелчок снимает заливку.");
+            if(tool==3)return Ui.T("Для личных данных выберите заливку правой кнопкой мыши.");
+            if(tool==2)return Ui.T("Enter завершает ввод. Shift+Enter добавляет строку.");
+            if(tool==4)return Ui.T("Выделите область, которую хотите оставить.");
+            if(tool==0)return Ui.T("E — стереть часть мазка. Ctrl+Z — отменить мазок.");
+            if(tool==5 || tool==6)return Ui.T("Зажмите Shift перед рисованием для круга или квадрата.");
+            return Ui.T("Чтобы выбрать другой объект, нажмите Ctrl и щёлкните по нему.");
         }
     }
     Border InkDot(int index){
@@ -2134,10 +2134,10 @@ internal sealed partial class Editor {
         bool text=kind==2;
         bool erasing=kind==Eraser;
         bool hasInk=kind!=3 && kind!=4 && kind!=Redact && !erasing;
-        toolSettingsHint.Text=erasing?(eraseObjects?"Удалить целиком":"Кисть, маркер и размытие"):
-            kind==3?"Размытие":kind==4?"Выделите область обрезки":
-            kind==Redact?(selected==null?"Двойной щелчок снимает заливку":"Перемещение откроет прежнее место"):
-            kind==DoubleArrow?"Двойная":kind==5?"Рамка":names[kind];
+        toolSettingsHint.Text=erasing?(eraseObjects?Ui.T("Удалить целиком"):Ui.T("Кисть, маркер и размытие")):
+            kind==3?Ui.T("Размытие"):kind==4?Ui.T("Выделите область обрезки"):
+            kind==Redact?(selected==null?Ui.T("Двойной щелчок снимает заливку"):Ui.T("Перемещение откроет прежнее место")):
+            kind==DoubleArrow?Ui.T("Двойная"):kind==5?Ui.T("Рамка"):names[kind];
         Reveal(objectStyle,selected!=null && (kind==1 || kind==DoubleArrow || kind==StraightLine || IsShape(kind))?
             Visibility.Visible:Visibility.Collapsed,animate);
         fillShape.Visibility=IsShape(kind)?Visibility.Visible:Visibility.Collapsed;
@@ -2145,7 +2145,7 @@ internal sealed partial class Editor {
         if(objectStyle.Visibility==Visibility.Visible && !Equals(objectStyle.Tag,kind)){
             objectStyle.Tag=kind;
             ((Shape)((Panel)objectStyle.Content).Children[0]).Data=glyphs[kind];
-            objectStyle.ToolTip="Изменить вид · "+names[kind];
+            objectStyle.ToolTip=Ui.T("Изменить вид · ")+names[kind];
             AutomationProperties.SetName(objectStyle,(string)objectStyle.ToolTip);
         }
         for(int i=0;i<strengths.Length;i++){
@@ -2159,7 +2159,7 @@ internal sealed partial class Editor {
         Reveal(backdrop,text?Visibility.Visible:Visibility.Collapsed,animate);
         bool filled=note==null?withBackdrop:note.Backdrop;
         backdrop.Tag=filled?"selected":null;
-        backdrop.ToolTip=filled?"Убрать фон подписи":"Добавить фон подписи";
+        backdrop.ToolTip=filled?Ui.T("Убрать фон подписи"):Ui.T("Добавить фон подписи");
         AutomationProperties.SetName(backdrop,(string)backdrop.ToolTip);
         Reveal(editLabel,selected!=null && text?Visibility.Visible:Visibility.Collapsed,animate);
         Reveal(remove,selected!=null?Visibility.Visible:Visibility.Collapsed,animate);
@@ -2171,7 +2171,7 @@ internal sealed partial class Editor {
         sizeGroup.Margin=new Thickness(hasInk || erasing?6:0,0,kind==3 || erasing || text || selected!=null?6:0,0);
         activeInk=hasInk?(note==null?color:Array.IndexOf<Brush>(colors,note.Ink)):(int?)null;
         LayoutProperties(((FrameworkElement)window.Content).ActualWidth,animate);
-        thickness.ToolTip=text?"Размер подписи":kind==3?"Диаметр размытия":"Толщина линии";
+        thickness.ToolTip=text?Ui.T("Размер подписи"):kind==3?Ui.T("Диаметр размытия"):Ui.T("Толщина линии");
         double size=note!=null?note.Size:text?TextSize:Width;
         smaller.IsEnabled=erasing?eraserDiameter>1:note==null?weight>0:size>(text?7:1);
         larger.IsEnabled=erasing?eraserDiameter<256:note==null?weight<2:size<note.MaxSize;
@@ -2228,7 +2228,7 @@ internal sealed partial class Editor {
         if(note.IsText && !Doc.Current.Bounds.Contains(next.Bounds)){
             var area=Doc.Current.Bounds;
             var bounds=next.Bounds;
-            if(bounds.Width>area.Width || bounds.Height>area.Height){Tell("Подпись этого размера не помещается.");return;}
+            if(bounds.Width>area.Width || bounds.Height>area.Height){Tell(Ui.T("Подпись этого размера не помещается."));return;}
             note.Start+=new Vector(Math.Max(area.Left-bounds.Left,Math.Min(0,area.Right-bounds.Right)),
                 Math.Max(area.Top-bounds.Top,Math.Min(0,area.Bottom-bounds.Bottom)));
             next=DrawMark(note);
@@ -2272,9 +2272,9 @@ internal sealed partial class Editor {
         var star=(Shape)((Panel)favorite.Content).Children[0];
         if(marked)star.SetBinding(Shape.FillProperty,new System.Windows.Data.Binding("Foreground"){Source=favorite});
         else star.ClearValue(Shape.FillProperty);
-        favorite.ToolTip=marked?"Удалить из избранного и оставить в снимках":"Добавить в избранное";
+        favorite.ToolTip=marked?Ui.T("Удалить из избранного и оставить в снимках"):Ui.T("Добавить в избранное");
         AutomationProperties.SetName(favorite,(string)favorite.ToolTip);
-        AutomationProperties.SetItemStatus(favorite,marked?"В избранном":"");
+        AutomationProperties.SetItemStatus(favorite,marked?Ui.T("В избранном"):"");
         UpdateActions();
         Tell(ToolHint);
         RefreshLayers();
@@ -2492,7 +2492,7 @@ internal sealed partial class Editor {
     void Start(object sender,MouseButtonEventArgs e){
         if(drawing || panning || busy || detection!=null || entry!=null && entry.IsMouseOver)return;
         if(!CommitText())return;
-        if(tool==Redact && !Doc.Source.Pending.IsCompleted){Tell("Дождитесь окончания сохранения и копирования");return;}
+        if(tool==Redact && !Doc.Source.Pending.IsCompleted){Tell(Ui.T("Дождитесь окончания сохранения и копирования"));return;}
         stage.Focus();
         var at=Location(e);
         constrainShape=(Keyboard.Modifiers&ModifierKeys.Shift)!=0;
@@ -2519,7 +2519,7 @@ internal sealed partial class Editor {
             if(tool==0 && marker)ink=new SolidColorBrush(colors[color].Color){Opacity=.42};
             if(tool==3){
                 try{ink=Doc.Current.Blur(Doc.Source.Image,BlurStep(blur));}
-                catch(Exception){Cancel();Tell("Не удалось размыть область.");return;}
+                catch(Exception){Cancel();Tell(Ui.T("Не удалось размыть область."));return;}
             }
             stroke=RoundPen(ink,strokeWidth);
             picture.PreviewStroke(new GeometryDrawing(ink,null,new EllipseGeometry(first,stroke.Thickness/2,stroke.Thickness/2)));
@@ -2545,7 +2545,7 @@ internal sealed partial class Editor {
             return force;
         }
         if(Frame.IsCover(target) && !Doc.Source.Pending.IsCompleted){
-            Tell("Дождитесь окончания сохранения и копирования");return true;
+            Tell(Ui.T("Дождитесь окончания сохранения и копирования"));return true;
         }
         SetSelection(target);
         if(MarkOf(target).IsText && secondClick){EditSelectedText();return true;}
@@ -2568,17 +2568,17 @@ internal sealed partial class Editor {
             item.Click+=delegate{if(SelectedMark==mark && !busy && !drawing && !panning && entry==null && detection==null)command();};
             menu.Items.Add(item);
         };
-        if(note.IsText)add("Изменить текст",glyphs[2],delegate{EditSelectedText();});
-        if(IsShape(note.Tool))add(note.Filled?"Оставить контур":"Заполнить",glyphs[note.Tool],()=>SetShapeFill(!note.Filled));
-        if(note.Tool==1 && note.Kind==0)add("Развернуть стрелку",Tabler.Swap,delegate{
+        if(note.IsText)add(Ui.T("Изменить текст"),glyphs[2],delegate{EditSelectedText();});
+        if(IsShape(note.Tool))add(note.Filled?Ui.T("Оставить контур"):Ui.T("Заполнить"),glyphs[note.Tool],()=>SetShapeFill(!note.Filled));
+        if(note.Tool==1 && note.Kind==0)add(Ui.T("Развернуть стрелку"),Tabler.Swap,delegate{
             var reversed=note.Copy();reversed.Start=note.End;reversed.End=note.Start;
             ReplaceMark(mark,DrawArrow(reversed));
         });
         var above=Neighbor(mark,1);
         var below=Neighbor(mark,-1);
-        if(above!=null)add("На слой выше",Tabler.ArrowUp,()=>MoveLayer(mark,above,true));
-        if(below!=null)add("На слой ниже",Tabler.ArrowDown,()=>MoveLayer(mark,below,false));
-        add(Frame.IsCover(mark)?"Снять скрытие":"Удалить",Tabler.Trash,RemoveSelection);
+        if(above!=null)add(Ui.T("На слой выше"),Tabler.ArrowUp,()=>MoveLayer(mark,above,true));
+        if(below!=null)add(Ui.T("На слой ниже"),Tabler.ArrowDown,()=>MoveLayer(mark,below,false));
+        add(Frame.IsCover(mark)?Ui.T("Снять скрытие"):Ui.T("Удалить"),Tabler.Trash,RemoveSelection);
         if(keyboard)menu.Opened+=delegate{((MenuItem)menu.Items[0]).Focus();};
         return menu;
     }
@@ -3015,7 +3015,7 @@ internal sealed partial class Editor {
         double available=Doc.Current.Bounds.Height-height;
         Canvas.SetTop(input,Math.Max(0,Math.Min(available,entryTop)));
         if(available>=0){Tell(ToolHint);return true;}
-        Tell("Подпись не помещается. Сократите текст или нажмите Esc и выберите меньший размер.");
+        Tell(Ui.T("Подпись не помещается. Сократите текст или нажмите Esc и выберите меньший размер."));
         return false;
     }
     bool CommitText(){
@@ -3032,7 +3032,7 @@ internal sealed partial class Editor {
         var note=previous==null?new Annotation{Tool=2,Backdrop=withBackdrop}:previous.Copy();
         note.Start=at;note.Size=input.FontSize;note.WrapWidth=input.MaxWidth;note.Text=input.Text;note.Ink=entryInk;
         var drawing=TextDrawing(note,shape,text);
-        if(drawing.Bounds.Width>Doc.Current.Bounds.Width){Tell("Подпись не помещается. Выберите меньший размер.");return false;}
+        if(drawing.Bounds.Width>Doc.Current.Bounds.Width){Tell(Ui.T("Подпись не помещается. Выберите меньший размер."));return false;}
         if(drawing.Bounds.Right>Doc.Current.Bounds.Right){
             note.Start-=new Vector(drawing.Bounds.Right-Doc.Current.Bounds.Right,0);
             drawing=TextDrawing(note,shape,text);
@@ -3099,10 +3099,10 @@ internal sealed partial class Editor {
         var request=detection=new CancellationTokenSource();
         BlockDetection(true);
         try {
-            if(!doc.Source.Pending.IsCompleted)Tell("Жду окончания сохранения и копирования… Esc — отмена");
+            if(!doc.Source.Pending.IsCompleted)Tell(Ui.T("Жду окончания сохранения и копирования… Esc — отмена"));
             await doc.Source.Pending;
             if(request!=detection)return;
-            Tell("Распознаю текст на устройстве… Esc — отмена");
+            Tell(Ui.T("Распознаю текст на устройстве… Esc — отмена"));
             var bitmap=await frame.Export(doc.Source.Image);
             if(request!=detection)return;
             var words=await LocalOcr.Read(bitmap,request.Token);
@@ -3117,11 +3117,11 @@ internal sealed partial class Editor {
             }
             int count=next.Marks.Count-frame.Marks.Count;
             if(count>0)Apply(next);
-            if(words is IncompleteOcrPage)Tell("Распознано частично. Проверьте снимок вручную. Скрыто областей — "+count+".");
-            else Tell(count==0?"Ничего не распознано для скрытия. Проверьте снимок вручную":
-                "Скрыто областей — "+count+". Проверьте результат. Двойной щелчок вернёт исходный фрагмент.");
-        }catch(OperationCanceledException){if(request==detection)Tell("Распознавание отменено. Проверьте снимок вручную");}
-        catch(Exception){if(request==detection)Tell("Ошибка распознавания. Проверьте снимок вручную.");}
+            if(words is IncompleteOcrPage)Tell(Ui.T("Распознано частично. Проверьте снимок вручную. Скрыто областей — ")+count+".");
+            else Tell(count==0?Ui.T("Ничего не распознано для скрытия. Проверьте снимок вручную"):
+                Ui.T("Скрыто областей — ")+count+Ui.T(". Проверьте результат. Двойной щелчок вернёт исходный фрагмент."));
+        }catch(OperationCanceledException){if(request==detection)Tell(Ui.T("Распознавание отменено. Проверьте снимок вручную"));}
+        catch(Exception){if(request==detection)Tell(Ui.T("Ошибка распознавания. Проверьте снимок вручную."));}
         finally {
             if(request==detection){detection=null;BlockDetection(false);}
             request.Dispose();
@@ -3138,7 +3138,7 @@ internal sealed partial class Editor {
         detection=null;
         request.Cancel();
         BlockDetection(false);
-        Tell("Распознавание отменено. Проверьте снимок вручную");
+        Tell(Ui.T("Распознавание отменено. Проверьте снимок вручную"));
     }
     void Wait(bool value){
         busy=value;
@@ -3160,8 +3160,8 @@ internal sealed partial class Editor {
             await Shots.Copy(bitmap);
             Shots.Remember(Doc.Source,Doc.Current,bitmap);
             Shots.Resolved(Doc.Source,false,true);
-            Tell("Скопировано в буфер обмена");
-        }catch(Exception){Tell("Не удалось скопировать. Повторите Ctrl+C.");}
+            Tell(Ui.T("Скопировано в буфер обмена"));
+        }catch(Exception){Tell(Ui.T("Не удалось скопировать. Повторите Ctrl+C."));}
         finally{if(!practice || !closing)Wait(false);}
     }
     async Task ToggleFavorite(Shots.Shot shot){
@@ -3182,7 +3182,7 @@ internal sealed partial class Editor {
                 frame.Favorite=null;
                 Shots.FavoriteChanged(shot,previous,null);
                 Refresh();
-                Tell("Копия изменена или удалена. Нажмите звезду, чтобы сохранить новую.");
+                Tell(Ui.T("Копия изменена или удалена. Нажмите звезду, чтобы сохранить новую."));
                 return;
             }
             copy.File=moved;
@@ -3190,7 +3190,7 @@ internal sealed partial class Editor {
             Shots.FavoriteChanged(shot,previous,copy.Starred?moved:null);
         }
         Refresh();
-        Tell(copy.Starred?"Добавлено в избранное":"Удалено из избранного");
+        Tell(copy.Starred?Ui.T("Добавлено в избранное"):Ui.T("Удалено из избранного"));
         confirmation.Start();
     }
     async void Save(bool saveAs,bool toFavorites=false){
@@ -3217,12 +3217,12 @@ internal sealed partial class Editor {
             try {
                 await Shots.Copy(bitmap);
                 Shots.Resolved(shot,false,true);
-                Tell("Сохранено и скопировано");
-            }catch(Exception){Tell("PNG сохранён. Повторите копирование через Ctrl+C.");}
+                Tell(Ui.T("Сохранено и скопировано"));
+            }catch(Exception){Tell(Ui.T("PNG сохранён. Повторите копирование через Ctrl+C."));}
         }catch(Exception){
-            string hint=toFavorites?"Не удалось изменить избранное. Для повтора нажмите звезду.":
-                saveAs?"Не удалось сохранить под новым именем. Для повтора нажмите Ctrl+Shift+S.":
-                "Не удалось сохранить PNG. Повторите Ctrl+S или выберите другую папку.";
+            string hint=toFavorites?Ui.T("Не удалось изменить избранное. Для повтора нажмите звезду."):
+                saveAs?Ui.T("Не удалось сохранить под новым именем. Для повтора нажмите Ctrl+Shift+S."):
+                Ui.T("Не удалось сохранить PNG. Повторите Ctrl+S или выберите другую папку.");
             Tell(hint);
         }
         finally{Wait(false);}

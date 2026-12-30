@@ -58,7 +58,7 @@ Copy-Item -LiteralPath "packages\$model.onnx","packages\$model.yml",'docs\Paddle
 Copy-Item docs\ZXing-LICENSE.txt,docs\Tabler-LICENSE.txt,GUIDE.ru.md,PLAN.md,BRAND.md,LICENSE -Destination $bin -Force
 New-Item -ItemType Directory -Path $bin\docs -Force | Out-Null
 $repo='Akulaepta13/Krusofiya-ScreenPick'
-$tag='v1.2.3'
+$tag='v1.2.4'
 foreach($page in 'README.md','README.ru.md'){
     $content=[IO.File]::ReadAllText("$PSScriptRoot\$page")
     $content=$content.Replace('(docs/media/', "(https://raw.githubusercontent.com/$repo/$tag/docs/media/")
@@ -73,15 +73,20 @@ $refs+=@("/r:$fx\netstandard.dll","/r:$bin\Microsoft.ML.OnnxRuntime.dll","/r:$bi
 $refs+='/r:System.IO.Compression.dll'
 $refs+=@('Foundation','Graphics','Media','UI','Globalization','Storage') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
 function Build-Target($name,$sources,$options) {
+    if(!($sources -match '\\Ui\.cs$')){$sources=@($sources)+'src\Ui.cs'}
+    $options=@($options)+'/resource:src\English.tsv,English.tsv'
     & "$fx\csc.exe" @refs @options "/out:$name.exe" @sources
     if($LASTEXITCODE){throw "Compile failed $name"}
 }
 $app=@('/target:winexe','/win32icon:src\Dove.ico','/resource:src\Dove.png,Dove.png','/resource:src\Happ.png,Happ.png','/resource:src\Motion.xaml,Motion.xaml','/resource:src\Preferences.xaml,Preferences.xaml','/resource:src\Guide.xaml,Guide.xaml','/resource:docs\media\practice.jpg,Practice.jpg')
 New-Item -ItemType Directory -Path out -Force | Out-Null
-Build-Target out\EntranceArt @('src\Tabler.cs','src\Palette.cs','src\SmoothBorder.cs','tests\EntranceArt.cs') @('/target:exe')
+Build-Target out\EntranceArt @('src\Tabler.cs','src\Palette.cs','src\SmoothBorder.cs','src\Selection.cs','tests\EntranceArt.cs') @('/target:exe')
 & .\out\EntranceArt.exe out
 if($LASTEXITCODE){throw 'Toolbar render failed'}
-$app+=@('/resource:out\Dark.bin,Dark.bin','/resource:out\Light.bin,Light.bin')
+foreach($art in 'Dark.ru.bin','Light.ru.bin','Dark.en.bin','Light.en.bin'){$app+="/resource:out\$art,$art"}
+foreach($scale in 4..8){
+    foreach($art in "Lens$scale.bin","LensPlain$scale.bin"){$app+="/resource:out\$art,$art"}
+}
 $app+=@('/resource:src\TranslationAssets.tsv,TranslationAssets.tsv','/resource:src\translate.py,translate.py','/resource:docs\TRANSLATION.md,TRANSLATION.md')
 $src=@(Get-ChildItem src\*.cs | ForEach-Object FullName)
 $app+=@('/resource:src\GuideSunset.jpeg,GuideSunset.jpeg','/resource:src\GuideRange.jpeg,GuideRange.jpeg','/resource:src\GuideGlacier.jpeg,GuideGlacier.jpeg')
@@ -123,8 +128,10 @@ if($PrintTest -or $Test){
     & ".\out\PrintScreenTest.exe"
     if($LASTEXITCODE){throw 'Test failed PrintScreenTest'}
     Build-Target out\UpdateWindowTest ($src+'tests\UpdateWindowTest.cs') (($app -notlike '/target:*')+@('/main:UpdateWindowTest','/define:UPDATE_WINDOW_TEST'))
-    & ".\out\UpdateWindowTest.exe"
-    if($LASTEXITCODE){throw 'Test failed UpdateWindowTest'}
+    foreach($language in 'ru-RU','en-US'){
+        & ".\out\UpdateWindowTest.exe" $language
+        if($LASTEXITCODE){throw "Test failed UpdateWindowTest $language"}
+    }
 }
 if($Test){
     Build-Target out\UpdatesTest @('src\Updates.cs','tests\UpdatesTest.cs') @('/main:UpdatesTest')

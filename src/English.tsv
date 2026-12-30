@@ -1,0 +1,769 @@
+Окно поиска недоступно	Search window unavailable
+Перевод остановлен в локальном режиме	Translation stopped in local mode
+Недостаточно ресурсов для кадра	Not enough resources to capture this frame
+Не удалось получить кадр с дисплея	Couldn’t capture the display
+Захват недоступен	Capture unavailable
+ · Есть правки	 · Unsaved changes
+\nCtrl+Tab — следующий снимок	\nCtrl+Tab — next screenshot
+Есть правки	Unsaved changes
+Редактор ScreenPick	ScreenPick Editor
+Масштаб снимка	Zoom
+По центру — вписать в окно	Center to fit the window
+Кармин	Carmine
+Роза	Rose
+Коралл	Coral
+Мёд	Honey
+Малахит	Malachite
+Мята	Mint
+Кобальт	Cobalt
+Лёд	Ice
+Ирис	Iris
+Лаванда	Lavender
+Чернила	Ink
+Белый	White
+Кисть	Brush
+Стрелка	Arrow
+Текст	Text
+Размытие	Blur
+Обрезать	Crop
+Прямоугольник	Rectangle
+Овал	Oval
+Чёрный прямоугольник	Black box
+Ластик	Eraser
+Авто	Auto
+Двусторонняя стрелка	Double arrow
+Линия	Line
+Маркер	Highlighter
+Звезда	Star
+Треугольник	Triangle
+Ромб	Diamond
+Слои	Layers
+В этой области нет слоёв.	No layers in this area.
+Скрытие	Redaction
+Закреплён · часть мазка можно стереть ластиком (E)	Locked · use the eraser (E) to remove part of a stroke
+Выбрать слой · Alt+↑/↓ меняет порядок	Select layer · Alt+↑/↓ to reorder
+ · закреплён	 · locked
+Перетащить слой	Drag to reorder
+Размытие кистью	Blur brush
+Авто · Найти и закрыть личные данные	Auto · Find and hide personal information
+Показать названия инструментов	Show tool names
+Свернуть до значков	Show icons only
+Свернуть	Collapse
+Размыть	Blur
+Фигуры	Shapes
+Заливка	Fill
+Двойная	Double
+Ластик (E)\nСтирает мазки или целые объекты. Чёрная заливка останется.	Eraser (E)\nErases strokes or entire objects. Black boxes stay in place.
+Размытие, заливка и автопоиск личных данных	Blur, fill or find personal information
+Фигуры · 	Shapes ·\s
+\nВарианты · нажмите на уголок, ПКМ или →	\nMore tools · click the corner, right-click or press →
+\nДля личных данных используйте чёрную заливку.	\nUse a solid black box for sensitive information.
+Учебный снимок	Practice screenshot
+Тяните к вершине   ·   Ctrl + C для возврата	Drag toward the peak   ·   Ctrl + C to return
+Снимок 	Screenshot\s
+Сохранить копию в «Избранное»	Save a copy to Favorites
+Сохранить как… (Ctrl+Shift+S)	Save as… (Ctrl+Shift+S)
+Копировать в урок (Ctrl+C)	Copy to lesson (Ctrl+C)
+Копировать (Ctrl+C)	Copy (Ctrl+C)
+Свернуть окно	Minimize
+Развернуть	Maximize
+Восстановить	Restore
+Закрыть (Esc)	Close (Esc)
+Отменить (Ctrl+Z)	Undo (Ctrl+Z)
+Повторить (Ctrl+Y или Ctrl+Shift+Z)	Redo (Ctrl+Y or Ctrl+Shift+Z)
+Слои · наведите на строку, чтобы найти объект на снимке	Layers · hover over a row to locate it on the screenshot
+Заполнить	Fill
+Ещё оттенки	More colors
+Уменьшить размер	Decrease size
+Выбрать следующий размер	Next size
+Диаметр ластика от 1 до 256 пикселей	Eraser diameter from 1 to 256 pixels
+Увеличить размер	Increase size
+Удалить стрелки, линии, фигуры и текст целиком	Remove entire arrows, lines, shapes and text
+Стереть кисть, маркер и размытие. На месте размытия станет виден снимок.	Erase brush, highlighter and blur strokes. Erasing blur reveals the original image.
+Объекты	Objects
+Мазки	Strokes
+Слабо	Low
+Средне	Medium
+Сильно	High
+Размытие · 	Blur ·\s
+Вид объекта	Object type
+Фон подписи	Text background
+Изменить подпись (Enter)	Edit text (Enter)
+Удалить объект (Delete)	Delete object (Delete)
+Вписать снимок в окно (Ctrl+0)	Fit to window (Ctrl+0)
+Изменения не сохранены. 	Unsaved changes.\s
+Не удалось подтвердить сохранение всех правок. 	Couldn’t confirm that all changes were saved.\s
+Закрыть редактор и потерять правки?	Close the editor and discard your changes?
+Чёрная заливка защищена	Black boxes are protected
+Стирание раскроет детали	Erasing reveals details
+ПКМ по объекту — действия	Right-click an object for options
+Дважды щёлкните, чтобы изменить текст.	Double-click to edit text.
+Потяните за линию или за конец стрелки.	Drag the line or an arrow endpoint.
+При перемещении прежнее место откроется.	Moving this will reveal the area underneath.
+Потяните за угол, чтобы изменить размер.	Drag a corner to resize.
+Обведите область. Двойной щелчок снимает заливку.	Drag to cover an area. Double-click to remove the cover.
+Для личных данных выберите заливку правой кнопкой мыши.	Right-click and choose Fill for personal information.
+Enter завершает ввод. Shift+Enter добавляет строку.	Enter to finish. Shift+Enter for a new line.
+Выделите область, которую хотите оставить.	Select the area to keep.
+E — стереть часть мазка. Ctrl+Z — отменить мазок.	E to erase part of a stroke. Ctrl+Z to undo it.
+Зажмите Shift перед рисованием для круга или квадрата.	Hold Shift before drawing for a circle or square.
+Чтобы выбрать другой объект, нажмите Ctrl и щёлкните по нему.	Ctrl+click to select a different object.
+Удалить целиком	Erase whole objects
+Кисть, маркер и размытие	Brush, highlighter and blur
+Выделите область обрезки	Select an area to crop
+Двойной щелчок снимает заливку	Double-click to remove the cover
+Перемещение откроет прежнее место	Moving reveals what’s underneath
+Рамка	Outline
+Изменить вид · 	Change type ·\s
+Убрать фон подписи	Remove text background
+Добавить фон подписи	Add text background
+Размер подписи	Text size
+Диаметр размытия	Blur diameter
+Толщина линии	Line width
+Подпись этого размера не помещается.	Text won’t fit at this size.
+Удалить из избранного и оставить в снимках	Remove from Favorites and keep in Screenshots
+Добавить в избранное	Add to Favorites
+В избранном	In Favorites
+Дождитесь окончания сохранения и копирования	Wait for saving and copying to finish
+Не удалось размыть область.	Couldn’t blur this area.
+Изменить текст	Edit text
+Оставить контур	Outline only
+Развернуть стрелку	Reverse arrow
+На слой выше	Move up one layer
+На слой ниже	Move down one layer
+Снять скрытие	Remove redaction
+Удалить	Delete
+Подпись не помещается. Сократите текст или нажмите Esc и выберите меньший размер.	Text won’t fit. Shorten it or press Esc and choose a smaller size.
+Подпись не помещается. Выберите меньший размер.	Text won’t fit. Choose a smaller size.
+Жду окончания сохранения и копирования… Esc — отмена	Waiting for saving and copying… Esc to cancel
+Распознаю текст на устройстве… Esc — отмена	Recognizing text on this device… Esc to cancel
+Распознано частично. Проверьте снимок вручную. Скрыто областей — 	Some text wasn’t recognized. Review the screenshot. Areas hidden —\s
+Ничего не распознано для скрытия. Проверьте снимок вручную	Nothing found to hide. Check the screenshot carefully
+Скрыто областей — 	Areas hidden —\s
+. Проверьте результат. Двойной щелчок вернёт исходный фрагмент.	. Review the result. Double-click to reveal an area.
+Распознавание отменено. Проверьте снимок вручную	Recognition canceled. Check the screenshot carefully
+Ошибка распознавания. Проверьте снимок вручную.	Recognition failed. Check the screenshot carefully.
+Скопировано в буфер обмена	Copied to clipboard
+Не удалось скопировать. Повторите Ctrl+C.	Couldn’t copy. Press Ctrl+C to try again.
+Копия изменена или удалена. Нажмите звезду, чтобы сохранить новую.	The copy was changed or removed. Click the star to save a new one.
+Добавлено в избранное	Added to Favorites
+Удалено из избранного	Removed from Favorites
+Сохранено и скопировано	Saved and copied
+PNG сохранён. Повторите копирование через Ctrl+C.	PNG saved. Press Ctrl+C to copy again.
+Не удалось изменить избранное. Для повтора нажмите звезду.	Couldn’t update Favorites. Click the star to retry.
+Не удалось сохранить под новым именем. Для повтора нажмите Ctrl+Shift+S.	Couldn’t save with the new name. Press Ctrl+Shift+S to retry.
+Не удалось сохранить PNG. Повторите Ctrl+S или выберите другую папку.	Couldn’t save the PNG. Press Ctrl+S to retry or choose another folder.
+Пустое выделение	Empty selection
+Распознавание недоступно	Text recognition unavailable
+Распознана только часть экрана	Only part of the screen was recognized
+Текст на мониторе не найден	No text found on this display
+Распознаю текст…	Reading text…
+Распознавание недоступно. Проверь языки Windows.	Text recognition unavailable. Check Windows language packs.
+Распознавание завершилось не для всех языков	Some languages couldn’t be recognized
+QR-код	QR code
+Выделить всё	Select all
+Доступные языки	Available languages
+На устройстве   	On this device\s\s\s
+Распознана часть текста	Some text wasn’t recognized
+QR-код не найден	No QR code found
+Не удалось прочитать QR-код	Couldn’t read the QR code
+В этом месте не найден текст	No text found here
+Не удалось выделить текст в этом диапазоне.	Couldn’t select text in this range.
+Распознавание недоступно. Для поиска по фото протяни Alt+ПКМ.	Text recognition unavailable. Hold Alt and right-drag to search by image.
+Распознана часть текста. Для поиска по фото протяни Alt+ПКМ.	Some text wasn’t recognized. Hold Alt and right-drag to search by image.
+Распознана только часть текста. Попробуйте выделить его точнее.	Only part of the text was recognized. Try selecting the text more precisely.
+Не удалось создать снимок	Couldn’t capture screenshot
+Буфер недоступен. Попробуй ещё раз.	Clipboard unavailable. Try again.
+Копировать	Copy
+Найти	Search
+Настроить перевод	Set up translation
+Перевести	Translate
+Перевести на этом ПК	Translate on this PC
+Google получит выделенный текст	The selected text will be sent to Google
+Поиск Google отключён в локальном режиме	Google Search is off in local mode
+Открыть	Open
+Написать	Email
+Открыть в приложении по умолчанию?	Open in the default app?
+Ссылка недоступна	Link unavailable
+Выбери фрагмент до 4500 символов.	Select up to 4,500 characters.
+Онлайн-перевод отключён в локальном режиме	Online translation is off in local mode
+В локальном режиме Google Объектив отключён	Google Lens is off in local mode
+Ошибка фрагмента   	Selection error\s\s\s
+Искать	Search
+Очистить	Clear
+Нужен фрагмент в формате PNG.	Select a PNG image.
+Знакомство со ScreenPick	Welcome to ScreenPick
+Найти в Google…	Search Google…
+Найти в Google	Search Google
+Быстрый запуск	Quick setup
+Как начать запись	How to start recording
+Горячие клавиши	Keyboard shortcuts
+Запускать вместе с Windows	Start with Windows
+Работать без Google	Work without Google
+Вернуться к уроку	Back to lesson
+Начать	Start
+ScreenPick · Кадр	ScreenPick · Frame
+Не удалось затемнить кадр	Couldn’t dim the frame
+Сеанс не запущен	Session hasn’t started
+Кадр недоступен	Frame unavailable
+Изменилось расположение экранов	Display layout changed
+Изменился размер экрана	Display size changed
+Недоступен кадр	Frame unavailable
+Локальный режим	Local mode
+Google Объектив	Google Lens
+Поиск	Search
+В локальном режиме сеть отключена	Network access is off in local mode
+Не удалось открыть Google	Couldn’t open Google
+Снимок	Screenshot
+Запись видео	Screen recording
+Google Объектив · предмет или область	Google Lens · object or area
+Искать весь экран в Google Объективе	Search the whole screen with Google Lens
+Выделить текст	Select text
+Перевести экран через Google	Translate screen with Google
+Найти в Google (Enter)	Search Google (Enter)
+Найти…	Search…
+Запрос Google	Google search query
+Настройки	Settings
+Записать весь экран	Record full screen
+Назад	Back
+Вернуться к строке (Esc)	Back to search (Esc)
+Вернуться к строке	Back to search
+Изменить ширину	Resize
+Не удалось загрузить страницу	Page failed to load
+Повторить	Retry
+Google Картинки	Google Images
+Для NVIDIA NVENC выберите область на одном экране.	Select an area on one display for NVIDIA NVENC.
+FFmpeg не запустился.	FFmpeg failed to start.
+MP4 без звука. Записать дорожку не удалось.	Silent MP4. Couldn’t save the audio track.
+MP4 без звука. Проверьте дорожку в той же папке — 	Silent MP4. Check the audio track in the same folder —\s
+Потеряна часть звуковой дорожки.	Part of the audio track was lost.
+NVIDIA NVENC не запустился. Проверьте драйвер и FFmpeg с поддержкой WGC.	NVIDIA NVENC failed to start. Check your driver and use FFmpeg with WGC support.
+Запись завершилась раньше. Сохранена доступная часть.	Recording ended early. The available portion was saved.
+Не удалось снять экран	Couldn’t capture screen
+FFmpeg не найден	FFmpeg not found
+Выдели область от 16 × 16 пикселей	Select at least 16 × 16 pixels
+Запись прервана. Проверь файл в 	Recording interrupted. Check the file in\s
+Запись звука компьютера прервалась	System audio recording interrupted
+Записывается звук компьютера	Recording system audio
+Запись микрофона прервалась	Microphone recording interrupted
+Записывается микрофон	Recording microphone
+Без звука	No audio
+Нет звука\nкомпьютера	No system\naudio
+Микрофон\nнедоступен	Microphone\nunavailable
+Запись недоступна	Recording unavailable
+Откройте «Настройки → Запись видео».	Open Settings → Screen recording.
+В Windows нет компонентов записи видео	Windows media components are missing
+Как включить	How to enable
+Расположение экранов изменилось. Выдели область ещё раз.	Display layout changed. Select the area again.
+Для NVIDIA NVENC нужен FFmpeg с поддержкой WGC. Команда установки: 	NVIDIA NVENC requires FFmpeg with WGC support. Install with\s
+Для NVIDIA NVENC выберите область на одном экране или отключите этот режим в настройках.	For NVIDIA NVENC, select an area on one display or turn it off in Settings.
+Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».	Recording audio requires Windows media components. Turn off audio or open Settings → Screen recording.
+Папка видео недоступна	Video folder unavailable
+Весь экран	Full screen
+Отменить запись	Cancel recording
+ScreenPick · Запись экрана	ScreenPick · Screen recording
+Отменить отсчёт	Cancel countdown
+Через {0} с	In {0} s
+Экран отключён или изменил положение. Запись отменена.	Display disconnected or moved. Recording canceled.
+Остановить запись	Stop recording
+Запуск	Startup
+Остановить и сохранить	Stop and save
+Сохраняю	Saving
+Видео сохранено	Video saved
+Запись не начата	Recording didn’t start
+Windows не смогла начать запись	Windows couldn’t start recording
+Запись экрана	Screen recording
+Сохраняю видео…	Saving video…
+ScreenPick уже запущен. Откройте настройки и нажмите Ctrl+Q, затем запустите ScreenPick из меню «Пуск».	ScreenPick is already running. Open Settings and press Ctrl+Q, then start ScreenPick from the Start menu.
+Сначала закройте CircleSnip через настройки.	Quit CircleSnip from Settings first.
+Не удалось открыть панель. Попробуйте ещё раз.	Couldn’t open the toolbar. Try again.
+ScreenPick · Снимки PrtSc	ScreenPick · PrtSc screenshots
+Не удалось прочитать настройки. Проверьте доступ к файлу настроек и откройте ScreenPick снова.	Couldn’t read settings. Check access to the settings file and reopen ScreenPick.
+Не удалось показать снимок	Couldn’t show screenshot
+ScreenPick готов	ScreenPick is ready
+   ·   Сделать снимок	   ·   Take screenshot
+Изображение PNG|*.png	PNG image|*.png
+Выберите новое имя файла с расширением .png.	Choose a new filename ending in .png.
+Выберите папку с полным путём.	Choose a folder with an absolute path.
+Содержимое буфера обмена изменилось.	Clipboard contents changed.
+Не сохранено и не скопировано	Couldn’t save or copy
+Не удалось сохранить PNG	Couldn’t save PNG
+Не удалось скопировать	Couldn’t copy
+Копия в «Избранном»	Copy in Favorites
+Исходный PNG сохранён	Original PNG saved
+PNG сохранён	PNG saved
+Снимок скопирован в буфер	Screenshot copied to clipboard
+Снимок доступен до выхода	Screenshot available until you quit
+Их можно восстановить в разделе «Снимки». 	You can recover them in Screenshots.\s
+Есть снимки с ошибками сохранения или копирования. 	Some screenshots couldn’t be saved or copied.\s
+Отказаться от незавершённых операций и продолжить?	Discard pending changes and continue?
+. Отказаться от незавершённых операций для этого снимка?	. Discard pending changes to this screenshot?
+ScreenPick · Ошибка сохранения или копирования	ScreenPick · Save or copy failed
+Действия доступны в разделе «Снимки»	More options in Screenshots
+Сохранить как…	Save as…
+Отказаться…	Discard…
+Открыть в редакторе или перетащить	Open in editor or drag
+Открепить	Unpin
+Закрепить до использования	Pin until used
+Не удалось открыть редактор	Couldn’t open the editor
+Попробуйте открыть снимок ещё раз.	Try opening the screenshot again.
+Не удалось перетащить. Откройте снимок в редакторе.	Couldn’t drag. Open the screenshot in the editor.
+Неподдерживаемый формат аудиоустройства: 	Unsupported audio device format —\s
+Неподдерживаемые параметры аудио: 	Unsupported audio settings —\s
+Windows запретила доступ к микрофону. Разрешите его в «Параметры → Конфиденциальность → Микрофон» или выключите микрофон на панели записи.	Windows blocked microphone access. Allow it in Settings → Privacy → Microphone or turn off the microphone on the recording toolbar.
+Не найдено устройство воспроизведения для записи звука компьютера.	No playback device found for recording system audio.
+Микрофон не найден. Подключите его или выключите микрофон на панели записи.	No microphone found. Connect one or turn it off on the recording toolbar.
+Не удалось проверить аудиоустройства Windows.	Couldn’t check Windows audio devices.
+Не удалось открыть 	Couldn’t open the\s
+микрофон	microphone
+звук компьютера	system audio output
+Запись звука прервалась.	Audio recording interrupted.
+Не удалось запустить запись звука: превышено время ожидания.	Audio recording timed out before it could start.
+Запись звука компьютера прервалась.	System audio recording interrupted.
+Запись микрофона прервалась.	Microphone recording interrupted.
+Google отключён в настройках приватности.	Google is off in Privacy settings.
+Google отключён до выхода из ScreenPick.	Google is off until you quit ScreenPick.
+Google отключён для этого приложения.	Google is off for this app.
+Выбран перевод на этом ПК.	On-device translation is selected.
+Загружается локальный перевод.	Downloading offline translation.
+Скачайте языки для перевода без интернета.	Download languages for offline translation.
+Закрыть	Close
+Перевести через Google	Translate with Google
+Перевести экран на этом ПК	Translate screen on this PC
+Настроить перевод на этом ПК	Set up translation on this PC
+Перевожу на этом ПК…	Translating on this PC…
+Отменить	Cancel
+Для локального перевода нужен русский или английский текст	On-device translation requires Russian or English text
+Нет строк для перевода	No text to translate
+Проверьте текст. Поддерживаются русский и английский	Check the text. Russian and English are supported
+Фрагмент слишком длинный для перевода	Text too long to translate
+Истекло время ожидания	Request timed out
+Google отклонил запрос. Повторите позже	Google declined the request. Try again later
+Google не вернул перевод	Google returned no translation
+Google не ответил вовремя	Google timed out
+Google вернул неполные фрагменты	Google returned incomplete results
+Локальный перевод не завершён	On-device translation incomplete
+Не удалось запустить перевод	Couldn’t start translation
+Часть текста осталась без перевода	Some text wasn’t translated
+Перевод недоступен	Translation unavailable
+Выбрано	Selected
+Перевод экрана	Screen translation
+Оригинал	Original
+Перевод	Translation
+Русский	Russian
+Язык перевода	Target language
+Весь текст	All text
+Действия с переводом	Translation options
+Остановить перевод	Stop translation
+Повторить пропущенное	Retry missing text
+Скрыть перевод экрана	Hide screen translation
+Состояние перевода	Translation status
+Язык перевода: 	Target language —\s
+Копировать выделение или весь текст	Copy selection or all text
+Копировать оригинал	Copy original
+Копировать перевод	Copy translation
+К экрану	On screen
+Перевожу экран	Translating screen
+Есть пропуски	Some text missing
+. Остановить перевод.	. Stop translation.
+. Повторить пропущенное.	. Retry missing text.
+Часть перевода доступна во всём тексте	See All text for the rest of the translation
+Часть перевода доступна во всём тексте. 	See All text for the rest of the translation.\s
+Исходный текст	Original text
+Исходные строки и перевод	Original and translated lines
+Экран 	Display\s
+Экран не найден. Откройте панель ещё раз.	Display not found. Reopen the toolbar.
+Параметры	Options
+Звук компьютера — всё, что звучит на устройстве вывода по умолчанию, включая другие приложения	System audio includes everything playing on your default output device, including other apps
+Микрофон по умолчанию	Default microphone
+ (вкл.)	 (on)
+ (выкл.)	 (off)
+Звук компьютера, 	System audio,\s
+включён	on
+выключен	off
+Микрофон, 	Microphone,\s
+Компьютер + микрофон	System + mic
+Звук компьютера	System audio
+Микрофон	Microphone
+Переполнение очереди звука. Часть аудио пропущена.	Audio queue full. Some audio was skipped.
+Windows не удалось подготовить запись H.264. 	Windows couldn’t set up H.264 recording.\s
+Не удалось захватить кадр.	Couldn’t capture frame.
+Windows не удалось сохранить видео.	Windows couldn’t save the video.
+Не удалось перевести фразу. Проверьте язык и исходный текст.	Couldn’t translate the phrase. Check the language and original text.
+Не удалось перевести на ПК. Проверьте языки в разделе «Поиск и перевод».	Couldn’t translate on this PC. Check the languages under Search & translation.
+Перевод остановлен	Translation stopped
+Для следующего снимка откройте ScreenPick через «Пуск».	Open ScreenPick from Start to take your next screenshot.
+Для следующего снимка снова откройте ScreenPick.exe.	Run ScreenPick.exe again to take your next screenshot.
+Автозапуск недоступен в Windows	Can’t start ScreenPick with Windows
+Выделение области	Select an area
+Весь рабочий стол	Entire desktop
+Выделение текста	Select text
+Назначьте выделение области в разделе «Клавиши».	Set a shortcut for selecting an area under Shortcuts.
+Открыть захват	Open capture panel
+Начать работу	Get started
+Поиск отключён. Перевод работает на этом ПК.	Search is off. Translations run on this PC.
+Поиск отключён. Для перевода скачайте языки в разделе «Поиск и перевод».	Search is off. Download languages under Search & translation to translate offline.
+При поиске Google получит запрос или изображение.	When you search, Google receives your query or image.
+Перевод работает на этом ПК.	Translations run on this PC.
+При онлайн-переводе — текст.	Online translation sends text to Google.
+Редактор	Editor
+Запись	Record
+К настройке	Set up
+Закрыть уроки	Close lessons
+Далее	Next
+Настройка	Setup
+Выбор можно изменить в настройках ScreenPick.	You can change these options in ScreenPick settings.
+Укажите на вершину	Point to the peak
+Сделайте снимок	Take a screenshot
+Зажмите Shift и обведите гору левой кнопкой. В редакторе проведите стрелку к вершине.	Hold Shift and drag around the mountain. In the editor, draw an arrow pointing to the peak.
+Обведите вершину левой кнопкой мыши. Когда отпустите кнопку, появится миниатюра.	Drag around the peak with the left mouse button. Release to see a thumbnail.
+Открыть редактор	Open editor
+Снять вершину	Capture the peak
+Ctrl + C вернёт результат в урок.	Press Ctrl + C to return to the lesson with your edits.
+Стандартное сочетание — Win + Shift + S.	The default shortcut is Win + Shift + S.
+Урок	Lesson
+из	of
+Учебный поиск. Фото и запросы остаются на ПК.	Practice search. Photos and queries stay on this PC.
+Экран, микрофон и звук не записываются.	This lesson doesn’t record your screen or audio.
+Учебный режим не меняет буфер Windows.	This lesson leaves the Windows clipboard unchanged.
+Открыт	Open
+Поиск вне уроков отключён.	Search is off outside this lesson.
+Редактор закрыт. Предыдущий снимок не изменился.	Editor closed. Your previous screenshot is unchanged.
+Снимок из редактора	Edited screenshot
+Снимок готов	Screenshot ready
+Результат на миниатюре. Можете вставить его в сообщение или перейти к работе с текстом.	The thumbnail shows your edits. Paste it into a message or move on to text.
+Перетащите миниатюру в сообщение или нажмите Ctrl + V.	Drag the thumbnail into the message or press Ctrl + V.
+Вставить в сообщение	Paste into message
+Щёлкните по миниатюре, чтобы открыть редактор.	Click the thumbnail to open the editor.
+Редактировать снимок	Edit screenshot
+Отпустите здесь	Drop here
+Отпустите миниатюру над кнопкой «Вставить в сообщение».	Drop the thumbnail on “Paste into message”.
+Текст скопирован	Text copied
+Нажмите Ctrl + V, чтобы вставить его в учебное сообщение.	Press Ctrl + V to paste it into the practice message.
+Вставить	Paste
+Учебное сообщение	Practice message
+Теперь добавьте стрелку на этот же снимок.	Now add an arrow to this screenshot.
+Так можно вставить результат в чат или документ.	You can paste into a chat or document the same way.
+Учебное сообщение никуда не отправляется.	This practice message stays on your PC.
+Для поиска щёлкните правой кнопкой по горе.	Right-click the mountain to search.
+Удерживайте кнопку мыши и обведите фрагмент.	Hold the mouse button and drag to select an area.
+Область выделена	Area selected
+Чтобы сразу открыть редактор, удерживайте Shift при выделении.	Hold Shift while selecting an area to open the editor right away.
+Где увидеть северное сияние?	Where to see the northern lights
+Поиск по области	Search an area
+Обведите гору левой кнопкой мыши. Google Lens ищет похожие изображения по выделенному фрагменту.	Drag around the mountain with the left mouse button. Google Lens finds images similar to the selected area.
+Выбрать гору	Select the mountain
+Этот же поиск можно запустить одним щелчком правой кнопки по предмету.	You can also right-click an object to search for it.
+Поиск по всему экрану	Search the entire screen
+Перевести экран	Translate screen
+Настройки запуска	Startup options
+Искать в Google	Search Google
+Найти похожие	Find similar images
+Показать пример поиска по вершине	Try a visual search for the peak
+Поиск в один клик	One-click search
+По картинке · Google Lens	By image · Google Lens
+По словам · Google	By text · Google
+Наберите «северное сияние» и нажмите Enter.	Type “northern lights” and press Enter.
+Щёлкните правой кнопкой по вершине горы.	Right-click the mountain peak.
+Поиск доступен только в уроке.	Search is available only in this lesson.
+Вне урока фрагмент сразу уйдёт в Google. Ctrl + ПКМ покажет рамку до отправки.	Outside this lesson, the image goes straight to Google. Ctrl + right-click to preview it first.
+Введите запрос и нажмите Enter.	Type a query and press Enter.
+Северное сияние	Northern lights
+Пример поиска Google  ·  Visit Norway	Sample Google result  ·  Visit Norway
+На севере Норвегии сияние можно увидеть в окрестностях Тромсё и на Лофотенских островах.	In northern Norway, you can see the northern lights near Tromsø and on the Lofoten Islands.
+Запрос готов	Query ready
+При обычном поиске здесь появятся результаты Google. В уроке запрос остаётся на компьютере.	You’ll see Google results here when you search. In this lesson, your query stays on your PC.
+К выделению	Back to selection
+Пример про сияние	Try the example
+Попробовать Google Lens	Try Google Lens
+Для поиска по фото щёлкните по вершине правой кнопкой.	Right-click the peak to search by image.
+Вне урока Google получит только текст запроса, когда вы нажмёте Enter или кнопку поиска.	Outside this lesson, pressing Enter or clicking Search sends only the query text to Google.
+Похожие фотографии	Similar photos
+Google Lens  ·  пример по всему экрану	Google Lens  ·  Full-screen example
+Google Lens  ·  пример по фрагменту	Google Lens  ·  Selected area example
+Нажмите на фото, чтобы рассмотреть его.	Click a photo to enlarge it.
+Денали на закате	Denali at sunset
+Массив Аннапурна	Annapurna massif
+Денали с высоты	Denali from above
+Esc, чтобы свернуть	Esc to close
+Поиск по словам	Search by text
+Вне урока Google получит снимок того экрана, где открыта панель. Сначала проверьте, нет ли на нём личных данных.	Outside this lesson, Google receives a screenshot of the display with the toolbar. Check for personal details first.
+Вне урока фрагмент сразу уйдёт в Google. Ctrl + правая кнопка позволит проверить рамку до отправки.	Outside this lesson, the image goes straight to Google. Ctrl + right-click to preview it first.
+Проверьте рамку	Check the selection
+Обведите нужную область заново или нажмите «Искать». В уроке откроется пример выдачи.	Drag to make a new selection or click “Search” to see sample results.
+Отмена	Cancel
+Здесь нет текста. Попробуйте выделить надпись внизу фото.	No text here. Try the words at the bottom of the photo.
+Текст с картинки	Text from an image
+Проведите по словам Northern lights или щёлкните по одному из них.	Drag across “Northern lights” or click a single word.
+В обычном захвате щёлкните правой кнопкой по слову. Для всего текста выберите «Выделить текст» и нажмите Ctrl + A.	During capture, right-click a word to select it. To select all text, choose “Select text” and press Ctrl + A.
+Перевод на фото	English → Russian
+Нажмите «Оригинал» над переводом на фото.	Click “Original” above the translation.
+Оригинал на фото	Original text
+Нажмите «Перевести», чтобы вернуть перевод поверх фото.	Click “Translate” to see the translation on the photo again.
+К фото	Back to photo
+Весь кадр	Entire image
+Языки для перевода на этом ПК установлены.	Offline translation languages are installed on this PC.
+При онлайн-переводе Google получит текст. Для перевода на ПК можно скачать языки.	Online translation sends text to Google. Download languages to translate on this PC instead.
+Google отключён. Для перевода на ПК скачайте языки в разделе «Поиск и перевод».	Google is off. Download languages under Search & translation to translate on this PC.
+В уроке показан заранее подготовленный перевод.	This lesson uses a sample Russian translation.
+Текст выделен	Text selected
+Нажмите «Копировать» над надписью. Затем вставьте текст в учебное сообщение.	Click “Copy” above the text. Then paste it into the practice message.
+С клавиатуры — Ctrl + C, затем Ctrl + V.	Press Ctrl + C, then Ctrl + V.
+Google отключён. Здесь доступен учебный пример поиска.	Google is off. You can still try a sample search here.
+Запишите фрагмент	Record an area
+Выберите звук и выделите область мышью.	Choose audio, then drag to select an area.
+Весь звук с основного устройства вывода Windows, включая другие приложения.	All sound from your default Windows output device, including other apps.
+Записать гору	Record the peak
+После выбора области начнётся отсчёт. У вас будет три секунды на отмену.	The countdown starts when you select an area. You have three seconds to cancel.
+Выделите область не меньше 16 × 16 пикселей.	Select an area of at least 16 × 16 pixels.
+Учебная запись	Practice recording
+Нажмите «Остановить» у таймера.\nСтандартное сочетание для записи — Win + Shift + R.	Click “Stop” next to the timer.\nThe default recording shortcut is Win + Shift + R.
+Обратный отсчёт	Countdown
+У вас есть три секунды, чтобы отменить старт и изменить область или звук.	You have three seconds to cancel and change the area or audio.
+Звук компьютера и микрофон	System audio and microphone
+Остановить	Stop
+Старт через {0} с	Starting in {0} s
+Старт отменён	Recording canceled
+Запись остановлена	Recording stopped
+В обычной записи MP4 появится в папке «Видео → ScreenPick», если вы не выбрали другую.	ScreenPick saves recordings as MP4 files in Videos → ScreenPick unless you choose another folder.
+Чтобы найти вещь из видео, поставьте его на паузу, откройте панель ScreenPick и щёлкните по вещи правой кнопкой.	To search for an object in a video, pause it, open the ScreenPick panel and right-click the object.
+В следующий раз откройте панель и обведите нужную область.	Next time, open the panel and drag to select an area.
+Учебная запись не создаёт файл.	This lesson doesn’t save a video file.
+Не удалось сохранить настройки	Couldn't save settings
+Настройки не сохранены	Settings not saved
+Проверьте доступ к файлу и свободное место на диске.	Check file permissions and available disk space.
+Дождитесь загрузки перевода или отмените её в разделе «Поиск и перевод».	Wait for the language pack to finish downloading or cancel it in Search & translation.
+Завершите запись, сохранение снимка или редактирование.	Finish recording, saving your screenshot or editing before you quit.
+Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска.	Quit ScreenPick? Shortcuts will stop working until you open it again.
+Выйти из ScreenPick?	Quit ScreenPick?
+Клавиши	Shortcuts
+Снимки	Screenshots
+Поиск и перевод	Search & translation
+Приватность	Privacy
+Интерфейс	Appearance
+Обновления	Updates
+Первый запуск	Getting started
+Обучение	Tutorials
+Панель и эффекты	Toolbar and effects
+Тема	Theme
+Светлая	Light
+Тёмная	Dark
+Анимации	Animations
+Свет по краям экрана	Screen edge glow
+Яркость кромки	Edge brightness
+Заменить другую версию ScreenPick в автозагрузке?	Replace the other version of ScreenPick in Windows startup?
+Заменить CircleSnip на ScreenPick при входе в Windows? Старая копия останется на диске.	Start ScreenPick instead of CircleSnip when you sign in? The old copy will stay on your PC.
+Не удалось изменить автозагрузку.\n	Couldn't change the startup setting.\n
+Запускать при входе в Windows	Start when I sign in to Windows
+ScreenPick работает в фоне без значка в трее.	ScreenPick runs in the background without a system tray icon.
+Нет доступа к автозагрузке Windows.	Can't access Windows startup settings.
+или	or
+Приложение для снимков	Screenshot app
+ScreenPick по умолчанию	Use ScreenPick by default
+Выделить область	Select an area
+Снять весь рабочий стол	Capture the entire desktop
+Начать или остановить запись	Start or stop recording
+Дополнительное сочетание	Extra shortcut
+Ещё одна клавиша области	Second area shortcut
+Использовать горячие клавиши	Enable keyboard shortcuts
+Нажмите на сочетание, чтобы изменить его.	Click a shortcut to change it.
+Настройте клавиши и включите их, когда будете готовы.	Set up your shortcuts and turn them on when you're ready.
+Не удалось подключить клавиши. Попробуйте ещё раз.	Couldn't enable shortcuts. Try again.
+ уже занято. Выберите другое сочетание.	 is already in use. Choose another shortcut.
+ недоступно в Windows. Выберите другое сочетание.	 is unavailable in Windows. Choose another shortcut.
+Вернуть 	Restore\s
+Убрать сочетание	Remove shortcut
+записи видео	screen recording
+выделения текста	text selection
+снимка	screenshots
+Назначить сочетание для 	Set a shortcut for\s
+Назначить · 	Set ·\s
+Удалить сочетание для 	Remove the shortcut for\s
+Убрать · 	Remove ·\s
+Назначить	Set
+Назначить сочетание	Set shortcut
+Изменить сочетание · 	Change shortcut ·\s
+Работает и при выключенных горячих клавишах.	Works even when keyboard shortcuts are off.
+Запись недоступна. Сочетание остаётся у Windows.	Recording is unavailable. Windows keeps this shortcut.
+Сочетание недоступно. Назначьте другое.	This shortcut is unavailable. Choose another one.
+Добавьте Ctrl, Alt или Win. Отдельно можно назначить PrtSc или F-клавишу.	Add Ctrl, Alt or Win. You can use PrtSc or a function key on its own.
+{0} уже назначено для действия «{1}».	{0} is already assigned to “{1}”.
+Поменять местами	Swap
+Перенести сюда	Move here
+Нажмите клавиши…	Press keys…
+Esc отменит ввод. Backspace уберёт сочетание.	Press Esc to cancel or Backspace to remove the shortcut.
+Выбрать папку…	Choose folder…
+Захват	Capture
+Снимать интерфейс ScreenPick	Include the ScreenPick interface
+Вызовите панель ещё раз, чтобы выделить её, окно поиска или настройки.	Open the toolbar again to capture it, the search window or settings.
+После выделения	After selecting an area
+Сначала открыть редактор	Open the editor first
+Копирование и сохранение вручную. Для одного снимка удерживайте Shift при выделении.	Copy and save manually. To edit just one screenshot, hold Shift while selecting.
+Сохранять PNG вместе с копированием	Save a PNG when copying
+Папка для снимков	Screenshots folder
+Создавать подпапки по приложениям	Create a subfolder for each app
+Сохранять правки отдельной копией	Save edits as a separate copy
+Миниатюра	Thumbnail
+Время показа	Show for
+Выкл.	Off
+ с	 s
+Угол экрана	Screen corner
+Справа внизу	Bottom right
+Слева внизу	Bottom left
+Справа вверху	Top right
+Слева вверху	Top left
+Пропускать клики сквозь миниатюру	Let clicks pass through the thumbnail
+Миниатюру нельзя будет открыть или перетащить.	You won't be able to open or drag the thumbnail.
+Звук в новых записях	Audio for new recordings
+В запись попадёт весь звук с основного устройства вывода Windows.	Record all sound from the default Windows output device.
+Микрофон, выбранный в Windows по умолчанию.	Use the default microphone in Windows.
+Видео	Video
+Частота кадров	Frame rate
+Показывать курсор в видео	Show the pointer in recordings
+NVIDIA NVENC · экспериментально	NVIDIA NVENC · experimental
+Аппаратная запись одного экрана или области на нём. Нужны NVIDIA с NVENC и FFmpeg с захватом WGC.	Hardware encoding for one display or part of it. Requires NVIDIA NVENC and FFmpeg with WGC support.
+Папка для видео	Recordings folder
+Монитор под курсором	Display under the pointer
+Запись начнётся через 3 секунды.	Recording starts in 3 seconds.
+Компоненты записи	Recording components
+Открыть компоненты	Open features
+Мультимедиа Windows	Windows media features
+Нужны для записи со звуком. В Windows N установите Media Feature Pack и перезапустите компьютер.	Required to record audio. On Windows N, install the Media Feature Pack and restart your PC.
+Копировать команду	Copy command
+Скопировано	Copied
+FFmpeg для записи без звука	FFmpeg for silent recordings
+. Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin.	. Without WinGet, put ffmpeg.exe in %ProgramFiles%\FFmpeg\bin.
+Где показывать результаты	Results position
+Слева	Left
+Справа	Right
+Загружать Google с первой буквы	Load Google when I start typing
+Google загрузится в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска.	Google loads in the background. Your query is sent when you press Enter or click Search.
+Пауза до повторного поиска	Delay before searching again
+ мс	 ms
+После изменения границ фрагмента.	After you resize the selection.
+Копирование текста	Copying text
+Сверять похожие буквы с приложением	Check similar letters against the app's text
+Помогает отличать кириллицу от латиницы, если приложение даёт доступ к тексту.	Helps tell Cyrillic and Latin letters apart when the app provides access to its text.
+Доступ к Google	Google access
+Всегда работать без Google	Always work without Google
+Поиск и онлайн-перевод отключатся. Для перевода на ПК установите языки в разделе «Поиск и перевод».	Disables search and online translation. To translate offline, install languages in Search & translation.
+Отключить Google до выхода из ScreenPick	Disable Google until I quit ScreenPick
+Снимки откроются в редакторе, где вы решите, что сохранить или скопировать. Видео сохранится на диск.	Screenshots open in the editor so you can choose what to save or copy. Videos are saved to disk.
+Постоянные ограничения	App restrictions
+Добавить приложение…	Add app…
+Приложения без Google	Apps without Google
+Если вызвать панель в одном из этих приложений, обращения к Google отключатся на всех мониторах.	Opening the toolbar in any of these apps blocks Google requests on all displays.
+Добавить	Add
+Текущее окно	Current window
+Убрать	Remove
+Убрать 	Remove\s
+Пока ни одно приложение не добавлено.	No apps added yet.
+Выберите приложение	Choose an app
+Приложения (*.exe)|*.exe	Apps (*.exe)|*.exe
+Когда Google включён	When Google is enabled
+При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Google Переводчик получает текст только при выборе онлайн-перевода.	Image search sends your selection to Google. Full-screen search sends a screenshot of the display with the toolbar. Google Translate receives text only when you choose online translation.
+Поиск прямо с экрана	Search your screen
+Попробуйте Google Lens и ещё пять уроков.\nВ уроках фото и запросы остаются на ПК.	Try Google Lens and five more lessons.\nIn lessons, photos and searches stay on this PC.
+Попробовать на фото	Try a photo
+Настроить клавиши	Set up shortcuts
+Быстрые действия	Quick actions
+Открыть панель	Open the toolbar
+Снимок области	Capture an area
+Протянуть ЛКМ	Left-click and drag
+ПКМ на слове	Right-click a word
+Найти в Google Lens	Search with Google Lens
+Протянуть ПКМ	Right-click and drag
+Вне урока Google получит выделенный фрагмент.	Outside lessons, Google receives your selection.
+Изменить выбор в Windows	Change in Windows
+Выбрать в Windows	Choose in Windows
+Windows открывает снимки экрана в ScreenPick.	Windows opens screenshots in ScreenPick.
+Чтобы открывать ScreenPick из других приложений, выберите его для MS-SCREENCLIP в Windows.	To open ScreenPick from other apps, set it as the default for MS-SCREENCLIP in Windows.
+Откройте «Приложения по умолчанию» в Windows и выберите ScreenPick для MS-SCREENCLIP.	Open Default apps in Windows and choose ScreenPick for MS-SCREENCLIP.
+Доступно обновление ScreenPick до 	ScreenPick update available:\s
+Обновления, доступна версия 	Updates, new version:\s
+Настройки · Доступна версия 	Settings · New version:\s
+Не удалось открыть ссылку в браузере.	Couldn't open the link in your browser.
+. Открыть 	. Open\s
+ в браузере	 in your browser
+Что нового	What's new
+Посмотреть изменения на GitHub	View changes on GitHub
+Проверять обновления раз в сутки	Check for updates daily
+При открытии этого раздела ScreenPick всегда проверяет версию.	ScreenPick also checks for updates every time you open this page.
+Напоминать об этой версии	Remind me about this version
+Если отключить, уведомление появится со следующей версией.	If you turn this off, you'll be notified when the next version is available.
+Скачайте ZIP с GitHub и распакуйте его в новую папку.	Download the ZIP from GitHub and extract it to a new folder.
+Ещё от Krusofiya	More from Krusofiya
+Проверить обновления	Check for updates
+сегодня в 	today at\s
+dd.MM.yyyy в HH:mm	yyyy-MM-dd HH:mm
+Версия 	Version\s
+ установлена	 installed
+Настройки и сочетания клавиш сохранены.	Your settings and shortcuts have been saved.
+Всё актуально	You're up to date
+  ·  Проверено 	  ·  Checked\s
+Переносная версия	Portable version
+Последняя проверка 	Last checked\s
+Обновления ещё не проверялись.	Haven't checked for updates yet.
+Обновить и перезапустить	Update and restart
+Открыть на GitHub	Open on GitHub
+Доступна версия 	New version:\s
+Сейчас установлена версия 	You're using version\s
+. Настройки сохранятся.	. Your settings will be kept.
+  ·  Доступен новый ZIP	  ·  New ZIP available
+Обновление отложено	Update postponed
+Дождитесь загрузки языков в разделе «Поиск и перевод».	Wait for the language pack to finish downloading in Search & translation.
+Остановите запись или дождитесь сохранения снимка и закройте редактор.	Stop recording or wait for your screenshot to finish saving, then close the editor.
+Ищем обновления…	Checking for updates…
+  ·  Проверено сегодня в 	  ·  Checked today at\s
+Вышла новая версия. Нажмите «Обновить и перезапустить», чтобы установить её.	A new version is available. Click “Update and restart” to install it.
+Скачиваем 	Downloading\s
+После установки ScreenPick откроется снова.	ScreenPick will reopen after installation.
+Восстановление снимков доступно в разделе «Снимки».	You can recover screenshots in Screenshots.
+Файл обновления не прошёл проверку. Скачайте его ещё раз.	The update file failed verification. Download it again.
+Не удалось связаться с GitHub. Повторите попытку позже.	Couldn't reach GitHub. Try again later.
+Установка отменена.	Installation canceled.
+Попробуйте ещё раз или скачайте установщик с GitHub.	Try again or download the installer from GitHub.
+Не удалось проверить наличие новых версий.	Couldn't check for new versions.
+Не удалось обновить ScreenPick	Couldn't update ScreenPick
+Не удалось проверить обновления	Couldn't check for updates
+Повторить проверку	Check again
+Осталась версия 	Still on version\s
+Русский ↔ Английский	Russian ↔ English
+Загрузка языков	Downloading languages
+Переводить на этом ПК	Translate on this PC
+ Пока действует ограничение, перевод выполняется на этом ПК.	 Translation runs on this PC while this restriction is in effect.
+Если выключить, текст получит Google. Ограничения в разделе «Приватность» действуют всегда.	Turning this off sends text to Google. Your privacy settings always apply.
+Переводить на	Translate into
+Английский	English
+Разрешить перевод через Google	Allow Google Translate
+ Этот выбор действует вне локального режима.	 This setting applies outside offline mode.
+При онлайн-переводе распознанный текст получит Google. Ограничения в разделе «Приватность» действуют всегда.	Online translation sends recognized text to Google. Your privacy settings always apply.
+Скачать и включить	Download and enable
+ · Русский ↔ Английский	 · Russian ↔ English
+Отменяем загрузку…	Canceling download…
+Проверяем перевод в обе стороны…	Testing translation in both directions…
+Загрузка · 	Downloading ·\s
+Языки установлены. Для перевода на ПК интернет не нужен.	Languages installed. You can translate on this PC without an internet connection.
+ МБ для загрузки, около 600 МБ на диске. После установки перевод работает без интернета.	 MB to download, about 600 MB on disk. Translation works offline after installation.
+Продолжить загрузку	Resume download
+Готовые файлы сохранились. Скачаем только недостающие.	Verified files are saved. Only missing files will be downloaded.
+Загрузка прервалась. Проверьте подключение.	Download interrupted. Check your connection.
+Один из файлов не прошёл проверку.	A file failed verification.
+Не удалось записать пакет. Проверьте свободное место и доступ к папке.	Couldn't save the pack. Check disk space and folder permissions.
+Не удалось запустить перевод. Проверьте наличие Visual C++ Redistributable x64.	Couldn't start translation. Make sure Visual C++ Redistributable x64 is installed.
+Сначала остановите перевод.	Stop translation first.
+Удалить русский и английский языки с этого ПК? Их можно скачать снова.	Remove Russian and English from this PC? You can download them again later.
+Файлы заняты. Попробуйте удалить пакет ещё раз.	Files are in use. Try removing the pack again.
+Нет доступа к папке перевода.	Can't access the translation folder.
+Настройки ScreenPick	ScreenPick settings
+VPN с обходом белых списков по всей России	VPN for everyday browsing, at home or abroad
+Календарь и учёт расходов на Android	Calendar and expense tracker for Android
+Выйти из ScreenPick	Quit ScreenPick
+Выйти из ScreenPick (Ctrl+Q)	Quit ScreenPick (Ctrl+Q)
+Доступно обновление	Update available
+Разделы настроек	Settings sections
+Повторить сохранение настроек	Try saving settings again
+Настройки не сохранены. Проверьте доступ к файлу и свободное место на диске.	Settings not saved. Check file permissions and available disk space.
+Повторить анимацию кромки	Replay the edge animation
+Закрыть настройки	Close settings
+Запуск…	Starting…

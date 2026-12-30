@@ -151,18 +151,18 @@ sealed partial class Motion {
             ui.SelectMode("translate");
             var setup=(WrapPanel)ui.tips.Children.OfType<Border>().Single().Child;
             PanelCheck(ui.translationWork==null && !ui.CanRetryTranslation && !ui.translateScreenRequested &&
-                setup.Children.OfType<TextBlock>().Single().Text.Contains("приватности") &&
-                setup.Children.OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Настроить перевод"),
+                setup.Children.OfType<TextBlock>().Single().Text.Contains(Ui.T("Google отключён в настройках приватности.")) &&
+                setup.Children.OfType<Button>().Any(b=>AutomationProperties.GetName(b)==Ui.T("Настроить перевод")),
                 "offline screen must explain privacy and lead to the download");
             ui.RenderPanelFixture(artifact,"offline");
             ui.offline=false;
             ui.localSession=true;
             ui.ApplyPrivacy();
-            PanelCheck(ui.TranslationRestriction.Contains("до выхода"),"session message");
+            PanelCheck(ui.TranslationRestriction==Ui.T("Google отключён до выхода из ScreenPick."),"session message");
             ui.localSession=false;
             ui.sourceApp="Example";ui.localApps.Add("Example");
             ui.ApplyPrivacy();
-            PanelCheck(ui.TranslationRestriction.Contains("приложения") && ui.NeedsTranslationPack,"app restriction");
+            PanelCheck(ui.TranslationRestriction==Ui.T("Google отключён для этого приложения.") && ui.NeedsTranslationPack,"app restriction");
             ui.localApps.Clear();
             ui.ApplyPrivacy();
             PanelCheck(ui.translationWork==null && ui.translationSetup && ui.CanRetryTranslation,
@@ -222,7 +222,7 @@ sealed partial class Motion {
                 var before=ui.TranslationPanelBounds;
                 ui.SetTranslationPanelOverflow(true);
                 PanelCheck(ui.TranslationPanelBounds==before &&
-                    AutomationProperties.GetHelpText(ui.translationDetailsButton).Contains("Часть"),
+                    AutomationProperties.GetHelpText(ui.translationDetailsButton)==Ui.T("Часть перевода доступна во всём тексте"),
                     "overflow must be visible without expanding the toolbar");
 #endif
                 ui.translationWork=null;
@@ -240,7 +240,7 @@ sealed partial class Motion {
             ui.RenderPanelFixture(artifact,"details");
 #if !TRANSLATION_PANEL_BEFORE
             var field=ui.translationDetailsField;
-            PanelCheck(ui.translationDetailsLabel.Text=="К экрану" && ui.translationDetailsButton.Tag==null &&
+            PanelCheck(ui.translationDetailsLabel.Text==(Ui.Russian?"К экрану":"On screen") && ui.translationDetailsButton.Tag==null &&
                 field.ContextMenu.Items.Count==2 && field.ContextMenu.Template==ui.host.FindResource("TranslationMenu"),
                 "details must have an unambiguous exit and themed context menu");
             PanelCheck(field!=null && answers.All(answer=>field.Text.Contains(answer)) &&
@@ -283,6 +283,7 @@ sealed partial class Motion {
             }
             ui.RenderPanelFixture(artifact,"compact");
             CheckPanelPaperBoundaries();
+            ui.CheckPhotoCaptions();
             Console.WriteLine("PASS stable toolbar, accessible controls, details selection, peek, four scales and two displays");
 #else
             ui.translationDetails=false;
@@ -294,6 +295,87 @@ sealed partial class Motion {
     }
 
 #if !TRANSLATION_PANEL_BEFORE
+    void CheckPhotoCaptions(){
+        foreach(string tone in new[]{"dark","light","dusk"}){
+            bool dark=tone=="dark";
+            ForgetTranslation();
+            var visual=new DrawingVisual();
+            var words=new List<OcrWord>();
+            var paper=dark?new LinearGradientBrush(Color.FromRgb(20,35,64),Color.FromRgb(76,90,105),0):
+                tone=="dusk"?new LinearGradientBrush(Color.FromRgb(110,120,140),Color.FromRgb(175,186,207),0):
+                new LinearGradientBrush(Colors.White,Color.FromRgb(168,185,197),0);
+            var ink=dark?Brushes.White:Brushes.Black;
+            using(var g=visual.RenderOpen()){
+                g.DrawRectangle(paper,null,new Rect(0,0,1200,720));
+                g.DrawRectangle(ink,null,new Rect(520,270,250,160));
+                g.DrawRectangle(ink,null,new Rect(302,322,3,10));
+                foreach(string text in new[]{"West","coast"}){
+                    var line=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+                        new Typeface("Segoe UI"),44,ink,1);
+                    var at=new Point(words.Count==0?176:326,300);
+                    g.DrawText(line,at);
+                    words.Add(new OcrWord{Text=text,Bounds=line.BuildGeometry(at).Bounds,Line=1});
+                }
+            }
+            var image=new RenderTargetBitmap(1200,720,96,96,PixelFormats.Pbgra32);
+            image.Render(visual);image.Freeze();
+            var area=Rect.Union(words[0].Bounds,words[1].Bounds);
+            var block=new OcrSelection.Block{Text="West coast",Bounds=area,RowHeight=area.Height,Rows=1,Words=words};
+            var blocks=new List<OcrSelection.Block>{block};
+            SetPanelFixture(image,words,1.25);
+            var prepared=new CaptionBatch();
+            var display=PanelPixels;
+            var pending=new string[blocks.Count];
+            bool cancelled=false;
+            try{prepared.Prepare(image,display,blocks,pending,new CancellationToken(true));}
+            catch(OperationCanceledException){cancelled=true;}
+            PanelCheck(cancelled && prepared.Ready.Count==0,"cancelled photo sampled");
+            System.Threading.Tasks.Task.Run(()=>prepared.Prepare(image,display,blocks,pending,CancellationToken.None)).GetAwaiter().GetResult();
+            PanelCheck(prepared.Ready[block].Caption!=null && prepared.Ready[block].Caption.IsFrozen,"missing or mutable caption on "+tone);
+            var scratch=prepared.Small;
+            captions=prepared;
+            ShowTranslation(blocks,new[]{"Берег"},"ru");
+            var style=translationStyles[block];
+            var card=translationCards[block].Card;
+            if(SystemParameters.HighContrast){
+                PanelCheck(style.Caption==null && !(card.Background is ImageBrush),"high contrast lost the panel");
+                continue;
+            }
+            PanelCheck(style==prepared.Ready[block] && card.Background is ImageBrush && ((TextBlock)card.Child).Foreground==ink,"caption contrast or worker result lost");
+            var patch=style.Caption;
+            var bounds=style.CaptionPixels;
+            int w=patch.PixelWidth,h=patch.PixelHeight;
+            var region=new Int32Rect((int)bounds.Left,(int)bounds.Top,w,h);
+            var pixels=new int[w*h];var original=new int[w*h];
+            image.CopyPixels(region,original,w*4,0);
+            patch.CopyPixels(pixels,w*4,0);
+            int marker=(326-region.Y)*w+303-region.X;
+            PanelCheck(PixelDistance(pixels[marker],original[marker])==0,"icon between words was erased");
+            int removed=0,ghosts=0;
+            for(int i=0;i<pixels.Length;i++){
+                if(PixelDistance(original[i],pixels[i])>200)removed++;
+                if(i%w+region.X<295 && (dark?CaptionLight(pixels[i])>110:CaptionLight(pixels[i])<(tone=="dusk"?110:140)))ghosts++;
+            }
+            PanelCheck(removed>400 && ghosts==0,"old ink remains or the original changed");
+            var extended=View(Rect.Union(bounds,new Rect(520,320,30,10)));
+            PanelCheck(!CaptionFits(style,extended),"unreadable text beyond the original line");
+            ShowTranslation(blocks,new[]{"Западное побережье страны"},"ru");
+            var longer=translationCards[block];
+            PanelCheck(translationStyles[block].Caption==patch && (longer.Bounds.Right<=View(new Point(520,320)).X ||
+                !(longer.Card.Background is ImageBrush)),
+                "extended label lost its contrast or regenerated the patch");
+            ShowTranslation(blocks,new[]{"Берег"},"ru");
+            PeekTranslation(true);PeekTranslation(false);
+            PanelCheck(((ImageBrush)translationCards[block].Card.Background).ImageSource==patch,"peek regenerated the patch");
+            ForgetTranslation(true);
+            PanelCheck(scratch!=null && captions.Small==scratch && translationStyles.Count==0,"language change discarded scratch space or kept old labels");
+            ForgetTranslation();
+            PanelCheck(captions.Small==null && captions.Large==null && captions.Pixels==0 && captions.Ready.Count==0 &&
+                translationStyles.Count==0,"caption buffer survived close");
+        }
+        Console.WriteLine("PASS gradient captions, old ink, icon, contrast beyond source, peek and cleanup");
+    }
+
     static void CheckPanelPaperBoundaries(){
         foreach(bool dark in new[]{false,true}){
             var visual=new DrawingVisual();

@@ -417,6 +417,15 @@ internal static class HybridOcrTest {
         }
         Func<string,float,PaddleLine> raster=(s,score)=>new PaddleLine(leading.Bounds,leading.Bounds,
             s.Select((c,i)=>new PaddleGlyph(c.ToString(),i,i,i+1,i,i+1,i==0?score:1)).ToArray());
+        var heading=Word("Iights");heading.PeerText="lights";heading.Bounds=new Rect(0,0,393,161);
+        Check(OcrAgreement.TranslationPeer(heading,2) && !OcrAgreement.TranslationPeer(heading,1) &&
+            OcrAgreement.ConfirmedTranslationPeer(heading,raster("lights",.995f)) &&
+            !OcrAgreement.ConfirmedTranslationPeer(heading,raster("lights",.96f)) &&
+            !OcrAgreement.ConfirmedTranslationPeer(heading,raster("Iights",1)),"Ambiguous initial in a large heading");
+        foreach(string code in new[]{"Input","Install","Image","IDevice","Iabel2","I-abc","Iog.txt","IO","Ieft/next"}){
+            heading.Text=code;heading.PeerText="l"+code.Substring(1);
+            Check(!OcrAgreement.TranslationPeer(heading,3),"Reinterpreted a large identifier "+code);
+        }
         Check(OcrAgreement.ConfirmedTranslationPeer(leading,raster("Online",.99f)) &&
             !OcrAgreement.ConfirmedTranslationPeer(leading,raster("Online",.95f)) &&
             !OcrAgreement.ConfirmedTranslationPeer(leading,raster("Outline",1)),"Weak or disagreeing zero evidence");

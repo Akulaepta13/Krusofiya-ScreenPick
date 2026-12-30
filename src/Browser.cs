@@ -32,7 +32,7 @@ sealed partial class Motion {
             DestroyWindow(window.Handle);
         }
         internal async Task Start(Motion owner,string path){
-            if(Handle==IntPtr.Zero)throw new InvalidOperationException("Окно поиска недоступно");
+            if(Handle==IntPtr.Zero)throw new InvalidOperationException(Ui.T("Окно поиска недоступно"));
             starting=new BrowserSession(owner,this);
             var session=starting;
             await session.Start(Handle,path);

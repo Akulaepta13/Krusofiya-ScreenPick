@@ -37,24 +37,24 @@ sealed partial class Motion {
     void IntroOptions(StackPanel rows,Window view,Action openShortcuts){
         var card=FeatureCard(rows,true);
         ((Viewbox)card.FindName("symbolBox")).Visibility=Visibility.Collapsed;
-        ((TextBlock)card.FindName("headline")).Text="Поиск прямо с экрана";
-        ((TextBlock)card.FindName("details")).Text="Попробуйте Google Lens и ещё пять уроков.\nФото и запросы останутся на этом ПК.";
+        ((TextBlock)card.FindName("headline")).Text=Ui.T("Поиск прямо с экрана");
+        ((TextBlock)card.FindName("details")).Text=Ui.T("Попробуйте Google Lens и ещё пять уроков.\nВ уроках фото и запросы остаются на ПК.");
         var practice=(Button)card.FindName("primary");
         var keysButton=(Button)card.FindName("secondary");
-        SetAction(practice,"Попробовать на фото",Tabler.Play);
-        SetAction(keysButton,"Настроить клавиши",Tabler.Keyboard);
+        SetAction(practice,Ui.T("Попробовать на фото"),Tabler.Play);
+        SetAction(keysButton,Ui.T("Настроить клавиши"),Tabler.Keyboard);
         practice.Click+=delegate{Guide(view);};
         keysButton.Click+=delegate{openShortcuts();};
-        var help=Group(rows,"Быстрые действия");
+        var help=Group(rows,Ui.T("Быстрые действия"));
         int row=shortcuts.Live(ShortcutMap.Area) && (keys==null || keys.Bound(ShortcutMap.Area))?ShortcutMap.Area:ShortcutMap.Extra;
         if(shortcuts.Live(row) && (keys==null || keys.Bound(row))){
             int action=row==ShortcutMap.Extra?shortcuts.ExtraAction:ShortcutMap.Area;
-            string title=new[]{"Открыть панель","Снять весь рабочий стол","Выделить текст","Запись видео"}[action];
+            string title=new[]{Ui.T("Открыть панель"),Ui.T("Снять весь рабочий стол"),Ui.T("Выделить текст"),Ui.T("Запись видео")}[action];
             Pair(help,title,Chord(shortcuts.Keys[row].Replace("PrintScreen","PrtSc").Split('+')));
         }
-        Pair(help,"Снимок области",Chord("Протянуть ЛКМ"));
-        Pair(help,"Выделение текста",Chord("ПКМ на слове"));
-        if(!privateMode)Pair(help,"Найти в Google Lens",Chord("Alt","Протянуть ПКМ"),"Выделенная область сразу отправится в Google.");
+        Pair(help,Ui.T("Снимок области"),Chord(Ui.T("Протянуть ЛКМ")));
+        Pair(help,Ui.T("Выделение текста"),Chord(Ui.T("ПКМ на слове")));
+        if(!privateMode)Pair(help,Ui.T("Найти в Google Lens"),Chord("Alt",Ui.T("Протянуть ПКМ")),Ui.T("Вне урока Google получит выделенный фрагмент."));
     }
     void SetStatus(Border card,string title,string description,Geometry icon,bool busy=false){
         var headline=(TextBlock)card.FindName("headline");

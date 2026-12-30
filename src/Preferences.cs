@@ -27,8 +27,8 @@ sealed partial class Motion {
         if(preferences!=null)
             ((FrameworkElement)preferences.FindName("saveWarning")).Visibility=failed?Visibility.Visible:Visibility.Collapsed;
         else if(failed){
-            if(host.IsVisible)Notice("Не удалось сохранить настройки");
-            else Shots.Status("Настройки не сохранены","Проверьте доступ к файлу и свободное место на диске.");
+            if(host.IsVisible)Notice(Ui.T("Не удалось сохранить настройки"));
+            else Shots.Status(Ui.T("Настройки не сохранены"),Ui.T("Проверьте доступ к файлу и свободное место на диске."));
         }
     }
     bool SettingsMotion { get { return animate.IsChecked==true && SystemParameters.ClientAreaAnimation; } }
@@ -106,14 +106,14 @@ sealed partial class Motion {
         Action quit=delegate{
             if(!view.IsHitTestVisible || installingUpdate)return;
             if(translationDownload!=null){
-                MessageBox.Show(view,"Дождитесь загрузки перевода или отмените её в разделе «Поиск и перевод».","ScreenPick");
+                MessageBox.Show(view,Ui.T("Дождитесь загрузки перевода или отмените её в разделе «Поиск и перевод»."),"ScreenPick");
                 return;
             }
             if(BusyForUpdate()){
-                MessageBox.Show(view,"Завершите запись, сохранение снимка или редактирование.","ScreenPick");
+                MessageBox.Show(view,Ui.T("Завершите запись, сохранение снимка или редактирование."),"ScreenPick");
                 return;
             }
-            string prompt=snipKeys || shortcut!=""?"Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска.":"Выйти из ScreenPick?";
+            string prompt=snipKeys || shortcut!=""?Ui.T("Выйти из ScreenPick? Горячие клавиши отключатся до следующего запуска."):Ui.T("Выйти из ScreenPick?");
             if(MessageBox.Show(view,prompt,
                 "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes &&
                 Shots.ConfirmExit(view)){
@@ -161,23 +161,24 @@ sealed partial class Motion {
             if(host.IsVisible && !closed && !closingPanel)input.Focus();
         };
         ListBoxItem keyboardItem=null;
-        var names=new[]{"Клавиши","Снимки","Запись видео","Поиск и перевод","Приватность","Интерфейс","Обновления","Первый запуск"};
+        var names=new[]{Ui.T("Клавиши"),Ui.T("Снимки"),Ui.T("Запись видео"),Ui.T("Поиск и перевод"),Ui.T("Приватность"),Ui.T("Интерфейс"),Ui.T("Обновления"),Ui.T("Первый запуск")};
         var paths=new[]{Tabler.Keyboard,Tabler.Photo,Tabler.Video,Tabler.Language,
             Tabler.ShieldCheck,Tabler.Adjustments,Tabler.Refresh,Tabler.Movie};
         bool lessons=guideVisits<2;
-        if(!lessons)names[IntroSection]="Обучение";
+        if(!lessons)names[IntroSection]=Ui.T("Обучение");
         for(int i=0;i<names.Length;i++){
             var icon=Tabler.Symbol(paths[i],24);
             icon.Margin=new Thickness(0,0,10,0);
             icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,new Binding("Foreground"){
                 RelativeSource=new RelativeSource(RelativeSourceMode.FindAncestor,typeof(ListBoxItem),1)});
-            var item=new ListBoxItem {Tag=i,Content=new StackPanel{Orientation=Orientation.Horizontal,
-                Children={icon,new TextBlock{Text=names[i],VerticalAlignment=VerticalAlignment.Center}}}};
+            var content=new DockPanel{LastChildFill=false,Children={
+                icon,new TextBlock{Text=names[i],TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center}}};
+            var item=new ListBoxItem {Tag=i,Content=content};
             if(i==0)keyboardItem=item;
             if(i==UpdatesSection){
                 var dot=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=new Thickness(10,0,0,0),Visibility=Visibility.Collapsed};
                 dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty,"Accent");
-                ((StackPanel)item.Content).Children.Add(dot);
+                content.Children.Add(dot);
                 view.RegisterName("updateDot",dot);
                 view.RegisterName("updatesItem",item);
             }
@@ -330,15 +331,15 @@ sealed partial class Motion {
     }
     void AppearanceOptions(Panel rows,Button replay,Action play){
         var sections=rows;
-        rows=Group(rows,"Панель и эффекты");
+        rows=Group(rows,Ui.T("Панель и эффекты"));
         string[] themes={"system","light","dark"};
-        Choice(rows,"Тема",new[]{"Windows","Светлая","Тёмная"},Array.IndexOf(themes,theme),i=>{
+        Choice(rows,Ui.T("Тема"),new[]{"Windows",Ui.T("Светлая"),Ui.T("Тёмная")},Array.IndexOf(themes,theme),i=>{
             theme=themes[i];ReadTheme();PreferencePalette(preferences,lightTheme,SystemParameters.HighContrast);play();
         });
         Action refresh=null;
-        Switch(rows,"Анимации",animate.IsChecked==true,b=>{Shots.Animate=b;animate.IsChecked=b;refresh();});
-        var edge=Switch(rows,"Свет по краям экрана",color,b=>{color=b;refresh();});
-        var brightness=RangeOption(rows,"Яркость кромки",15,115,5,(int)Math.Round(intensity*100),
+        Switch(rows,Ui.T("Анимации"),animate.IsChecked==true,b=>{Shots.Animate=b;animate.IsChecked=b;refresh();});
+        var edge=Switch(rows,Ui.T("Свет по краям экрана"),color,b=>{color=b;refresh();});
+        var brightness=RangeOption(rows,Ui.T("Яркость кромки"),15,115,5,(int)Math.Round(intensity*100),
             n=>Math.Round(n/1.15)+"%",n=>{intensity=n/100.0;play();});
         refresh=delegate{
             bool moving=SettingsMotion;
@@ -350,7 +351,7 @@ sealed partial class Motion {
             play();
         };
         refresh();
-        StartupOption(Group(sections,"Запуск"));
+        StartupOption(Group(sections,Ui.T("Запуск")));
     }
     const string runPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string runCommand="\""+Assembly.GetExecutingAssembly().Location+"\" --background";
@@ -359,12 +360,12 @@ sealed partial class Motion {
             using(var run=Registry.CurrentUser.CreateSubKey(runPath)){
                 var entry=run.GetValue("ScreenPick");
                 if(entry!=null && !String.Equals(entry as string,runCommand,StringComparison.OrdinalIgnoreCase)){
-                    if(!enabled || MessageBox.Show(owner,"Заменить другую версию ScreenPick в автозагрузке?",
+                    if(!enabled || MessageBox.Show(owner,Ui.T("Заменить другую версию ScreenPick в автозагрузке?"),
                         "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return false;
                 }
                 var old=run.GetValue("CircleSnip") as string;
                 bool migrate=enabled && old!=null && old.EndsWith("\\CircleSnip.exe\" --background",StringComparison.OrdinalIgnoreCase);
-                if(migrate && MessageBox.Show(owner,"Заменить CircleSnip на ScreenPick при входе в Windows? Старая копия останется на диске.",
+                if(migrate && MessageBox.Show(owner,Ui.T("Заменить CircleSnip на ScreenPick при входе в Windows? Старая копия останется на диске."),
                     "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return false;
                 if(enabled)run.SetValue("ScreenPick",runCommand,RegistryValueKind.String);
                 else run.DeleteValue("ScreenPick",false);
@@ -372,7 +373,7 @@ sealed partial class Motion {
                 return true;
             }
         }catch(Exception ex){
-            MessageBox.Show(owner,"Не удалось изменить автозагрузку.\n"+ex.Message,"ScreenPick");
+            MessageBox.Show(owner,Ui.T("Не удалось изменить автозагрузку.\n")+ex.Message,"ScreenPick");
             return false;
         }
     }
@@ -390,9 +391,9 @@ sealed partial class Motion {
         bool accessible;
         bool active=CurrentStartup(out accessible);
         CheckBox box=null;
-        box=Switch(rows,"Запускать при входе в Windows",active,b=>{
+        box=Switch(rows,Ui.T("Запускать при входе в Windows"),active,b=>{
             if(SetStartup(preferences,b))active=b;else box.IsChecked=active;
-        },accessible?"ScreenPick работает в фоне без значка в трее.":"Нет доступа к автозагрузке Windows.");
+        },accessible?Ui.T("ScreenPick работает в фоне без значка в трее."):Ui.T("Нет доступа к автозагрузке Windows."));
         box.IsEnabled=accessible;
     }
     static WrapPanel Chord(params string[] names){
@@ -401,7 +402,7 @@ sealed partial class Motion {
             var key=new TextBlock{Text=name,FontSize=13.5,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
             var cap=new Border{Child=key,CornerRadius=new CornerRadius(8),Margin=new Thickness(5,2,0,2),
                 Padding=new Thickness(9,4,9,5),MinWidth=30};
-            if(name!="или"){
+            if(name!=Ui.T("или")){
                 cap.BorderThickness=new Thickness(1);
                 cap.SetResourceReference(Border.BorderBrushProperty,"Rule");
                 cap.SetResourceReference(Border.BackgroundProperty,"Hover");
@@ -415,15 +416,15 @@ sealed partial class Motion {
             var choice=new Button{VerticalAlignment=VerticalAlignment.Center};
             var hint=Detail("");
             DefaultCapture.Bind(preferences,choice,hint);
-            Pair(Group(rows,"Приложение для снимков"),"ScreenPick по умолчанию",choice,spacing:13).Children.Add(hint);
+            Pair(Group(rows,Ui.T("Приложение для снимков")),Ui.T("ScreenPick по умолчанию"),choice,spacing:13).Children.Add(hint);
         }
-        var groups=Group(rows,"Горячие клавиши");
-        var labels=new[]{"Выделить область","Снять весь рабочий стол","Выделить текст","Начать или остановить запись","Дополнительное сочетание","Ещё одна клавиша области"};
+        var groups=Group(rows,Ui.T("Горячие клавиши"));
+        var labels=new[]{Ui.T("Выделить область"),Ui.T("Снять весь рабочий стол"),Ui.T("Выделить текст"),Ui.T("Начать или остановить запись"),Ui.T("Дополнительное сочетание"),Ui.T("Ещё одна клавиша области")};
         var status=Detail("");
         status.Margin=new Thickness(9,0,9,9);
         Action refresh=null;
         CheckBox enabled=null;
-        enabled=Switch(groups,"Использовать горячие клавиши",snipKeys,on=>{
+        enabled=Switch(groups,Ui.T("Использовать горячие клавиши"),snipKeys,on=>{
             var next=shortcuts.Copy();next.Enabled=on;
             bool applied=ApplyShortcuts(next);
             enabled.IsChecked=snipKeys;
@@ -432,16 +433,16 @@ sealed partial class Motion {
                 status.Text=ShortcutFailure();
                 status.Visibility=Visibility.Visible;
             }
-        },"Нажмите на сочетание, чтобы изменить его.");
+        },Ui.T("Нажмите на сочетание, чтобы изменить его."));
         groups.Children.Add(status);
         refresh=delegate{
-            status.Text=snipKeys?"":"Настройте клавиши и включите их, когда будете готовы.";
+            status.Text=snipKeys?"":Ui.T("Настройте клавиши и включите их, когда будете готовы.");
             status.Visibility=snipKeys?Visibility.Collapsed:Visibility.Visible;
         };
         for(int i=0;i<ShortcutMap.Extra;i++)refresh+=ShortcutRow(groups,i,labels,()=>refresh());
         if(shortcuts.Keys[ShortcutMap.Second]!="")
             refresh+=ShortcutRow(groups,ShortcutMap.Second,labels,()=>refresh());
-        var more=Group(rows,"Дополнительное сочетание");
+        var more=Group(rows,Ui.T("Дополнительное сочетание"));
         refresh+=ShortcutRow(more,ShortcutMap.Extra,labels,()=>refresh());
         refresh();
     }
@@ -449,20 +450,20 @@ sealed partial class Motion {
         return key.Replace("PrintScreen","PrtSc").Replace("+"," + ");
     }
     string ShortcutFailure(){
-        if(keys==null || string.IsNullOrEmpty(keys.FailedKey))return "Не удалось подключить клавиши. Попробуйте ещё раз.";
-        return ShortcutLabel(keys.FailedKey)+(keys.LastError==1409?" уже занято. Выберите другое сочетание.":" недоступно в Windows. Выберите другое сочетание.");
+        if(keys==null || string.IsNullOrEmpty(keys.FailedKey))return Ui.T("Не удалось подключить клавиши. Попробуйте ещё раз.");
+        return ShortcutLabel(keys.FailedKey)+(keys.LastError==1409?Ui.T(" уже занято. Выберите другое сочетание."):Ui.T(" недоступно в Windows. Выберите другое сочетание."));
     }
     Action ShortcutRow(Panel rows,int index,string[] labels,Action refresh){
         bool extra=index==ShortcutMap.Extra;
         string name=labels[index],standard=ShortcutMap.Defaults[index];
         var entry=new Button{MinWidth=132,MaxWidth=207};
-        var reset=new Button{Content=Tabler.ButtonSymbol(Tabler.Refresh,16),ToolTip="Вернуть "+ShortcutLabel(standard)};
-        var remove=new Button{Content=Tabler.ButtonSymbol(Tabler.Close,12),ToolTip="Убрать сочетание"};
+        var reset=new Button{Content=Tabler.ButtonSymbol(Tabler.Refresh,16),ToolTip=Ui.T("Вернуть ")+ShortcutLabel(standard)};
+        var remove=new Button{Content=Tabler.ButtonSymbol(Tabler.Close,12),ToolTip=Ui.T("Убрать сочетание")};
         foreach(var b in new[]{reset,remove}){
             b.Width=36;b.Padding=new Thickness(0);b.Margin=new Thickness(5,0,0,0);
             b.Background=Brushes.Transparent;
         }
-        AutomationProperties.SetName(reset,"Вернуть "+ShortcutLabel(standard)+" · "+name);
+        AutomationProperties.SetName(reset,Ui.T("Вернуть ")+ShortcutLabel(standard)+" · "+name);
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Children={reset,entry,remove}};
         reset.Margin=new Thickness(0,0,5,0);
         var caption=Pair(rows,name,buttons,spacing:10);
@@ -471,7 +472,7 @@ sealed partial class Motion {
         var accept=new Button{MinHeight=32,Padding=new Thickness(9,3,9,3)};
         accept.SetResourceReference(Control.BackgroundProperty,"WaveAction");
         accept.SetResourceReference(Control.ForegroundProperty,"WaveActionInk");
-        var cancel=new Button{Content="Отмена",MinHeight=32,Padding=accept.Padding,Margin=new Thickness(5,0,0,0)};
+        var cancel=new Button{Content=Ui.T("Отмена"),MinHeight=32,Padding=accept.Padding,Margin=new Thickness(5,0,0,0)};
         var confirm=new WrapPanel{Margin=new Thickness(0,6,0,0),Children={accept,cancel}};
         caption.Children.Add(result);caption.Children.Add(confirm);
         bool listening=false;
@@ -487,12 +488,12 @@ sealed partial class Motion {
             confirm.Visibility=Visibility.Collapsed;
             string current=shortcuts.Keys[index];
             string title=extra?labels[shortcuts.ExtraAction]:name;
-            string purpose=shortcuts.ExtraAction==ShortcutMap.Video?"записи видео":
-                shortcuts.ExtraAction==ShortcutMap.Text?"выделения текста":"снимка";
-            AutomationProperties.SetName(entry,extra?"Назначить сочетание для "+purpose:"Назначить · "+title);
-            AutomationProperties.SetName(remove,extra?"Удалить сочетание для "+purpose:"Убрать · "+title);
+            string purpose=shortcuts.ExtraAction==ShortcutMap.Video?Ui.T("записи видео"):
+                shortcuts.ExtraAction==ShortcutMap.Text?Ui.T("выделения текста"):Ui.T("снимка");
+            AutomationProperties.SetName(entry,extra?Ui.T("Назначить сочетание для ")+purpose:Ui.T("Назначить · ")+title);
+            AutomationProperties.SetName(remove,extra?Ui.T("Удалить сочетание для ")+purpose:Ui.T("Убрать · ")+title);
             ((TextBlock)caption.Children[0]).Text=title;
-            string label=current==""?"Назначить":ShortcutLabel(current);
+            string label=current==""?Ui.T("Назначить"):ShortcutLabel(current);
             if(current==""){
                 entry.SetResourceReference(FrameworkElement.StyleProperty,"AssignShortcut");
                 entry.Content=label;
@@ -501,16 +502,16 @@ sealed partial class Motion {
                 entry.Content=new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center};
             }
             AutomationProperties.SetHelpText(entry,title+". "+label);
-            entry.ToolTip=current==""?"Назначить сочетание":"Изменить сочетание · "+label;
+            entry.ToolTip=current==""?Ui.T("Назначить сочетание"):Ui.T("Изменить сочетание · ")+label;
             remove.Visibility=current==""?Visibility.Collapsed:Visibility.Visible;
             reset.Visibility=standard!="" && current!=standard?Visibility.Visible:Visibility.Collapsed;
-            result.Text=extra?"Работает и при выключенных горячих клавишах.":"";
+            result.Text=extra?Ui.T("Работает и при выключенных горячих клавишах."):"";
             if(keys!=null && shortcuts.Live(index) && !keys.Bound(index))
-                result.Text=index==ShortcutMap.Video && !keys.VideoKey?"Запись недоступна. Сочетание остаётся у Windows.":"Сочетание недоступно. Назначьте другое.";
+                result.Text=index==ShortcutMap.Video && !keys.VideoKey?Ui.T("Запись недоступна. Сочетание остаётся у Windows."):Ui.T("Сочетание недоступно. Назначьте другое.");
             result.Visibility=result.Text==""?Visibility.Collapsed:Visibility.Visible;
         };
         Action<string> change=gesture=>{
-            if(gesture==null){result.Text="Добавьте Ctrl, Alt или Win. Отдельно можно назначить PrtSc или F-клавишу.";return;}
+            if(gesture==null){result.Text=Ui.T("Добавьте Ctrl, Alt или Win. Отдельно можно назначить PrtSc или F-клавишу.");return;}
             stop();
             int other=shortcuts.Owner(gesture);
             Action commit=delegate{
@@ -525,8 +526,8 @@ sealed partial class Motion {
             pending=commit;
             bool exchange=shortcuts.Keys[index]!="";
             string action=labels[other==ShortcutMap.Extra?shortcuts.ExtraAction:other];
-            result.Text=ShortcutLabel(gesture)+" уже назначено для действия «"+action+"».";
-            accept.Content=exchange?"Поменять местами":"Перенести сюда";
+            result.Text=string.Format(Ui.T("{0} уже назначено для действия «{1}»."),ShortcutLabel(gesture),action);
+            accept.Content=exchange?Ui.T("Поменять местами"):Ui.T("Перенести сюда");
             result.Visibility=confirm.Visibility=Visibility.Visible;
             accept.Focus();
         };
@@ -538,9 +539,9 @@ sealed partial class Motion {
             refresh();
             entry.Focus();listening=true;
             entry.SetResourceReference(FrameworkElement.StyleProperty,"Shortcut");
-            entry.Content="Нажмите клавиши…";
+            entry.Content=Ui.T("Нажмите клавиши…");
             reset.Visibility=remove.Visibility=Visibility.Collapsed;
-            result.Text="Esc отменит ввод. Backspace уберёт сочетание.";
+            result.Text=Ui.T("Esc отменит ввод. Backspace уберёт сочетание.");
             result.Visibility=Visibility.Visible;
             if(keys!=null)keys.Assigning=change;
         };
@@ -566,7 +567,7 @@ sealed partial class Motion {
     }
     void FolderOption(Panel rows,string name,string current,Action<string> set){
         var path=Detail(current);
-        var change=new Button{Content="Выбрать папку…",VerticalAlignment=VerticalAlignment.Center};
+        var change=new Button{Content=Ui.T("Выбрать папку…"),VerticalAlignment=VerticalAlignment.Center};
         AutomationProperties.SetName(change,name);
         change.Click+=delegate{
             using(var dialog=new Forms.FolderBrowserDialog{SelectedPath=path.Text,Description=name}){
@@ -577,95 +578,95 @@ sealed partial class Motion {
         Pair(rows,name,change,spacing:12).Children.Add(path);
     }
     void PictureOptions(Panel rows){
-        var capture=Group(rows,"Захват");
-        Switch(capture,"Снимать интерфейс ScreenPick",captureInterface,b=>captureInterface=b,
-            "Вызовите панель ещё раз, чтобы выделить её, окно поиска или настройки.");
-        var files=Group(rows,"После выделения");
-        Switch(files,"Сначала открыть редактор",editorFirst,b=>editorFirst=b,
-            "Копирование и сохранение вручную. Для одного снимка удерживайте Shift при выделении.");
-        var automatic=Switch(files,"Сохранять PNG вместе с копированием",!Shots.ClipboardOnly,b=>Shots.ClipboardOnly=!b);
-        FolderOption(files,"Папка для снимков",Shots.Folder,p=>Shots.Folder=p);
+        var capture=Group(rows,Ui.T("Захват"));
+        Switch(capture,Ui.T("Снимать интерфейс ScreenPick"),captureInterface,b=>captureInterface=b,
+            Ui.T("Вызовите панель ещё раз, чтобы выделить её, окно поиска или настройки."));
+        var files=Group(rows,Ui.T("После выделения"));
+        Switch(files,Ui.T("Сначала открыть редактор"),editorFirst,b=>editorFirst=b,
+            Ui.T("Копирование и сохранение вручную. Для одного снимка удерживайте Shift при выделении."));
+        var automatic=Switch(files,Ui.T("Сохранять PNG вместе с копированием"),!Shots.ClipboardOnly,b=>Shots.ClipboardOnly=!b);
+        FolderOption(files,Ui.T("Папка для снимков"),Shots.Folder,p=>Shots.Folder=p);
         var directory=files.Children[files.Children.Count-1];
-        var sort=Switch(files,"Создавать подпапки по приложениям",Shots.SortByApp,b=>Shots.SortByApp=b);
+        var sort=Switch(files,Ui.T("Создавать подпапки по приложениям"),Shots.SortByApp,b=>Shots.SortByApp=b);
         Action sync=delegate{
             sort.IsEnabled=directory.IsEnabled=!Shots.ClipboardOnly;
             sort.Opacity=directory.Opacity=Shots.ClipboardOnly && !SystemParameters.HighContrast?.55:1;
         };
         automatic.Click+=delegate{sync();};sync();
-        Switch(files,"Сохранять правки отдельной копией",Shots.SaveCopy,b=>Shots.SaveCopy=b);
+        Switch(files,Ui.T("Сохранять правки отдельной копией"),Shots.SaveCopy,b=>Shots.SaveCopy=b);
         Row(files,Shots.RecoveryOptions());
-        var thumb=Group(rows,"Миниатюра");
+        var thumb=Group(rows,Ui.T("Миниатюра"));
         FrameworkElement corner=null,pass=null;
         Action update=delegate{
             corner.IsEnabled=pass.IsEnabled=Shots.PreviewMs>0;
             corner.Opacity=pass.Opacity=Shots.PreviewMs>0 || SystemParameters.HighContrast?1:.55;
         };
-        RangeOption(thumb,"Время показа",0,10000,200,Shots.PreviewMs,n=>n==0?"Выкл.":(n/1000).ToString("0.#")+" с",
+        RangeOption(thumb,Ui.T("Время показа"),0,10000,200,Shots.PreviewMs,n=>n==0?Ui.T("Выкл."):(n/1000).ToString("0.#")+Ui.T(" с"),
             n=>{Shots.PreviewMs=n;update();});
-        corner=Choice(thumb,"Угол экрана",new[]{"Справа внизу","Слева внизу","Справа вверху","Слева вверху"},Shots.Corner,i=>Shots.Corner=i,
+        corner=Choice(thumb,Ui.T("Угол экрана"),new[]{Ui.T("Справа внизу"),Ui.T("Слева внизу"),Ui.T("Справа вверху"),Ui.T("Слева вверху")},Shots.Corner,i=>Shots.Corner=i,
             new[]{Tabler.ArrowDownRight,Tabler.ArrowDownLeft,Tabler.ArrowUpRight,Tabler.ArrowUpLeft});
-        pass=Switch(thumb,"Пропускать клики сквозь миниатюру",quiet,b=>quiet=b,"Миниатюру нельзя будет открыть или перетащить.");
+        pass=Switch(thumb,Ui.T("Пропускать клики сквозь миниатюру"),quiet,b=>quiet=b,Ui.T("Миниатюру нельзя будет открыть или перетащить."));
         update();
     }
     void VideoOptions(Panel rows){
-        var sound=Group(rows,"Звук в новых записях");
-        var system=Switch(sound,"Звук компьютера",soundSystem,b=>SetVideoSound(true,b),
-            "В запись попадёт весь звук с основного устройства вывода Windows.");
-        var mic=Switch(sound,"Микрофон",soundMic,b=>SetVideoSound(false,b),
-            "Микрофон, выбранный в Windows по умолчанию.");
+        var sound=Group(rows,Ui.T("Звук в новых записях"));
+        var system=Switch(sound,Ui.T("Звук компьютера"),soundSystem,b=>SetVideoSound(true,b),
+            Ui.T("В запись попадёт весь звук с основного устройства вывода Windows."));
+        var mic=Switch(sound,Ui.T("Микрофон"),soundMic,b=>SetVideoSound(false,b),
+            Ui.T("Микрофон, выбранный в Windows по умолчанию."));
 
-        var recording=Group(rows,"Видео");
-        Choice(recording,"Частота кадров",new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
-        Switch(recording,"Показывать курсор в видео",recordCursor,b=>recordCursor=b);
-        Switch(recording,"NVIDIA NVENC · экспериментально",videoNvenc,b=>videoNvenc=b,
-            "Аппаратная запись одного экрана или области на нём. Нужны NVIDIA с NVENC и FFmpeg с захватом WGC.");
-        FolderOption(recording,"Папка для видео",videoFolder,p=>videoFolder=p);
-        var how=Group(rows,"Быстрый запуск");
-        var full=new Button{Content="Записать весь экран",IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};
+        var recording=Group(rows,Ui.T("Видео"));
+        Choice(recording,Ui.T("Частота кадров"),new[]{"30 FPS","60 FPS"},videoFps==30?0:1,i=>videoFps=i==0?30:60);
+        Switch(recording,Ui.T("Показывать курсор в видео"),recordCursor,b=>recordCursor=b);
+        Switch(recording,Ui.T("NVIDIA NVENC · экспериментально"),videoNvenc,b=>videoNvenc=b,
+            Ui.T("Аппаратная запись одного экрана или области на нём. Нужны NVIDIA с NVENC и FFmpeg с захватом WGC."));
+        FolderOption(recording,Ui.T("Папка для видео"),videoFolder,p=>videoFolder=p);
+        var how=Group(rows,Ui.T("Как начать запись"));
+        var full=new Button{Content=Ui.T("Записать весь экран"),IsEnabled=!Recording,VerticalAlignment=VerticalAlignment.Center};
         refreshVideoOptions=delegate{
             system.IsChecked=soundSystem;
             mic.IsChecked=soundMic;
             full.IsEnabled=!Recording;
         };
         full.Click+=delegate{if(!Recording){ClosePrefs();RecordScreen();}};
-        Pair(how,"Монитор под курсором",full,"Запись начнётся через 3 секунды.");
+        Pair(how,Ui.T("Монитор под курсором"),full,Ui.T("Запись начнётся через 3 секунды."));
 
         if(!windowsVideoFailed && RegionVideo.MediaAvailable())return;
-        var help=Group(rows,"Компоненты записи");
-        var features=new Button{Content="Открыть компоненты"};
+        var help=Group(rows,Ui.T("Компоненты записи"));
+        var features=new Button{Content=Ui.T("Открыть компоненты")};
         features.Click+=delegate{OpenExternal("ms-settings:optionalfeatures");};
-        Pair(help,"Мультимедиа Windows",features,
-            "Нужны для записи со звуком. В Windows N установите Media Feature Pack и перезапустите компьютер.");
+        Pair(help,Ui.T("Мультимедиа Windows"),features,
+            Ui.T("Нужны для записи со звуком. В Windows N установите Media Feature Pack и перезапустите компьютер."));
         if(RegionVideo.FindEncoder()!=null)return;
-        var copy=new Button{Content="Копировать команду"};
+        var copy=new Button{Content=Ui.T("Копировать команду")};
         copy.Click+=delegate{
-            try{Clipboard.SetText(FfmpegCommand);copy.Content="Скопировано";}
-            catch(System.Runtime.InteropServices.COMException){copy.Content="Повторить";}
+            try{Clipboard.SetText(FfmpegCommand);copy.Content=Ui.T("Скопировано");}
+            catch(System.Runtime.InteropServices.COMException){copy.Content=Ui.T("Повторить");}
         };
-        Pair(help,"FFmpeg для записи без звука",copy,
-            FfmpegCommand+@". Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin.");
+        Pair(help,Ui.T("FFmpeg для записи без звука"),copy,
+            FfmpegCommand+Ui.T(@". Без WinGet положите ffmpeg.exe в %ProgramFiles%\FFmpeg\bin."));
     }
     void SearchOptions(Panel rows){
         TranslationOptions(rows);
         var search=Group(rows,"Google");
-        Choice(search,"Где показывать результаты",new[]{"Слева","Справа"},searchLeft?0:1,i=>searchLeft=i==0);
-        Switch(search,"Загружать Google с первой буквы",preload.IsChecked==true,b=>preload.IsChecked=b,
-            "Google загрузится в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска.");
-        RangeOption(search,"Пауза до повторного поиска",100,1500,50,editDelay,n=>n+" мс",n=>editDelay=n,
-            "После изменения границ фрагмента.");
-        var text=Group(rows,"Копирование текста");
-        Switch(text,"Сверять похожие буквы с приложением",checkLetters,b=>checkLetters=b,
-            "Помогает отличать кириллицу от латиницы, если приложение даёт доступ к тексту.");
+        Choice(search,Ui.T("Где показывать результаты"),new[]{Ui.T("Слева"),Ui.T("Справа")},searchLeft?0:1,i=>searchLeft=i==0);
+        Switch(search,Ui.T("Загружать Google с первой буквы"),preload.IsChecked==true,b=>preload.IsChecked=b,
+            Ui.T("Google загрузится в фоне. Запрос отправится, когда вы нажмёте Enter или кнопку поиска."));
+        RangeOption(search,Ui.T("Пауза до повторного поиска"),100,1500,50,editDelay,n=>n+Ui.T(" мс"),n=>editDelay=n,
+            Ui.T("После изменения границ фрагмента."));
+        var text=Group(rows,Ui.T("Копирование текста"));
+        Switch(text,Ui.T("Сверять похожие буквы с приложением"),checkLetters,b=>checkLetters=b,
+            Ui.T("Помогает отличать кириллицу от латиницы, если приложение даёт доступ к тексту."));
     }
     void PrivacyOptions(Panel rows){
-        var session=Group(rows,"Доступ к Google");
-        Switch(session,"Всегда работать без Google",offline,b=>{offline=b;ApplyPrivacy();},
-            "Поиск и онлайн-перевод отключатся. Для перевода на ПК установите языки в разделе «Поиск и перевод».");
-        Switch(session,"Отключить Google до выхода из ScreenPick",localSession,b=>{localSession=b;ApplyPrivacy();},
-            "Снимки откроются в редакторе, где вы решите, что сохранить или скопировать. Видео сохранится на диск.");
-        var apps=Group(rows,"Постоянные ограничения");
-        var add=new Button{Content="Добавить приложение…"};
-        var info=Caption("Приложения без Google","Если вызвать панель в одном из этих приложений, обращения к Google отключатся на всех мониторах.");
+        var session=Group(rows,Ui.T("Доступ к Google"));
+        Switch(session,Ui.T("Всегда работать без Google"),offline,b=>{offline=b;ApplyPrivacy();},
+            Ui.T("Поиск и онлайн-перевод отключатся. Для перевода на ПК установите языки в разделе «Поиск и перевод»."));
+        Switch(session,Ui.T("Отключить Google до выхода из ScreenPick"),localSession,b=>{localSession=b;ApplyPrivacy();},
+            Ui.T("Снимки откроются в редакторе, где вы решите, что сохранить или скопировать. Видео сохранится на диск."));
+        var apps=Group(rows,Ui.T("Постоянные ограничения"));
+        var add=new Button{Content=Ui.T("Добавить приложение…")};
+        var info=Caption(Ui.T("Приложения без Google"),Ui.T("Если вызвать панель в одном из этих приложений, обращения к Google отключатся на всех мониторах."));
         var heading=new DockPanel{Margin=new Thickness(9,13,9,13)};
         DockPanel.SetDock(add,Dock.Right);add.Margin=new Thickness(12,0,0,0);add.VerticalAlignment=VerticalAlignment.Center;
         heading.Children.Add(add);heading.Children.Add(info);apps.Children.Add(heading);
@@ -678,31 +679,31 @@ sealed partial class Motion {
         refresh=delegate{
             items.Children.Clear();
             if(host.IsVisible && sourceApp!="" && !localApps.Contains(sourceApp)){
-                var current=new Button{Content="Добавить"};
+                var current=new Button{Content=Ui.T("Добавить")};
                 current.Click+=delegate{change(sourceApp,true);};
-                Pair(items,sourceApp+".exe",current,"Текущее окно");
+                Pair(items,sourceApp+".exe",current,Ui.T("Текущее окно"));
             }
             foreach(string app in localApps.OrderBy(s=>s)){
-                var remove=new Button{Content="Убрать"};
-                AutomationProperties.SetName(remove,"Убрать "+app+".exe");
+                var remove=new Button{Content=Ui.T("Убрать")};
+                AutomationProperties.SetName(remove,Ui.T("Убрать ")+app+".exe");
                 remove.Click+=delegate{change(app,false);};
-                Pair(items,app+".exe",remove,host.IsVisible && app.Equals(sourceApp,StringComparison.OrdinalIgnoreCase)?"Текущее окно":null);
+                Pair(items,app+".exe",remove,host.IsVisible && app.Equals(sourceApp,StringComparison.OrdinalIgnoreCase)?Ui.T("Текущее окно"):null);
             }
             if(items.Children.Count==0){
-                var empty=Detail("Пока ни одно приложение не добавлено.");
+                var empty=Detail(Ui.T("Пока ни одно приложение не добавлено."));
                 empty.Margin=new Thickness(9,12,9,13);items.Children.Add(empty);
             }
         };
         add.Click+=delegate{
-            var dialog=new Microsoft.Win32.OpenFileDialog{Title="Выберите приложение",Filter="Приложения (*.exe)|*.exe",
+            var dialog=new Microsoft.Win32.OpenFileDialog{Title=Ui.T("Выберите приложение"),Filter=Ui.T("Приложения (*.exe)|*.exe"),
                 Multiselect=false,CheckFileExists=true};
             if(dialog.ShowDialog(preferences)!=true || !dialog.FileName.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))return;
             var app=System.IO.Path.GetFileNameWithoutExtension(dialog.FileName);
             if(!string.IsNullOrWhiteSpace(app))change(app,true);
         };
         refresh();
-        var google=Group(rows,"Когда Google включён");
-        var note=Detail("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Google Переводчик получает текст только при выборе онлайн-перевода.");
+        var google=Group(rows,Ui.T("Когда Google включён"));
+        var note=Detail(Ui.T("При поиске по фото Google получает выделенную область. Поиск по всему экрану отправляет снимок того монитора, на котором открыта панель. Google Переводчик получает текст только при выборе онлайн-перевода."));
         note.Margin=new Thickness(9,14,9,14);google.Children.Add(note);
     }
 }

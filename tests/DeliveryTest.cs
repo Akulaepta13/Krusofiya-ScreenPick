@@ -316,7 +316,7 @@ internal static class DeliveryTest {
                 string path=Directory.GetFiles(Shots.Folder,"*.png").Single();
                 using(var f=File.OpenRead(path))Check(Match(BitmapFrame.Create(f),7),"disk save succeeds under clipboard lock");
                 var labels=((StackPanel)((Border)RecoveryNotice().Content).Child).Children.OfType<TextBlock>();
-                Check(labels.Any(t=>t.Text=="PNG сохранён") &&
+                Check(labels.Any(t=>t.Text==Ui.T("PNG сохранён")) &&
                     labels.All(t=>!t.Text.Contains(Path.GetFileName(path)) && !t.Text.Contains(Shots.Folder)),
                     "notice confirms the saved PNG without exposing a file name or folder");
             } finally {stop.Set();holder.WaitForExit(1000);}
@@ -325,7 +325,7 @@ internal static class DeliveryTest {
         await Task.Delay(210);
         var notice=RecoveryNotice();
         var panel=(StackPanel)((Border)notice.Content).Child;
-        var retry=panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(b=>(string)b.Content=="Повторить");
+        var retry=panel.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(b=>(string)b.Content==Ui.T("Повторить"));
         await Click(notice,notice,retry);
         await Until(()=>seq!=GetClipboardSequenceNumber() && !Shots.CanRetry,"retry via real notification click");
         await Task.Delay(160);
@@ -334,7 +334,7 @@ internal static class DeliveryTest {
         Shots.Hide();
     }
     static Window RecoveryNotice(){
-        return Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.IsVisible && w.Title=="ScreenPick · Ошибка сохранения или копирования");
+        return Application.Current.Windows.Cast<Window>().FirstOrDefault(w=>w.IsVisible && w.Title==Ui.T("ScreenPick · Ошибка сохранения или копирования"));
     }
     static void PasteInWord(){
         var type=Type.GetTypeFromProgID("Word.Application");

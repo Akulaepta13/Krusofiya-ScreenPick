@@ -1,29 +1,29 @@
-[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.3/Krusofiya-ScreenPick-1.2.3-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.3/Krusofiya-ScreenPick-1.2.3-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.3/SHA256SUMS.txt)
+[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/SHA256SUMS.txt)
 
-### ScreenPick 1.2.3 · Поиск в один клик
+### ScreenPick 1.2.4 · Теперь и на английском
 
-Щёлкните правой кнопкой по вершине горы, чтобы увидеть, как работает Google Lens. Или просто начните печатать запрос. Попробовать оба способа можно прямо в первом уроке.
+ScreenPick и установщик подхватывают язык интерфейса Windows. На русской системе всё останется на русском, на остальных откроется английская версия. Язык перевода выбирается отдельно.
 
-- В шести интерактивных уроках можно сделать снимок, перетащить его в сообщение, добавить стрелку, выделить и перевести текст, потренироваться записывать видео.
-- Уроки используют готовые примеры. Они не снимают рабочий стол, не записывают звук, не меняют буфер обмена и не отправляют запросы в Google.
-- Для нового профиля уже выбраны горячие клавиши и запуск вместе с Windows. Режим «Работать без Google» выключен. Измените выбор при желании и нажмите **Начать работу**. При обновлении ваши настройки сохранятся.
+- Сделали панель захвата тоньше и сохранили размер кнопок. Исправили исчезновение рамки, если сразу после **Win + Shift + S** потянуть правой кнопкой мыши.
+- Перевод аккуратнее ложится поверх исходного текста. Если загрузка языкового пакета оборвётся, при повторной попытке ScreenPick проверит уже загруженные файлы и использует их повторно.
+- В уроках уточнили, как выделить весь текст и проверить область перед отправкой в Google Lens. При работе без Google приложение больше не предлагает недоступный поиск.
 
-**Уже пользуетесь ScreenPick?** Откройте **Настройки → Обучение → Попробовать на фото**. При первых двух посещениях настроек раздел называется «Первый запуск».
+**Обновление** — откройте **Настройки → Обновления → Обновить и перезапустить**. Для переносной версии распакуйте весь ZIP в новую папку. Настройки сохранятся.
 
-**Как обновиться.** В настройках откройте **Обновления → Обновить и перезапустить**. Для переносной версии распакуйте весь ZIP в отдельную папку.
+[Посмотреть демо и восемь уроков](https://screenpick.krusofiya.fun/#in-action)
 
-### ScreenPick 1.2.3 · One-click search
+### ScreenPick 1.2.4 · Now available in English
 
-Right-click the mountain peak to try Google Lens or start typing to search by text. Try both in the first lesson or go straight to the next one.
+ScreenPick and Setup now follow your Windows display language. Russian Windows uses Russian, and all other display languages use English. You can still choose the translation language separately.
 
-- Six interactive lessons cover search, screenshots, dragging a thumbnail into a message, editing, text selection, translation and recording.
-- Lessons use local examples. They leave your desktop, microphone and clipboard untouched and send no queries to Google.
-- New profiles start with shortcuts and launch at Windows sign-in selected. Offline mode is off. Review the choices and click **Начать работу** to apply them. Upgrades keep your existing settings.
+- The capture toolbar is slimmer, with the same button sizes. We fixed a disappearing outline when you right-drag immediately after pressing **Win + Shift + S**.
+- Translated text blends into the image more naturally. If the offline language pack download is interrupted, ScreenPick checks and reuses completed files the next time you try.
+- The lessons now explain how to select all text and preview a crop before sending it to Google Lens. Offline mode no longer suggests unavailable searches.
 
-To replay the lessons, open **Настройки → Обучение → Попробовать на фото**. The section is called **Первый запуск** on the first two visits.
+**Updating from 1.2.3** — open **Настройки → Обновления → Обновить и перезапустить**. For the portable edition, extract the entire ZIP into a new folder. Your preferences are preserved.
 
-**Updating.** Open **Настройки → Обновления → Обновить и перезапустить**. For the portable edition, extract the entire ZIP into a separate folder.
+[Watch the demo and eight tutorials](https://screenpick.krusofiya.fun/en/#in-action)
 
-Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Russian UI. The installer is unsigned. Windows may show a warning. Google features require WebView2. Outside the lessons, right-clicking an image sends a fragment to Google Lens. Hold Ctrl to review the selection first, or choose **Работать без Google** for offline use.
+Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Google features require WebView2. The installer is unsigned. Windows may show a warning. Right-clicking an image outside the lessons sends a crop to Google Lens. Hold Ctrl to preview it first, or choose **Work without Google** to disable search.
 
-[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.3/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.3/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.3/docs/DEMO.md)
+[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/docs/DEMO.md)

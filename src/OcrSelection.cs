@@ -437,7 +437,8 @@ internal static class OcrSelection {
                     if(CaptionCandidate(row.Words,out fused))captions.Add(Tuple.Create(row,fused));
                     if(captions.Count==2)break;
                 }
-                if(captions.Count>0 || groups.Any(group=>OcrAgreement.TranslationStemPeer(group.First()) || OcrAgreement.TranslationZeroPeer(group.First())))
+                if(captions.Count>0 || groups.Any(group=>OcrAgreement.TranslationStemPeer(group.First()) ||
+                    OcrAgreement.TranslationZeroPeer(group.First()) || OcrAgreement.LargeTranslationWord(group.First())))
                     PaddleOcr.Warm(token);
                 const int windowMs=260;
                 budget.CancelAfter(windowMs);
@@ -479,7 +480,8 @@ internal static class OcrSelection {
                     // Allow one more window only after the first priority crop. Keep the six-check cap.
                     if(checks==1 && groups.Count>1 && (stem || zero))budget.CancelAfter(windowMs);
                     if(!OcrAgreement.ConfirmedTranslationPeer(word,reading)){
-                        if(!stem && !word.Text.Any(char.IsDigit) && (reading==null || reading.Confidence<.91f))recheck.Add(word);
+                        if(!stem && !OcrAgreement.LargeTranslationWord(word) && !word.Text.Any(char.IsDigit) &&
+                            (reading==null || reading.Confidence<.91f))recheck.Add(word);
                         continue;
                     }
                     if(stem || zero && word.Text.Length==2){

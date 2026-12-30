@@ -116,10 +116,10 @@ internal static class Shots {
         return "ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".png";
     }
     internal static string PickFile(Window owner){
-        var picker=new SaveFileDialog{FileName=Name(),DefaultExt=".png",Filter="Изображение PNG|*.png",OverwritePrompt=false};
+        var picker=new SaveFileDialog{FileName=Name(),DefaultExt=".png",Filter=Ui.T("Изображение PNG|*.png"),OverwritePrompt=false};
         if((owner==null?picker.ShowDialog():picker.ShowDialog(owner))!=true)return null;
         if(!string.Equals(Path.GetExtension(picker.FileName),".png",StringComparison.OrdinalIgnoreCase) || File.Exists(picker.FileName))
-            throw new IOException("Выберите новое имя файла с расширением .png.");
+            throw new IOException(Ui.T("Выберите новое имя файла с расширением .png."));
         return picker.FileName;
     }
     internal static bool Current(FileInfo saved){
@@ -147,10 +147,14 @@ internal static class Shots {
         byte[] digest;
         internal FileInfo File;
         internal bool Starred=true;
-        internal string DirectoryName {get{return Path.Combine(home,"Избранное");}}
+        internal readonly string DirectoryName;
         internal FavoriteCopy(string folder){
             if(!Path.IsPathRooted(folder))throw new IOException();
             home=Path.GetFullPath(folder);
+            // Reuse the existing folder across upgrades and Windows language changes.
+            string ru=Path.Combine(home,"Избранное"),en=Path.Combine(home,"Favorites");
+            string preferred=Ui.Russian?ru:en,other=Ui.Russian?en:ru;
+            DirectoryName=!Directory.Exists(preferred) && Directory.Exists(other)?other:preferred;
         }
         internal void CheckDirectory(){
             for(var dir=new DirectoryInfo(DirectoryName);dir!=null;dir=dir.Parent)
@@ -208,7 +212,7 @@ internal static class Shots {
         bool named=explicitName!=null;
         bool replace=!named && previous!=null && Current(previous);
         string target=named?explicitName:replace?previous.FullName:Path.Combine(directory,Name());
-        if(!Path.IsPathRooted(target))throw new IOException("Выберите папку с полным путём.");
+        if(!Path.IsPathRooted(target))throw new IOException(Ui.T("Выберите папку с полным путём."));
         directory=Path.GetDirectoryName(target);
         Directory.CreateDirectory(directory);
         var temp=Path.Combine(directory,"."+Guid.NewGuid().ToString("N")+".tmp");
@@ -277,7 +281,7 @@ internal static class Shots {
                 Marshal.ThrowExceptionForHR(hr);
             Forms.Application.DoEvents();
             Thread.Sleep(12);
-            if(!Clipboard.IsCurrent(data))throw new IOException("Содержимое буфера обмена изменилось.");
+            if(!Clipboard.IsCurrent(data))throw new IOException(Ui.T("Содержимое буфера обмена изменилось."));
         }
 #endif
     }
@@ -311,14 +315,14 @@ internal static class Shots {
         public FileInfo Saved,Favorite;
         public string DiskError,CopyError,ImageError;
         public string Label {
-            get {return Disk?(Clipboard?"Не сохранено и не скопировано":"Не удалось сохранить PNG"):"Не удалось скопировать";}
+            get {return Disk?(Clipboard?Ui.T("Не сохранено и не скопировано"):Ui.T("Не удалось сохранить PNG")):Ui.T("Не удалось скопировать");}
         }
         public FileInfo AvailableFile {get{return SavedOriginal && Favorite!=null?Favorite:Saved??Favorite;}}
         public string Detail {
             get {
-                if(AvailableFile==Favorite && Favorite!=null)return "Копия в «Избранном»";
-                if(Saved!=null)return SavedOriginal && Masks.Count>0?"Исходный PNG сохранён":"PNG сохранён";
-                return Copied?"Снимок скопирован в буфер":"Снимок доступен до выхода";
+                if(AvailableFile==Favorite && Favorite!=null)return Ui.T("Копия в «Избранном»");
+                if(Saved!=null)return SavedOriginal && Masks.Count>0?Ui.T("Исходный PNG сохранён"):Ui.T("PNG сохранён");
+                return Copied?Ui.T("Снимок скопирован в буфер"):Ui.T("Снимок доступен до выхода");
             }
         }
     }
@@ -379,9 +383,9 @@ internal static class Shots {
         if(Working)return false;
         if(!CanRetry)return true;
         var confirmed=failures.ToArray();
-        var recover=discard?"":"Их можно восстановить в разделе «Снимки». ";
-        if(!Confirm(owner,"Есть снимки с ошибками сохранения или копирования. "+recover+
-            "Отказаться от незавершённых операций и продолжить?") || Working || failures.Exists(job=>Array.IndexOf(confirmed,job)<0))return false;
+        var recover=discard?"":Ui.T("Их можно восстановить в разделе «Снимки». ");
+        if(!Confirm(owner,Ui.T("Есть снимки с ошибками сохранения или копирования. ")+recover+
+            Ui.T("Отказаться от незавершённых операций и продолжить?")) || Working || failures.Exists(job=>Array.IndexOf(confirmed,job)<0))return false;
         if(discard){
             foreach(var job in failures)job.Shot.Recovery=null;
             failures.Clear();
@@ -392,7 +396,7 @@ internal static class Shots {
     }
     static void Discard(Failure job,Window owner){
         if(!failures.Contains(job) || job.Shot.Preparing ||
-            !Confirm(owner,job.Detail+". Отказаться от незавершённых операций для этого снимка?"))return;
+            !Confirm(owner,job.Detail+Ui.T(". Отказаться от незавершённых операций для этого снимка?")))return;
         if(!failures.Remove(job))return;
         job.Shot.Recovery=null;
         Changed(job);
@@ -673,7 +677,7 @@ internal static class Shots {
         body.Padding=new Thickness(12);
         body.Measure(new Size(368,double.PositiveInfinity));
         var window=notice=Popup(body,368,Math.Ceiling(body.DesiredSize.Height),issue.Quiet,issue.Shot.Release);
-        window.Title="ScreenPick · Ошибка сохранения или копирования";
+        window.Title=Ui.T("ScreenPick · Ошибка сохранения или копирования");
         ScreenPick.KeyboardCue.Track(window);
         visibleIssue=issue;
         window.Closed+=delegate{if(window==notice){notice=null;visibleIssue=null;}};
@@ -701,7 +705,7 @@ internal static class Shots {
         rows.Children.Add(new TextBlock{Text=title,FontSize=14,FontWeight=FontWeights.SemiBold});
         rows.Children.Add(new TextBlock{Text=issue.Detail,TextTrimming=TextTrimming.CharacterEllipsis});
         if(popup && issue.Quiet){
-            rows.Children.Add(new TextBlock{Text="Действия доступны в разделе «Снимки»",Margin=new Thickness(0,8,0,0)});
+            rows.Children.Add(new TextBlock{Text=Ui.T("Действия доступны в разделе «Снимки»"),Margin=new Thickness(0,8,0,0)});
             return rows;
         }
         var actions=new WrapPanel{Margin=new Thickness(0,7,0,0)};
@@ -717,10 +721,10 @@ internal static class Shots {
             button.Click+=delegate{action();};
             actions.Children.Add(button);
         };
-        add("Повторить",delegate{Retry(issue,null);});
+        add(Ui.T("Повторить"),delegate{Retry(issue,null);});
         if(issue.Disk || issue.Saved==null && issue.Favorite==null)
-            add("Сохранить как…",delegate{SaveRecovery(issue,Window.GetWindow(rows));});
-        add("Отказаться…",delegate{Discard(issue,Window.GetWindow(rows));});
+            add(Ui.T("Сохранить как…"),delegate{SaveRecovery(issue,Window.GetWindow(rows));});
+        add(Ui.T("Отказаться…"),delegate{Discard(issue,Window.GetWindow(rows));});
         Action sync=delegate{actions.IsEnabled=!issue.Shot.Preparing;};
         rows.Loaded+=delegate{RecoveryChanged+=sync;sync();};
         rows.Unloaded+=delegate{RecoveryChanged-=sync;};
@@ -1186,7 +1190,7 @@ internal static class Shots {
 
         Grid Surface(ThumbCard card,Size size){
             var surface=new Grid{Tag=card,Width=size.Width,Height=size.Height,Cursor=Cursors.Hand,
-                ToolTip=Quiet?null:"Открыть в редакторе или перетащить"};
+                ToolTip=Quiet?null:Ui.T("Открыть в редакторе или перетащить")};
             double radius=Math.Min(8,Math.Min(size.Width,size.Height)*.5);
             var rounding=new CornerRadius(radius);
             var color=SystemParameters.HighContrast?SystemColors.WindowTextBrush:
@@ -1424,7 +1428,7 @@ internal static class Shots {
         void SetPinLook(){
             if(hover==null || pinButton==null)return;
             bool held=hover==pinned,high=SystemParameters.HighContrast,light=LightTheme;
-            string label=held?"Открепить":"Закрепить до использования";
+            string label=held?Ui.T("Открепить"):Ui.T("Закрепить до использования");
             pinButton.ToolTip=label;
             System.Windows.Automation.AutomationProperties.SetName(pinButton,label);
             var color=high?SystemColors.WindowTextBrush:light?Brushes.Black:Brushes.White;
@@ -1540,7 +1544,7 @@ internal static class Shots {
                 Layout(0);
             }catch(Exception){
                 if(editor!=null)try{editor.Close();}catch(InvalidOperationException){}
-                Status("Не удалось открыть редактор","Попробуйте открыть снимок ещё раз.");
+                Status(Ui.T("Не удалось открыть редактор"),Ui.T("Попробуйте открыть снимок ещё раз."));
             }finally{
                 opening=false;
                 if(Window.IsVisible)Window.Topmost=true;
@@ -1568,7 +1572,7 @@ internal static class Shots {
                     FinishDrop(card,revision,DragDrop.DoDragDrop(Body,data,DragDropEffects.Copy));
                 }finally{dragSource=null;PlanThumbs();}
             }catch(Exception){
-                if(card.Face!=null)card.Face.ToolTip="Не удалось перетащить. Откройте снимок в редакторе.";
+                if(card.Face!=null)card.Face.ToolTip=Ui.T("Не удалось перетащить. Откройте снимок в редакторе.");
             }
         }
     }

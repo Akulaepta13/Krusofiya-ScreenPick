@@ -41,8 +41,15 @@ internal static class OcrAgreement {
 
     internal static bool TranslationPeer(OcrWord word,int proseWords){
         string before=word.Text,after=word.PeerText;
-        if(before==after || word.Rotated || after==null || word.Bounds.Height<7 || word.Bounds.Height>42 ||
-            word.Bounds.Width>260 || Math.Abs(before.Length-after.Length)>2)return false;
+        if(before==after || word.Rotated || after==null || word.Bounds.Height<7 || Math.Abs(before.Length-after.Length)>2)return false;
+        // A large heading can exceed the ordinary word crop. Only recheck a disputed
+        // initial I/l in otherwise lowercase prose, within the existing OCR budget.
+        if(LargeTranslationWord(word)){
+            return proseWords>=2 && word.Bounds.Height<=192 && word.Bounds.Width<=1024 &&
+                before.Length>=4 && before.Length==after.Length && before[0]=='I' && after[0]=='l' &&
+                "aeiouy".IndexOf(after[1])>=0 && // avoid turning Input or Install into lnput or lnstall
+                string.CompareOrdinal(before,1,after,1,before.Length-1)==0 && after.All(c=>c>='a' && c<='z');
+        }
         if(TranslationZeroPeer(word))return proseWords>=(before.Length==2?3:2);
         int start,end,peerStart,peerEnd;
         Core(before,out start,out end);
@@ -73,8 +80,12 @@ internal static class OcrAgreement {
             text.Count(c=>c=='\'')==1 && text.All(c=>Cyrillic(c) || c=='\'');
     }
 
+    internal static bool LargeTranslationWord(OcrWord word){return word.Bounds.Height>42 || word.Bounds.Width>260;}
+
     internal static bool ConfirmedTranslationPeer(OcrWord word,PaddleLine read){
         if(read==null || read.Glyphs.Length!=read.Text.Length || read.Confidence<.91f)return false;
+        if(LargeTranslationWord(word))return read.Text==word.PeerText && read.Confidence>=.975f &&
+            read.Glyphs.Length>0 && read.Glyphs[0].Confidence>=.985f;
         if(TranslationZeroPeer(word) && word.Text.Length>2){
             // Two recognizers must agree on every letter. A fused run may need spaces restored.
             return read.Confidence>=.975f && read.Glyphs[0].Confidence>=.985f &&

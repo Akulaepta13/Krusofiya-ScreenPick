@@ -21,10 +21,10 @@ sealed partial class Motion {
     bool translationSetup;
     string TranslationRestriction {
         get{
-            if(offline)return "Google отключён в настройках приватности.";
-            if(localSession)return "Google отключён до выхода из ScreenPick.";
-            if(localApps.Contains(sourceApp))return "Google отключён для этого приложения.";
-            return "Выбран перевод на этом ПК.";
+            if(offline)return Ui.T("Google отключён в настройках приватности.");
+            if(localSession)return Ui.T("Google отключён до выхода из ScreenPick.");
+            if(localApps.Contains(sourceApp))return Ui.T("Google отключён для этого приложения.");
+            return Ui.T("Выбран перевод на этом ПК.");
         }
     }
     void RefreshTranslationChoice(){
@@ -38,22 +38,22 @@ sealed partial class Motion {
         translateScreenRequested=false;
         var point=new Point(PanelCenter,PanelArea.Bottom-24);
         if(NeedsTranslationPack){
-            var reason=Label(TranslationRestriction+"\n"+(translationDownload!=null?"Загружается локальный перевод.":"Скачайте языки для перевода без интернета."));
+            var reason=Label(TranslationRestriction+"\n"+(translationDownload!=null?Ui.T("Загружается локальный перевод."):Ui.T("Скачайте языки для перевода без интернета.")));
             reason.MaxWidth=Math.Max(1,PanelArea.Width-60);
-            Strip(point,reason,ActionButton("Настроить перевод",OpenTranslationOptions,true),
-                ActionButton("Закрыть",ClearSelection));
+            Strip(point,reason,ActionButton(Ui.T("Настроить перевод"),OpenTranslationOptions,true),
+                ActionButton(Ui.T("Закрыть"),ClearSelection));
         }else{
-            Strip(point,ActionButton(UseLocalTranslation?"Перевести на этом ПК":"Перевести через Google",delegate{
+            Strip(point,ActionButton(UseLocalTranslation?Ui.T("Перевести на этом ПК"):Ui.T("Перевести через Google"),delegate{
                 string language=pendingTranslationLanguage??lang;
                 ClearSelection();
                 TranslatePage(language);
-            },true),ActionButton("Закрыть",ClearSelection));
+            },true),ActionButton(Ui.T("Закрыть"),ClearSelection));
         }
     }
     string phraseTranslation;
     void UpdateTranslationHint(){
-        string hint=UseLocalTranslation?"Перевести экран на этом ПК":
-            NeedsTranslationPack?"Настроить перевод на этом ПК":"Перевести экран через Google";
+        string hint=UseLocalTranslation?Ui.T("Перевести экран на этом ПК"):
+            NeedsTranslationPack?Ui.T("Настроить перевод на этом ПК"):Ui.T("Перевести экран через Google");
         Btn("translate").ToolTip=hint;
         System.Windows.Automation.AutomationProperties.SetName(Btn("translate"),hint);
     }
@@ -100,16 +100,16 @@ sealed partial class Motion {
         string target=SelectionLanguage(text,lang);
         if(!LocalSource(text,target))target=target=="ru"?"en":"ru";
         var origin=new Point(PanelCenter,PanelArea.Bottom-20);
-        Strip(origin,Label("Перевожу на этом ПК…"),ActionButton("Отменить",ClearSelection));
+        Strip(origin,Label(Ui.T("Перевожу на этом ПК…")),ActionButton(Ui.T("Отменить"),ClearSelection));
         try{
             if(!LocalSource(text,target)){
-                PhraseNotice(origin,"Для локального перевода нужен русский или английский текст");
+                PhraseNotice(origin,Ui.T("Для локального перевода нужен русский или английский текст"));
                 return;
             }
             var answer=await translator.Translate(target,new[]{text},work.Token);
             if(work!=translationWork || !GestureIsCurrent(stamp,id) || text!=picked)return;
             if(!Preserved(text,answer[0])){
-                PhraseNotice(origin,"Не удалось перевести фразу. Проверьте язык и исходный текст.");
+                PhraseNotice(origin,Ui.T("Не удалось перевести фразу. Проверьте язык и исходный текст."));
                 return;
             }
             phraseTranslation=answer[0];
@@ -117,7 +117,7 @@ sealed partial class Motion {
         }catch(OperationCanceledException){}
         catch(Exception){
             if(work==translationWork && GestureIsCurrent(stamp,id))
-                PhraseNotice(origin,"Не удалось перевести на ПК. Проверьте языки в разделе «Поиск и перевод».");
+                PhraseNotice(origin,Ui.T("Не удалось перевести на ПК. Проверьте языки в разделе «Поиск и перевод»."));
         }finally{
             if(translationWork==work)translationWork=null;
             work.Dispose();
@@ -136,10 +136,10 @@ sealed partial class Motion {
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,MaxHeight=Math.Max(50,area.Height*.38)};
         var point=pickedWords!=null && pickedWords.Count>0?SelectionTip(View(pickedWords[0].Bounds),true)
             :new Point(PanelCenter,area.Bottom-20);
-        Strip(point,body,ActionButton("Копировать перевод",CopyText,true),ActionButton("Оригинал",delegate{
+        Strip(point,body,ActionButton(Ui.T("Копировать перевод"),CopyText,true),ActionButton(Ui.T("Оригинал"),delegate{
             phraseTranslation=null;
             if(pickedWords!=null)SelectedTextActions();else TextActions(point);
-        }),ActionButton("Закрыть",ClearSelection));
+        }),ActionButton(Ui.T("Закрыть"),ClearSelection));
     }
 
     List<OcrSelection.Block> translatedBlocks;
@@ -155,7 +155,7 @@ sealed partial class Motion {
     UIElement translationPeekFocus;
     sealed class PlacedTranslation {
         internal Border Card;
-        internal Rect Source,Available,Bounds;
+        internal Rect Source,Original,Available,Bounds;
         internal string Text;
         internal double Font,CoveredEdge;
         internal TranslationStyle Style;
@@ -182,7 +182,7 @@ sealed partial class Motion {
     void ForgetTranslation(bool keepPanel=false){
         ink.IsHitTestVisible=false;ink.RenderTransform=Transform.Identity;ink.Clip=null;
         if(translatedBlocks!=null && !showing && !closingPanel)Dim(.19);
-        ClearTranslationAppearance();
+        ClearTranslationAppearance(keepPanel);
         translationCards.Clear();
         translatedBlocks=null;translationReplies=translatedLines=null;translatedSource=null;
         translationOverflow=false;pendingTranslationLanguage=null;
@@ -194,7 +194,7 @@ sealed partial class Motion {
     void StopScreenTranslation(){
         translateScreenRequested=false;
         CancelTranslation();
-        translationStatus="Перевод остановлен";
+        translationStatus=Ui.T("Перевод остановлен");
         if(translatedLines!=null)PaintTranslation(translatedLanguage);
         else UpdateTranslationPanel(pendingTranslationLanguage??lang,false,false,CanRetryTranslation,translationStatus);
     }
@@ -211,7 +211,7 @@ sealed partial class Motion {
 #endif
             Clipboard.SetText(text);
         }catch(Exception){
-            SetTranslationPanelStatus("Буфер недоступен. Попробуй ещё раз.");
+            SetTranslationPanelStatus(Ui.T("Буфер недоступен. Попробуй ещё раз."));
         }
     }
     string translationAddress;
@@ -349,6 +349,7 @@ sealed partial class Motion {
         bool newBlocks=translatedBlocks!=blocks;
         if(newBlocks){
             translationStyles.Clear();
+            if(captions.Ready.Count==0)captions.Pixels=0;
             translationCards.Clear();
             translatedSource=string.Join(Environment.NewLine,blocks.Select(b=>b.Text));
         }else if(translatedLanguage==language && translationReplies!=null && translationReplies.SequenceEqual(result)){
@@ -566,7 +567,7 @@ sealed partial class Motion {
     string recentLanguage;
     static async Task<Tuple<List<OcrSelection.Block>,string[],List<TranslationBatch>>> PrepareTranslation(
         BitmapSource frame,List<OcrWord> source,string language,CancellationToken token,bool onDevice=false,
-        Dictionary<string,SavedTranslation> recent=null,bool includeOriginal=false){
+        Dictionary<string,SavedTranslation> recent=null,bool includeOriginal=false,CaptionBatch samples=null,Rect display=default(Rect)){
         token.ThrowIfCancellationRequested();
         string[] local;
         var confirmed=await OcrSelection.PrepareScreenTranslation(frame,source,token).ConfigureAwait(false);
@@ -579,6 +580,7 @@ sealed partial class Motion {
             }
         }
         token.ThrowIfCancellationRequested();
+        if(samples!=null)samples.Prepare(frame,display,retained,local,token);
         return Tuple.Create(retained,local,onDevice?null:TranslationBatches(retained,local));
     }
 #if BROWSER_TEST
@@ -604,7 +606,9 @@ sealed partial class Motion {
         var previousBlocks=retry && translatedLanguage==language && translatedLocally==onDevice?translatedBlocks:null;
         var previousLines=previousBlocks==null?null:(string[])translationReplies.Clone();
         var priorColors=previousBlocks==null?null:translatedAccents.ToArray();
+        var priorCaptions=previousBlocks==null?null:captions;
         CancelTranslation();ForgetTranslation(true);ink.Children.Clear();
+        if(priorCaptions!=null)captions=priorCaptions;
         translateScreenRequested=false;
         pendingTranslationLanguage=language;
         if(priorColors!=null)foreach(var pair in priorColors)translatedAccents.Add(pair.Key,pair.Value);
@@ -621,23 +625,30 @@ sealed partial class Motion {
         Dictionary<string,SavedTranslation> verified=null;
         try{
             var recent=language==recentLanguage && !onDevice?recentTranslations:null;
+            var display=PanelPixels;
+            CaptionBatch samples=null;
+            if(previousBlocks==null && !SystemParameters.HighContrast){
+                samples=captions;
+                captions=new CaptionBatch();
+            }
             var preparing=previousBlocks==null?
-                Task.Run(()=>PrepareTranslation(frame,source,language,token,onDevice,recent,true),token):
+                Task.Run(()=>PrepareTranslation(frame,source,language,token,onDevice,recent,true,samples,display),token):
                 Task.Run(()=>Tuple.Create(previousBlocks,previousLines,onDevice?null:TranslationBatches(previousBlocks,previousLines,true)),token);
             if(previousLines!=null)ShowTranslation(previousBlocks,previousLines,language);
             else RefreshTranslationPanel(language);
             var plan=await preparing;
             if(!current())return;
+            if(samples!=null)captions=samples;
             lines=plan.Item1;
             resultLines=plan.Item2;
             var batches=plan.Item3;
             if(lines.Count==0){
-                translationStatus="Нет строк для перевода";
+                translationStatus=Ui.T("Нет строк для перевода");
                 return;
             }
             if(onDevice){
                 await TranslateLocal(lines,resultLines,language,token);
-                if(current() && resultLines.All(line=>line==null))translationStatus="Проверьте текст. Поддерживаются русский и английский";
+                if(current() && resultLines.All(line=>line==null))translationStatus=Ui.T("Проверьте текст. Поддерживаются русский и английский");
                 return;
             }
             if(recent!=null){
@@ -654,8 +665,8 @@ sealed partial class Motion {
                 }
             }
             if(batches.Count==0){
-                if(resultLines.Any(line=>line==null))translationStatus="Фрагмент слишком длинный для перевода";
-                else if(resultLines.SequenceEqual(lines.Select(block=>block.Text)))translationStatus="Нет строк для перевода";
+                if(resultLines.Any(line=>line==null))translationStatus=Ui.T("Фрагмент слишком длинный для перевода");
+                else if(resultLines.SequenceEqual(lines.Select(block=>block.Text)))translationStatus=Ui.T("Нет строк для перевода");
                 return;
             }
             if(verified==null)verified=new Dictionary<string,SavedTranslation>(StringComparer.Ordinal);
@@ -676,7 +687,7 @@ sealed partial class Motion {
                 var missing=new HashSet<TranslationPart>();
                 for(int page=0;page<batches.Count;page++){
                     if(!current() || core!=null && view!=web)return;
-                    if(limit.IsCompleted){translationStatus="Истекло время ожидания";return;}
+                    if(limit.IsCompleted){translationStatus=Ui.T("Истекло время ожидания");return;}
                     if(pass>0){if(extra<=0)break;extra--;}
                     var batch=batches[page];
                     bool single=pass>0 && batch.Parts.Length==1;
@@ -694,13 +705,13 @@ sealed partial class Motion {
                                     ),cancel),
                                     Task.WhenAny(deadline,Task.Delay(4200,cancel)),token);
                             }catch(TimeoutException){post.Cancel();}
-                            catch(GoogleUnavailable){translationStatus="Google отклонил запрос. Повторите позже";return;}
+                            catch(GoogleUnavailable){translationStatus=Ui.T("Google отклонил запрос. Повторите позже");return;}
                         }
                         if(!current())return;
                         if(result!=null)fromDirect=true;
                         else{
                             direct=false;
-                            if(extra<=0){translationStatus="Google не вернул перевод";continue;}
+                            if(extra<=0){translationStatus=Ui.T("Google не вернул перевод");continue;}
                             extra--;
                         }
                     }
@@ -721,12 +732,12 @@ sealed partial class Motion {
                                 view=web;StageWeb();core.IsMuted=true;
                             }
                             try{result=await ReceiveTranslation(core,batch,language,deadline,token,single);}
-                            catch(TimeoutException){translationStatus="Google не ответил вовремя";result=null;}
+                            catch(TimeoutException){translationStatus=Ui.T("Google не ответил вовремя");result=null;}
                             if(!current() || view!=web)return;
                         }
                     }
                     if(result==null){
-                        if(translationStatus==null)translationStatus="Google не вернул перевод";
+                        if(translationStatus==null)translationStatus=Ui.T("Google не вернул перевод");
                         if(!single)missing.UnionWith(batch.Parts);
                         continue;
                     }
@@ -742,7 +753,7 @@ sealed partial class Motion {
                                 Source=part.SourceColors,Target=part.TargetColors};
                             continue;
                         }
-                        translationStatus="Google вернул неполные фрагменты";
+                        translationStatus=Ui.T("Google вернул неполные фрагменты");
                         if(!single)missing.Add(part);
                     }
                     bool changed=false;
@@ -772,7 +783,7 @@ sealed partial class Motion {
         }catch(OperationCanceledException){}
         catch(Exception){
             if(current()){
-                translationStatus=onDevice?"Локальный перевод не завершён":"Не удалось запустить перевод";
+                translationStatus=onDevice?Ui.T("Локальный перевод не завершён"):Ui.T("Не удалось запустить перевод");
                 if(!onDevice && boot!=null && (boot.IsFaulted || !boot.IsCompleted))Reset();
             }
         }
@@ -853,13 +864,14 @@ sealed partial class Motion {
         double available=right-left;
         if(available<2*pad+1)return null;
         var line=TranslationLine(text,font,style);
-        bool button=!prose && style.Flat && !style.HighContrast && source.Width>4*font &&
+        bool tinted=!prose && style.Flat && !style.HighContrast &&
             Chroma(((SolidColorBrush)style.Paper).Color)>75;
+        bool button=tinted && source.Width>4*font;
         bool compactLabel=!prose && panel.Width<=source.Width+4*font && panel.Height<=4*font &&
             Math.Abs(source.Top+source.Bottom-panel.Top-panel.Bottom)<font;
         bool centered=Math.Abs(source.Left+source.Right-panel.Left-panel.Right)<font;
         bool buttonRow=button && centered && panel.Height<=4*font;
-        if(button || !prose && centered && (compactLabel || source.Width>font*6))
+        if(button || !prose && centered && (compactLabel || source.Width>font*6 || tinted && panel.Height<=4*font))
             line.TextAlignment=TextAlignment.Center;
         double leading=list && source.Height<font*1.4?1.15:1.2;
         if(list){
@@ -946,7 +958,7 @@ sealed partial class Motion {
         bool busy=translationWork!=null || translateScreenRequested;
         bool missing=translatedLines==null || translatedLines.Any(line=>line==null);
         string status=busy?null:translationStatus;
-        if(!busy && missing && status==null)status=hasResult?"Часть текста осталась без перевода":"Перевод недоступен";
+        if(!busy && missing && status==null)status=hasResult?Ui.T("Часть текста осталась без перевода"):Ui.T("Перевод недоступен");
         var bounds=UpdateTranslationPanel(language,busy,hasResult,!busy && missing && CanRetryTranslation,status);
         SetTranslationPanelOverflow(translationOverflow);
         return bounds;
@@ -976,6 +988,8 @@ sealed partial class Motion {
         var wordsHere=PanelWords();
         var original=wordsHere.Select(word=>View(word.Bounds)).ToArray();
         var blocks=translatedBlocks.Select(block=>View(block.Bounds)).ToArray();
+        var obstacles=new List<Rect>(controls+wordsHere.Count+2*total);
+        var ownWords=new HashSet<OcrWord>();
         for(int i=0;i<total;i++){
             if(translatedLines[i]==null)continue;
             var block=translatedBlocks[i];
@@ -983,7 +997,8 @@ sealed partial class Motion {
             if(translatedLines[i]==block.Text){inline++;continue;}
             var source=Rect.Intersect(blocks[i],area);
             if(source.IsEmpty)continue;
-            var obstacles=new List<Rect>(avoid);
+            obstacles.Clear();
+            obstacles.AddRange(avoid);
             // Positive offsets move the text below a control, negative ones above it.
             double coveredEdge=0;
             for(int j=0;j<controls && block.Rows==1;j++){
@@ -996,11 +1011,12 @@ sealed partial class Motion {
                 obstacles.RemoveAt(j);
                 break;
             }
-            var ownWords=block.Words==null?null:new HashSet<OcrWord>(block.Words);
+            ownWords.Clear();
+            if(block.Words!=null)ownWords.UnionWith(block.Words);
             for(int j=0;j<wordsHere.Count;j++){
                 var word=wordsHere[j];
                 // OCR may return a new word, or join two words, at the original line and position.
-                bool belongs=ownWords==null?block.Bounds.Contains(word.Bounds):ownWords.Contains(word) ||
+                bool belongs=block.Words==null?block.Bounds.Contains(word.Bounds):ownWords.Contains(word) ||
                     block.Bounds.Contains(word.Bounds) && block.Words.Any(w=>w.JoinedFrom==word ||
                         w.Line==word.Line && w.Bounds.Contains(word.Bounds));
                 if(!belongs)obstacles.Add(original[j]);
@@ -1016,7 +1032,9 @@ sealed partial class Motion {
             if(block.Rows==1 && block.RowHeight>=24 && block.Text.Length<=40 &&
                 translatedBlocks.Any(b=>b!=block && b.Rows==1 && Math.Abs(b.RowHeight-block.RowHeight)<1 &&
                     Math.Abs(b.Bounds.Top-block.Bounds.Top)<block.RowHeight*.25))pixels=block.RowHeight+2;
-            double font=Math.Min(56,Math.Max(12,Math.Round(pixels*ScaleY)));
+            bool caption=style.Caption!=null && coveredEdge==0 && source==blocks[i];
+            double font=caption?Math.Max(12,Math.Round(block.RowHeight*ScaleY)):
+                Math.Min(56,Math.Max(12,Math.Round(pixels*ScaleY)));
             bool prose=block.Rows>1 || block.Text.Length>=44 && block.Bounds.Width>=12*block.RowHeight;
             // A long step in a stack of single-row labels can use the empty space to its right.
             if(prose && block.Rows==1 && source.Width<area.Width*.5 && blocks.Count(r=>Math.Abs(r.Left-source.Left)<font*.5 &&
@@ -1026,13 +1044,23 @@ sealed partial class Motion {
             List<Tuple<int,int,Color>> colors;
             translatedAccents.TryGetValue(block,out colors);
             PlacedTranslation placed;
-            if(!translationCards.TryGetValue(block,out placed) || placed.Source!=source || placed.Available!=available ||
+            if(!translationCards.TryGetValue(block,out placed) || placed.Source!=source || placed.Original!=blocks[i] || placed.Available!=available ||
                 placed.Text!=text || placed.Font!=font || placed.Style!=style || placed.Colors!=colors || placed.CoveredEdge!=coveredEdge ||
                 obstacles.Any(r=>Cover(r,placed.Bounds))){
                 Rect bounds;
                 var card=TranslationCard(source,available,obstacles,text,font,prose,block.CheckedItem,style,out bounds,coveredEdge);
                 if(card==null)continue;
-                placed=new PlacedTranslation{Card=card,Source=source,Available=available,Bounds=bounds,
+                if(caption && CaptionFits(style,bounds)){
+                    // The new label may be longer. Anchor the image to the original pixels, not to the label.
+                    Rect viewport=View(style.CaptionPixels);
+                    viewport.Offset(-bounds.X,-bounds.Y);
+                    var brush=new ImageBrush(style.Caption){ViewportUnits=BrushMappingMode.Absolute,Viewport=viewport};
+                    brush.Freeze();
+                    card.Background=brush;
+                    card.CornerRadius=new CornerRadius(0);
+                    ((TextBlock)card.Child).Foreground=style.CaptionInk;
+                }
+                placed=new PlacedTranslation{Card=card,Source=source,Original=blocks[i],Available=available,Bounds=bounds,
                     Text=text,Font=font,Style=style,Colors=colors,CoveredEdge=coveredEdge};
                 translationCards[block]=placed;
             }

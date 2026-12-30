@@ -2,6 +2,7 @@
 #error Run with an isolated settings profile.
 #endif
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -11,7 +12,15 @@ using System.Windows.Media;
 using Forms=System.Windows.Forms;
 
 static class UpdateWindowTest {
-    [STAThread] static void Main(){
+    [STAThread] static void Main(string[] args){
+        string language=args.Length==0?"ru-RU":args[0];
+        if(args.Length>1 || (language!="ru-RU" && language!="en-US"))
+            throw new ArgumentException("Expected ru-RU or en-US");
+        var culture=CultureInfo.GetCultureInfo(language);
+        CultureInfo.DefaultThreadCurrentUICulture=culture;
+        System.Threading.Thread.CurrentThread.CurrentUICulture=culture;
+        if(Ui.Russian!=(language=="ru-RU"))throw new Exception("Wrong UI culture: "+language);
+        Console.WriteLine("Testing ScreenPick UI in "+language);
         var app=new Application();
         new Motion(false).CheckUpdateWindow();
         app.Shutdown();
@@ -33,51 +42,68 @@ internal sealed partial class GuideLesson {
         }
         throw new Exception("guide: missing action "+title);
     }
+    void CheckLessonBar(double center){
+        overlay.UpdateLayout();
+        var bar=(Border)overlay.Children[overlay.Children.Count-1];
+        Verify(bar.ActualWidth>0 && Math.Abs(Canvas.GetLeft(bar)+bar.ActualWidth/2-center)<1,"localized actions centered over the practice target");
+    }
     internal void CheckLessons(){
+        var content=(FrameworkElement)view.Content;
+        content.Measure(new Size(view.Width,view.Height));
+        content.Arrange(new Rect(0,0,view.Width,view.Height));
+        CheckLessonBar(265.5);
+        var bottom=new Point(230,scene.ActualHeight-1);
+        Verify(bottom.Y>516 && Limit(bottom)==bottom && VideoFrame.Bottom==bottom.Y,"full practice area reaches the lesson bar");
         var top=new Point(230,148);
         var word=new Point(151,470);
+        string nextShot=Ui.Russian?"Далее · Снимок":"Next · Screenshot";
         Verify(tab=="search" && nav.Children.Count==6 && !VideoBusy,"search first");
-        Search("северное сияние");
-        Press(overlay,"Попробовать Google Lens");
+        Verify(((TextBlock)panel.Children[0]).Text==(Ui.Russian?"Поиск в один клик":"One-click search") &&
+            position.Text==(Ui.Russian?"Урок 1 из 6":"Lesson 1 of 6"),"localized first lesson");
+        Search(Ui.Russian?"северное сияние":"northern lights");
+        CheckLessonBar(265.5);
+        Press(overlay,Ui.Russian?"Попробовать Google Lens":"Try Google Lens");
         Verify(triedWords && triedLens && lens,"both searches without restarting the lesson");
-        Press(panel,"Далее · Снимок");
+        Press(panel,nextShot);
         Verify(tab=="shot","both searches advance to snapshot");
         Open("search");
         Finish(top,top,MouseButton.Right,ModifierKeys.Control);
         Verify(confirm && lens,"review before Lens");
         Lens(peak);
         Verify(!confirm && lens && selection.Width==382,"offline Lens results");
+        Verify(((TextBlock)panel.Children[0]).Text==(Ui.Russian?"Похожие фотографии":"Similar photos"),"Lens headline");
         foreach(string name in new[]{"Денали на закате","Массив Аннапурна","Денали с высоты"}){
-            Press(panel,name);
+            Press(panel,Ui.T(name));
             Verify(lens && query.Text=="" && back!=null && selection.Visibility==Visibility.Hidden,"expand in Lens");
         }
         back();
         Verify(lens && selection.Visibility==Visibility.Visible,"return to Lens");
-        Press(panel,"Далее · Снимок");
+        Press(panel,nextShot);
         Verify(tab=="shot" && !lens,"never repeat search after Lens");
         Lens(peak);
         Finish(word,word,MouseButton.Right,ModifierKeys.None);
         Verify(lens && lessonText==null,"explicit Lens wins on a word");
         Search(example);
         Verify(query.Text==example && !lens,"typed search");
-        Search("  северное сияние ");
-        Verify(((TextBlock)panel.Children[0]).Text=="Северное сияние","case insensitive example");
+        Search(Ui.Russian?"  северное сияние ":"  NORTHERN lights ");
+        Verify(((TextBlock)panel.Children[0]).Text==(Ui.Russian?"Северное сияние":"Northern lights"),"case insensitive example");
         Search("Где эта гора?");
-        Press(panel,"Далее · Снимок");
+        Verify(query.Text=="Где эта гора?","query text stays in the user's language");
+        Press(panel,nextShot);
         Verify(tab=="shot","unprepared query can continue");
         Open("search");
         Finish(new Point(380,470),word,MouseButton.Right,ModifierKeys.None);
         Verify(tab=="text" && lessonText=="Northern lights","reverse selection");
         Search(lessonText,()=>PickWords(new Point(380,470),word,true));
         Verify(tab=="text","search in selection stays in lesson");
-        Press(panel,"К выделению");
+        Press(panel,Ui.T("К выделению"));
         Paste();
         Verify(lessonText=="Northern lights" && pendingText==null,"selection alone is not a copy");
         CopyText(lessonText);
         Verify(pendingText=="Northern lights","local copy");
         Paste();
         Verify(pendingText==null,"local paste");
-        Press(panel,"Далее · Перевод");
+        Press(panel,Ui.Russian?"Далее · Перевод":"Next · Translation");
         Verify(tab=="translate","paste advances to translation");
         WordResult(new[]{practiceWords[4]},false,compared:true);
         Verify(tab=="translate" && lessonText=="Northern","original keeps phrase in translation");
@@ -85,6 +111,8 @@ internal sealed partial class GuideLesson {
         SelectAllWords();
         Verify(lessonText=="FIELD NOTES / 01\r\nNorthern lights","all lines");
         Open("translate");
+        CheckLessonBar(289.5);
+        Verify(((TextBlock)panel.Children[0]).Text==(Ui.Russian?"Перевод на фото":"English → Russian"),"translation direction");
         Verify(lessonText=="ПОЛЕВЫЕ ЗАМЕТКИ / 01\r\nСеверное сияние","both translations");
         Finish(word,word,MouseButton.Right,ModifierKeys.Alt);
         Verify(lens && tab=="search","Alt selects photo");
@@ -96,12 +124,12 @@ internal sealed partial class GuideLesson {
         Verify(overlay.Background==null,"a stray click cannot replace the edited shot");
         Options();Resume();
         Verify(tab=="edit" && pendingShot==fragment,"setup roundtrip preserves the edited screenshot");
-        Press(panel,"Далее · Текст");
+        Press(panel,Ui.Russian?"Далее · Текст":"Next · Text");
         Verify(tab=="text" && pendingShot==null,"no second paste required");
         Open("edit");
         Verify(pendingShot==null && overlay.Children.Count>0,"clear previous example");
         Open("translate");
-        Press(panel,"Далее · Запись");
+        Press(panel,Ui.Russian?"Далее · Запись":"Next · Record");
         Verify(tab=="video","translation advances to video");
         VideoRegion(new Rect(0,0,2,2));
         Verify(!VideoBusy,"tiny area rejected");
@@ -111,6 +139,7 @@ internal sealed partial class GuideLesson {
         EndVideo();
         Verify(!VideoBusy && videoMic,"cancel preserves choices");
         VideoRegion(VideoFrame);
+        Verify(VideoBusy,"full-screen practice recording");
         Open("search");
         Verify(!VideoBusy && !videoMic && !lens && query.Text=="","leaving video releases timer");
         VideoLesson();
@@ -118,7 +147,7 @@ internal sealed partial class GuideLesson {
         videoLive=true;
         EndVideo();
         Verify(start.Visibility==Visibility.Collapsed && !VideoBusy,"one finish action");
-        Press(panel,"К настройке");
+        Press(panel,Ui.Russian?"К настройке":"Set up");
         Verify(options.Visibility==Visibility.Visible && nav.Visibility==Visibility.Collapsed,"setup replaces lesson navigation");
         Resume();
         Verify(tab=="video" && nav.Visibility==Visibility.Visible && start.Visibility==Visibility.Collapsed && !VideoBusy,"return to completed lesson");
@@ -205,7 +234,7 @@ sealed partial class Motion {
             var size=new Size(936,680);
             foreach(string name in new[]{"Светлая","Тёмная","Windows"}){
                 root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
-                FindAction<RadioButton>(rows,"Тема · "+name).IsChecked=true;
+                FindAction<RadioButton>(rows,Ui.T("Тема")+" · "+Ui.T(name)).IsChecked=true;
                 string expected=name=="Светлая"?"light":name=="Тёмная"?"dark":"system";
                 ExpectWindow(theme==expected && Array.IndexOf(File.ReadAllLines(settingsFile),"theme="+expected)>=0,
                     "settings persisted "+expected);
@@ -255,7 +284,7 @@ sealed partial class Motion {
         var size=new Size(936,680);
         root.Measure(size);root.Arrange(new Rect(size));root.UpdateLayout();
         var row=(Border)current.Template.FindName("item",current);
-        var icon=(System.Windows.Shapes.Path)((StackPanel)current.Content).Children[0];
+        var icon=(System.Windows.Shapes.Path)((Panel)current.Content).Children[0];
         ExpectWindow(row.Background==SystemColors.WindowBrush && current.Foreground==SystemColors.WindowTextBrush &&
             icon.Stroke==SystemColors.WindowTextBrush && current.FontWeight==FontWeights.SemiBold &&
             ((Border)current.Template.FindName("active",current)).Visibility==Visibility.Visible &&
@@ -305,6 +334,10 @@ sealed partial class Motion {
             var keys=(CheckBox)guide.FindName("hotkeys");
             var startup=(CheckBox)guide.FindName("startup");
             var local=(CheckBox)guide.FindName("offline");
+            ExpectWindow(guide.Title==(Ui.Russian?"Знакомство со ScreenPick":"Welcome to ScreenPick") &&
+                (string)keys.Content==(Ui.Russian?"Горячие клавиши":"Keyboard shortcuts") &&
+                ((TextBlock)guide.FindName("placeholder")).Text==(Ui.Russian?"Найти в Google…":"Search Google…"),
+                "localized XAML in tutorial and setup");
             if(enabled){
                 ExpectWindow(keys.IsChecked==true && startup.IsChecked==startup.IsEnabled && local.IsChecked==false,
                     "fresh profile suggests shortcuts and available startup, Google allowed");
@@ -312,8 +345,8 @@ sealed partial class Motion {
                 keys.IsChecked=false;
                 startup.IsChecked=false;
                 local.IsChecked=true;
-                ExpectWindow(((TextBlock)guide.FindName("privacy")).Text.StartsWith("Поиск отключён.") &&
-                    (shortcut!="" || (string)((Button)guide.FindName("trial")).Content=="Открыть захват"),"switch changes without a mouse click update instructions");
+                ExpectWindow(((TextBlock)guide.FindName("privacy")).Text.StartsWith(Ui.Russian?"Поиск отключён.":"Search is off.") &&
+                    (shortcut!="" || (string)((Button)guide.FindName("trial")).Content==(Ui.Russian?"Открыть захват":"Open capture panel")),"switch changes without a mouse click update instructions");
                 ((Button)guide.FindName("back")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 ((Button)guide.FindName("start")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 ExpectWindow(keys.IsChecked==false && startup.IsChecked==false && local.IsChecked==true,"keep user choices on setup return");
@@ -368,9 +401,22 @@ sealed partial class Motion {
         ExpectWindow(((FrameworkElement)card.FindName("picture")).Visibility==
             (compact || SystemParameters.HighContrast?Visibility.Collapsed:Visibility.Visible),"responsive artwork");
     }
+    static void CheckProjectDescription(Button button,string expected){
+        ExpectWindow(button!=null,"missing project link: "+expected);
+        var lines=(Grid)((DockPanel)button.Content).Children[1];
+        var description=(TextBlock)lines.Children[1];
+        ExpectWindow(description.Text==expected && description.TextWrapping==TextWrapping.Wrap &&
+            description.ActualWidth>0 && description.ActualHeight>0 &&
+            description.ActualHeight+description.Margin.Top+description.Margin.Bottom>=description.DesiredSize.Height-1 &&
+            System.Windows.Automation.AutomationProperties.GetHelpText(button).StartsWith(expected),
+            "project description and screen reader text: "+expected);
+    }
     void CheckUpdatesOnOpen(){
         registered=true;
         automaticUpdates=true;
+        string available=Ui.Russian?"Доступна версия ":"New version: ";
+        string install=Ui.Russian?"Обновить и перезапустить":"Update and restart";
+        string error=Ui.Russian?"Не удалось проверить обновления":"Couldn't check for updates";
         var stale=new Version("99.0.1");
         var latest=new Version("99.0.2");
         Updates.Remember(updateCache,stale);
@@ -397,40 +443,40 @@ sealed partial class Motion {
         pending.SetResult(new Updates.Package{Version=latest});
         ExpectWindow(Updates.Pending(updateCache)==latest && notice.Visibility==Visibility.Visible &&
             ((TextBlock)view.FindName("noticeVersion")).Text=="ScreenPick "+latest &&
-            ((TextBlock)again.FindName("headline")).Text=="Доступна версия "+latest &&
-            FindAction<Button>(rows,"Обновить и перезапустить").IsEnabled,"replace the stale offer and badge on entry");
+            ((TextBlock)again.FindName("headline")).Text==available+latest &&
+            FindAction<Button>(rows,install).IsEnabled,"replace the stale offer and badge on entry");
         var newer=new Version("99.0.3");
         requestRelease=()=>Task.FromResult(new Updates.Package{Version=newer});
-        FindAction<Button>(rows,"Обновить и перезапустить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FindAction<Button>(rows,install).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         ExpectWindow(Updates.Pending(updateCache)==newer && !installingUpdate && menu.IsEnabled &&
-            ((TextBlock)again.FindName("headline")).Text=="Доступна версия "+newer,
+            ((TextBlock)again.FindName("headline")).Text==available+newer,
             "an install click checks again and requires confirmation when the release changes");
         menu.SelectedIndex=0;
         automaticUpdates=false;
         requestRelease=delegate{calls++;return Task.FromResult(new Updates.Package{Version=Updates.Current});};
         var fresh=enter();
         ExpectWindow(calls==2 && Updates.Pending(updateCache)==null && notice.Visibility==Visibility.Collapsed &&
-            ((TextBlock)fresh.FindName("headline")).Text=="Всё актуально","opening checks again with daily checks disabled");
+            ((TextBlock)fresh.FindName("headline")).Text==(Ui.Russian?"Всё актуально":"You're up to date"),"opening checks again with daily checks disabled");
         menu.SelectedIndex=0;
         Updates.Remember(updateCache,stale);
         pending=new TaskCompletionSource<Updates.Package>();
         pending.SetException(new System.Net.WebException());
         requestRelease=()=>pending.Task;
         var failed=enter();
-        var retry=FindAction<Button>(rows,"Повторить проверку");
+        var retry=FindAction<Button>(rows,Ui.T("Повторить проверку"));
         ExpectWindow(retry!=null && retry.IsEnabled && Updates.Pending(updateCache)==stale &&
-            ((TextBlock)failed.FindName("headline")).Text=="Не удалось проверить обновления","offline preserves the cache and offers retry");
-        var daily=FindAction<CheckBox>(rows,"Проверять обновления раз в сутки");
+            ((TextBlock)failed.FindName("headline")).Text==error,"offline preserves the cache and offers retry");
+        var daily=FindAction<CheckBox>(rows,Ui.T("Проверять обновления раз в сутки"));
         daily.IsChecked=true;
         daily.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-        ExpectWindow(FindAction<Button>(rows,"Повторить проверку")==retry &&
-            ((TextBlock)failed.FindName("headline")).Text=="Не удалось проверить обновления",
+        ExpectWindow(FindAction<Button>(rows,Ui.T("Повторить проверку"))==retry &&
+            ((TextBlock)failed.FindName("headline")).Text==error,
             "changing daily reminders must not turn retry into installation of a stale offer");
         requestRelease=()=>Task.FromResult(new Updates.Package{Version=latest});
         using(var cache=File.Open(updateCache,FileMode.Open,FileAccess.Read,FileShare.Read)){
             retry.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ExpectWindow(Updates.Pending(updateCache)==stale &&
-                ((TextBlock)failed.FindName("headline")).Text=="Доступна версия "+latest &&
+                ((TextBlock)failed.FindName("headline")).Text==available+latest &&
                 ((TextBlock)view.FindName("noticeVersion")).Text=="ScreenPick "+latest,
                 "a locked cache must not replace a fresh update in the sidebar");
         }
@@ -441,7 +487,7 @@ sealed partial class Motion {
         pending=new TaskCompletionSource<Updates.Package>();
         requestRelease=()=>pending.Task;
         enter();
-        daily=FindAction<CheckBox>(rows,"Проверять обновления раз в сутки");
+        daily=FindAction<CheckBox>(rows,Ui.T("Проверять обновления раз в сутки"));
         daily.IsChecked=false;
         daily.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
         ExpectWindow(notice.Visibility==Visibility.Collapsed,"disable notifications during an in-flight check immediately");
@@ -454,7 +500,7 @@ sealed partial class Motion {
         rows=(StackPanel)view.FindName("rows");
         requestRelease=()=>Task.FromResult(new Updates.Package{Version=stale});
         enter();
-        ExpectWindow(FindAction<Button>(rows,"Открыть на GitHub")!=null && Updates.Pending(updateCache)==latest,
+        ExpectWindow(FindAction<Button>(rows,Ui.Russian?"Открыть на GitHub":"Open on GitHub")!=null && Updates.Pending(updateCache)==latest,
             "portable checks without writing the installed cache or launching a browser");
         ClosePrefs();
         registered=true;
@@ -463,7 +509,7 @@ sealed partial class Motion {
         var confirmation=(Border)((StackPanel)view.FindName("rows")).Children[0];
         requestRelease=()=>Task.FromResult(new Updates.Package{Version=Updates.Current});
         confirmation.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-        ExpectWindow(((TextBlock)confirmation.FindName("headline")).Text=="Версия "+Updates.Current+" установлена",
+        ExpectWindow(((TextBlock)confirmation.FindName("headline")).Text==Ui.T("Версия ")+Updates.Current+Ui.T(" установлена"),
             "a check preserves the confirmation on the first visit after setup");
         ClosePrefs();
         Console.WriteLine("PASS update on entry, cached and muted offers, navigation, daily opt-out, offline, retry, close and portable");
@@ -509,8 +555,8 @@ sealed partial class Motion {
             shortcuts=ShortcutMap.Read(new[]{"snip=1","key=Win+Shift+R"});
             var rows=new StackPanel();
             KeyboardOptions(rows);
-            ExpectWindow(FindAction<Button>(rows,"Назначить сочетание для записи видео")!=null &&
-                FindAction<Button>(rows,"Удалить сочетание для записи видео")!=null,
+            ExpectWindow(FindAction<Button>(rows,Ui.Russian?"Назначить сочетание для записи видео":"Set a shortcut for screen recording")!=null &&
+                FindAction<Button>(rows,Ui.Russian?"Удалить сочетание для записи видео":"Remove the shortcut for screen recording")!=null,
                 "a migrated recording shortcut must not be announced as a screenshot");
         }finally{shortcuts=original;}
     }
@@ -542,8 +588,8 @@ sealed partial class Motion {
             var resumedRows=(StackPanel)resumed.FindName("rows");
             var resumedCard=(Border)resumedRows.Children[0];
             ExpectWindow(((ListBox)resumed.FindName("sections")).SelectedItem==resumed.FindName("updatesItem") &&
-                ((TextBlock)resumedCard.FindName("headline")).Text=="Версия "+Updates.Current+" установлена" &&
-                ((Button)resumedCard.FindName("primary")).Content as string=="Что нового","open the installed release");
+                ((TextBlock)resumedCard.FindName("headline")).Text==(Ui.Russian?"Версия "+Updates.Current+" установлена":"Version "+Updates.Current+" installed") &&
+                ((Button)resumedCard.FindName("primary")).Content as string==(Ui.Russian?"Что нового":"What's new"),"open the installed release");
             ExpectWindow(guideVisits==0 && !host.IsVisible && boot==null && resumed.Owner==null &&
                 !((StackPanel)resumed.FindName("page")).HasAnimatedProperties,"standalone return without intro or cold animation");
             CheckUpdateLayout(resumed,false);
@@ -553,10 +599,11 @@ sealed partial class Motion {
             var resumedMenu=(ListBox)resumed.FindName("sections");
             resumedMenu.SelectedIndex=0;
             resumedMenu.SelectedItem=resumed.FindName("updatesItem");
-            ExpectWindow(((TextBlock)((Border)resumedRows.Children[0]).FindName("headline")).Text=="Всё актуально","one-time confirmation");
+            ExpectWindow(((TextBlock)((Border)resumedRows.Children[0]).FindName("headline")).Text==Ui.T("Всё актуально"),"one-time confirmation");
             ClosePrefs();
             animate.IsChecked=false;
             var view=CreatePreferences();
+            ExpectWindow(view.Title==(Ui.Russian?"Настройки ScreenPick":"ScreenPick settings"),"localized settings title");
             CheckKeyboardCue(view);
             var menu=(ListBox)view.FindName("sections");
             var notice=(Button)view.FindName("updateNotice");
@@ -567,18 +614,23 @@ sealed partial class Motion {
             ExpectWindow(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro opens first");
             CheckUpdateLayout(view,false);
             CheckUpdateLayout(view,true);
-            FindAction<Button>(rows,"Настроить клавиши").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            FindAction<Button>(rows,Ui.T("Настроить клавиши")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ExpectWindow((int)((ListBoxItem)menu.SelectedItem).Tag==0,"intro to keyboard");
             menu.SelectedIndex=0;
-            ExpectWindow(FindAction<Button>(rows,"Попробовать на фото")!=null,"lessons");
+            ExpectWindow(FindAction<Button>(rows,Ui.T("Попробовать на фото"))!=null,"lessons");
             Updates.Remember(updateCache,new Version("99.0.1"));
             ShowUpdateBadge();
             ExpectWindow(updateBadge.Visibility==Visibility.Visible && dot.Visibility==Visibility.Visible &&
                 notice.Visibility==Visibility.Visible,"notification in three places");
             notice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ExpectWindow((int)((ListBoxItem)menu.SelectedItem).Tag==UpdatesSection,"notice target");
-            CheckUpdateLayout(view,true);
-            CheckUpdateLayout(view,false);
+            foreach(bool compact in new[]{true,false}){
+                CheckUpdateLayout(view,compact);
+                CheckProjectDescription(FindAction<Button>(rows,"Krusofiya VPN"),Ui.Russian?
+                    "VPN с обходом белых списков по всей России":"VPN for everyday browsing, at home or abroad");
+                CheckProjectDescription(FindAction<Button>(rows,"Day by Day"),Ui.Russian?
+                    "Календарь и учёт расходов на Android":"Calendar and expense tracker for Android");
+            }
             PreferencePalette(view,false,false);
             var background=MenuBackground(view);
             menu.IsEnabled=false;
@@ -588,11 +640,11 @@ sealed partial class Motion {
             var day=FindAction<Button>(rows,"Day by Day");
             ExpectWindow(Grid.GetColumn(vpn)<Grid.GetColumn(day) && ((string)day.Tag).Contains("Android") &&
                 (string)day.ToolTip=="https://daybyday.krusofiya.fun/" && (string)vpn.ToolTip=="https://krusofiya.fun/","project order and destinations");
-            var reminder=FindAction<CheckBox>(rows,"Напоминать об этой версии");
+            var reminder=FindAction<CheckBox>(rows,Ui.T("Напоминать об этой версии"));
             ExpectWindow(reminder!=null && reminder.IsChecked==true,"reminder on");
             reminder.IsChecked=false;reminder.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             ExpectWindow(dot.Visibility==Visibility.Collapsed && updateBadge.Visibility==Visibility.Collapsed &&
-                notice.Visibility==Visibility.Collapsed && FindAction<Button>(rows,"Обновить и перезапустить")!=null,"manual update after mute");
+                notice.Visibility==Visibility.Collapsed && FindAction<Button>(rows,Ui.T("Обновить и перезапустить"))!=null,"manual update after mute");
             reminder.IsChecked=true;reminder.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             ExpectWindow(dot.Visibility==Visibility.Visible,"restore");
             reminder.IsChecked=false;reminder.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -614,21 +666,21 @@ sealed partial class Motion {
             ExpectWindow(menu.Items.Count==8 && (int)((ListBoxItem)menu.SelectedItem).Tag==UpdatesSection,"new version after mute");
             automaticUpdates=false;refreshUpdates();
             ExpectWindow(updateBadge.Visibility==Visibility.Collapsed &&
-                FindAction<Button>((StackPanel)view.FindName("rows"),"Обновить и перезапустить")!=null,"disabled notifications, manual install");
+                FindAction<Button>((StackPanel)view.FindName("rows"),Ui.T("Обновить и перезапустить"))!=null,"disabled notifications, manual install");
             automaticUpdates=true;
             Updates.Remember(updateCache,Updates.Current);
             refreshUpdates();
-            ExpectWindow(updateBadge.Visibility==Visibility.Collapsed && FindAction<Button>((StackPanel)view.FindName("rows"),"Проверить обновления")!=null,"installed version");
+            ExpectWindow(updateBadge.Visibility==Visibility.Collapsed && FindAction<Button>((StackPanel)view.FindName("rows"),Ui.T("Проверить обновления"))!=null,"installed version");
             var card=(Border)((StackPanel)view.FindName("rows")).Children[0];
             var glyph=(System.Windows.Shapes.Path)card.FindName("symbol");
             animate.IsChecked=true;
-            SetStatus(card,"Ищем обновления…","ScreenPick",ScreenPick.Tabler.Refresh,true);
+            SetStatus(card,Ui.T("Ищем обновления…"),"ScreenPick",ScreenPick.Tabler.Refresh,true);
             ExpectWindow(glyph.Data==ScreenPick.Tabler.Refresh,"update spinner uses the shared refresh glyph");
             ExpectWindow(glyph.RenderTransform.HasAnimatedProperties==SystemParameters.ClientAreaAnimation,"system motion preference");
             refreshUpdates();
             ExpectWindow(!glyph.RenderTransform.HasAnimatedProperties,"stop spinner");
             animate.IsChecked=false;
-            SetStatus(card,"Ищем обновления…","ScreenPick",ScreenPick.Tabler.Refresh,true);
+            SetStatus(card,Ui.T("Ищем обновления…"),"ScreenPick",ScreenPick.Tabler.Refresh,true);
             ExpectWindow(!glyph.RenderTransform.HasAnimatedProperties,"motion disabled");
             RevealDesktop();LoadSettings();
             view=CreatePreferences();
@@ -636,7 +688,7 @@ sealed partial class Motion {
             menu=(ListBox)view.FindName("sections");
             ExpectWindow((int)((ListBoxItem)menu.Items[7]).Tag==IntroSection,"training moves below updates");
             CheckMotionInterruptions(view,menu);
-            var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),"Снимать интерфейс ScreenPick");
+            var capture=FindAction<CheckBox>((StackPanel)view.FindName("rows"),Ui.T("Снимать интерфейс ScreenPick"));
             ExpectWindow(!captureInterface && capture.IsChecked==false,"interface capture defaults off");
             CheckSwitchLayout(view,capture);
             foreach(bool enabled in new[]{true,false}){
@@ -650,21 +702,21 @@ sealed partial class Motion {
             CheckMigratedKeyLabels();
             menu.SelectedIndex=2;
             var videoRows=(StackPanel)view.FindName("rows");
-            var full=FindAction<Button>(videoRows,"Записать весь экран");
+            var full=FindAction<Button>(videoRows,Ui.T("Записать весь экран"));
             ExpectWindow(full!=null && full.IsEnabled,"full screen recording is initially available");
             recordingBar=new Window();
-            RecordingState("Отменить отсчёт");
+            RecordingState(Ui.T("Отменить отсчёт"));
             ExpectWindow(!full.IsEnabled,"recording shortcut in settings must disable on countdown");
             menu.SelectedIndex=1;
             menu.SelectedIndex=2;
-            full=FindAction<Button>(videoRows,"Записать весь экран");
+            full=FindAction<Button>(videoRows,Ui.T("Записать весь экран"));
             ExpectWindow(!full.IsEnabled,"opening the video page during recording");
             recordingBar.Close();
             recordingBar=null;
-            RecordingState("Запись видео");
+            RecordingState(Ui.T("Запись видео"));
             ExpectWindow(full.IsEnabled,"recording shortcut in settings must re-enable after cancellation");
-            var system=FindAction<CheckBox>(videoRows,"Звук компьютера");
-            var mic=FindAction<CheckBox>(videoRows,"Микрофон");
+            var system=FindAction<CheckBox>(videoRows,Ui.T("Звук компьютера"));
+            var mic=FindAction<CheckBox>(videoRows,Ui.T("Микрофон"));
             ExpectWindow(system!=null && mic!=null && system.IsChecked==false && mic.IsChecked==false,
                 "audio is off by default");
             ExpectWindow(systemIcon.Data==ScreenPick.Tabler.VolumeOff && micIcon.Data==ScreenPick.Tabler.MicrophoneOff,
@@ -673,26 +725,27 @@ sealed partial class Motion {
             system.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             ExpectWindow(systemIcon.Data==ScreenPick.Tabler.Volume && micIcon.Data==ScreenPick.Tabler.MicrophoneOff,
                 "only the system audio icon changes");
-            ExpectWindow(soundState.Text=="Звук компьютера" && !soundMic,"settings update only system audio on toolbar");
+            ExpectWindow(soundState.Text==(Ui.Russian?"Звук компьютера":"System audio") && !soundMic,"settings update only system audio on toolbar");
             mic.IsChecked=true;
             mic.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             ExpectWindow(micIcon.Data==ScreenPick.Tabler.Microphone,"enabled microphone icon");
-            ExpectWindow(soundState.Text=="Компьютер + микрофон","settings enable both sources");
+            ExpectWindow(soundState.Text==(Ui.Russian?"Компьютер + микрофон":"System + mic"),"settings enable both sources");
             soundSystem=soundMic=false;
             LoadSettings();
             ExpectWindow(soundSystem && soundMic,"recording audio preferences persisted");
             ToggleSound(true);
-            ExpectWindow(system.IsChecked==false && mic.IsChecked==true && soundState.Text=="Микрофон",
+            ExpectWindow(system.IsChecked==false && mic.IsChecked==true && soundState.Text==Ui.T("Микрофон"),
                 "toolbar changes are reflected in settings");
             ToggleSound(false);
             LoadSettings();
             ExpectWindow(system.IsChecked==false && mic.IsChecked==false && !soundSystem && !soundMic &&
-                soundState.Text=="Без звука","both sources stay off after reload");
+                soundState.Text==Ui.T("Без звука"),"both sources stay off after reload");
             menu.SelectedIndex=3;
             CheckTranslationFiles();
-            var pack=FindAction<Button>((StackPanel)view.FindName("rows"),"Скачать и включить · Русский ↔ Английский");
+            var pack=FindAction<Button>((StackPanel)view.FindName("rows"),Ui.Russian?
+                "Скачать и включить · Русский ↔ Английский":"Download and enable · Russian ↔ English");
             ExpectWindow(pack!=null && pack.IsEnabled && translationDownload==null &&
-                System.Windows.Automation.AutomationProperties.GetHelpText(pack).Contains("МБ"),"on-demand languages and download size");
+                System.Windows.Automation.AutomationProperties.GetHelpText(pack).Contains(Ui.Russian?"МБ":"MB"),"on-demand languages and download size");
             useGoogleTranslation=false;Persist();useGoogleTranslation=null;LoadSettings();
             ExpectWindow(NeedsTranslationPack && useGoogleTranslation==false,"missing local pack must not enable online translation");
             useGoogleTranslation=null;

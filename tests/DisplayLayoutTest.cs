@@ -122,6 +122,61 @@ sealed partial class Motion {
             Console.WriteLine("PASS delayed wave, stalled handoff, pending input and repeated shortcut");
         }
 
+        internal static void CheckSearchOutline(){
+            var overlay=new Selection();
+            var viewport=new Size(100,80);
+            var boxArea=new Rect(8,8,80,60);
+            overlay.Show(null,new Rect(viewport),boxArea,true,null,false,true,boxArea.TopLeft);
+            CheckDisplay(overlay.AwaitingFirstOutline,"queued outline treated as drawn");
+            overlay.Measure(viewport);overlay.Arrange(new Rect(viewport));overlay.UpdateLayout();
+            new RenderTargetBitmap(100,80,96,96,PixelFormats.Pbgra32).Render(overlay);
+            CheckDisplay(!overlay.AwaitingFirstOutline,"rendered outline still pending");
+            overlay.Clear();
+            overlay.Show(null,new Rect(viewport),boxArea,true,null,false,true,boxArea.TopLeft);
+            overlay.Clear();
+            CheckDisplay(!overlay.AwaitingFirstOutline,"cancelled outline still pending");
+            if(System.Windows.Forms.SystemInformation.HighContrast)return;
+            foreach(double scale in new[]{1,1.25,1.5,1.75,2})
+            foreach(bool color in new[]{false,true})
+            using(var native=new Immediate(new[]{"anim=0",color?"color=1":"color=0"}))
+            using(var image=new Dib(460,240)){
+                native.dpi=scale;
+                native.PrepareRim();
+                CheckDisplay(native.rims!=null,"missing search outline at "+scale);
+                var all=new Box{r=460,b=240};
+                var box=new Box{l=40,t=40,r=420,b=200};
+                Func<int,int,int> green=(x,y)=>Marshal.ReadByte(image.Data,(y*460+x)*4+1);
+                foreach(int direction in new[]{0,1,2,3}){
+                    native.x0=(direction&1)==0?box.l:box.r;
+                    native.y0=(direction&2)==0?box.t:box.b;
+                    native.x=box.r+box.l-native.x0;
+                    native.y=box.b+box.t-native.y0;
+                    FillRect(image.DC,ref all,GetStockObject(4));
+                    native.DrawRim(image.DC,box);GdiFlush();
+                    int margin=native.D(Selection.GlowPadding)-1;
+                    CheckDisplay(green(40,40)<60 && green(419,199)<60 && green(419,40)<60 && green(40,199)<60,
+                        "squared corner on cold right drag");
+                    CheckDisplay(green(40-margin,120)<5 && green(419+margin,120)<5 &&
+                        green(230,40-margin)<5 && green(230,199+margin)<5,"clipped glow on cold right drag");
+                    for(int column=40+native.D(Selection.CornerSize);column<420-native.D(Selection.CornerSize);column++)
+                        CheckDisplay(green(column,40)>140 && green(column,199)>140,"gap in horizontal edges");
+                    for(int row=40+native.D(Selection.CornerSize);row<200-native.D(Selection.CornerSize);row++)
+                        CheckDisplay(green(40,row)>140 && green(419,row)>140,"gap in vertical edges");
+                }
+                // Check every intermediate width, including odd pixel counts during a drag.
+                for(int size=native.D(Selection.Small);size<=2*native.D(Selection.CornerSize);size++){
+                    FillRect(image.DC,ref all,GetStockObject(4));
+                    native.DrawRim(image.DC,new Box{l=40,t=40,r=200,b=40+size});
+                    native.DrawRim(image.DC,new Box{l=260,t=40,r=260+size,b=200});GdiFlush();
+                    CheckDisplay(green(120,40)>140 && green(120,39+size)>140 &&
+                        green(260,120)>140 && green(259+size,120)>140,"lost thin edge at "+size+"px, scale "+scale);
+                }
+                FillRect(image.DC,ref all,GetStockObject(4));
+                native.DrawRim(image.DC,new Box{l=40,t=40,r=45,b=42});GdiFlush();
+                CheckDisplay(green(40,40)>150 && green(35,40)==0 && green(40,46)==0,"oversized tiny selection");
+            }
+            Console.WriteLine("PASS cold search outline, four directions, colour on/off, 100–200% DPI");
+        }
         internal static void CheckOpening(){
             if(System.Windows.Forms.SystemInformation.HighContrast)return;
             using(var native=new Immediate(new[]{"anim=1","color=1"}))
@@ -464,6 +519,7 @@ sealed partial class Motion {
         Immediate.CheckSectionHandoff();
         Immediate.CheckHandoff();
         Immediate.CheckOpening();
+        Immediate.CheckSearchOutline();
         Immediate.CheckEarlySnip();
         Immediate.CheckCompactEntrance();
         CheckCompactDockLayout();
@@ -587,7 +643,8 @@ sealed partial class Motion {
                     CheckDisplay(ui.compactDock==(available<544),"toolbar row count");
                     if(!ui.compactDock){
                         double settingsX=Center(ui.Btn("settings"),ui.dock).X;
-                        CheckDisplay(Math.Abs(ui.dock.ActualWidth-522)<tolerance && Math.Abs(ui.field.ActualWidth-128)<tolerance &&
+                        CheckDisplay(Math.Abs(ui.dock.ActualWidth-522)<tolerance && Math.Abs(ui.dock.ActualHeight-DockHeight)<tolerance &&
+                            Math.Abs(ui.Btn("frame").ActualHeight-41)<tolerance && Math.Abs(ui.field.ActualWidth-128)<tolerance &&
                             Math.Abs(ui.input.ActualWidth-76)<tolerance && Math.Abs(settingsX-448)<tolerance,
                             "WPF toolbar must match the first frame: "+ui.dock.RenderSize+", field "+ui.field.RenderSize+", settings "+settingsX);
                         foreach(int length in new[]{1,4,5,18,19,26,27,1500,0}){

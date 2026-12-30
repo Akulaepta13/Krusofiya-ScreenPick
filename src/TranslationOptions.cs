@@ -16,34 +16,35 @@ sealed partial class Motion {
     void OpenTranslationOptions(){OpenSection(3);}
 
     void TranslationOptions(Panel rows){
-        var group=Group(rows,"Перевод");
+        var group=Group(rows,Ui.T("Перевод"));
         var package=new StackPanel();
         group.Children.Add(package);
         var action=new Button{VerticalAlignment=VerticalAlignment.Center};
         AutomationProperties.SetAutomationId(action,"TranslationPack");
-        var caption=Pair(package,"Русский ↔ Английский",action,spacing:12);
+        var caption=Pair(package,Ui.T("Русский ↔ Английский"),action,spacing:12);
         var note=Detail("");
         var progress=new ProgressBar{Minimum=0,Maximum=100,Height=4,Margin=new Thickness(0,8,0,2)};
         progress.SetResourceReference(Control.ForegroundProperty,"Accent");
         progress.SetResourceReference(Control.BackgroundProperty,"Rule");
-        AutomationProperties.SetName(progress,"Загрузка языков");
+        AutomationProperties.SetName(progress,Ui.T("Загрузка языков"));
         caption.Children.Add(note);
         caption.Children.Add(progress);
         bool bundled=translator!=null && translator.Folder!=TranslationFolder;
-        var local=Switch(group,"Переводить на этом ПК",useGoogleTranslation!=true,enabled=>{
+        var local=Switch(group,Ui.T("Переводить на этом ПК"),useGoogleTranslation!=true,enabled=>{
             useGoogleTranslation=!enabled;
             TranslationChanged();
-        },privateMode?TranslationRestriction+" Пока действует ограничение, перевод выполняется на этом ПК.":
-            "Если выключить, текст получит Google. Ограничения в разделе «Приватность» действуют всегда.");
-        Choice(group,"Переводить на",new[]{"Русский","Английский"},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
-        var online=Switch(group,"Разрешить перевод через Google",useGoogleTranslation!=false,enabled=>{
+        },privateMode?TranslationRestriction+Ui.T(" Пока действует ограничение, перевод выполняется на этом ПК."):
+            Ui.T("Если выключить, текст получит Google. Ограничения в разделе «Приватность» действуют всегда."));
+        Choice(group,Ui.T("Переводить на"),new[]{Ui.T("Русский"),Ui.T("Английский")},lang=="ru"?0:1,i=>lang=i==0?"ru":"en");
+        var online=Switch(group,Ui.T("Разрешить перевод через Google"),useGoogleTranslation!=false,enabled=>{
             useGoogleTranslation=enabled;
             TranslationChanged();
-        },privateMode?TranslationRestriction+" Этот выбор действует вне локального режима.":
-            "При онлайн-переводе распознанный текст получит Google. Ограничения в разделе «Приватность» действуют всегда.");
+        },privateMode?TranslationRestriction+Ui.T(" Этот выбор действует вне локального режима."):
+            Ui.T("При онлайн-переводе распознанный текст получит Google. Ограничения в разделе «Приватность» действуют всегда."));
         refreshPack=delegate{
             bool installed=translator!=null;
             bool busy=translationDownload!=null;
+            bool resume=!busy && !installed && TranslationPack.CanResume(TranslationFolder);
             bool cancelling=busy && translationDownload.IsCancellationRequested;
             local.IsChecked=useGoogleTranslation!=true;
             online.IsChecked=useGoogleTranslation!=false;
@@ -52,13 +53,16 @@ sealed partial class Motion {
             local.IsEnabled=!busy;
             action.Visibility=bundled?Visibility.Collapsed:Visibility.Visible;
             action.IsEnabled=!cancelling;
-            action.Content=busy?"Отменить":installed?"Удалить":packError!=null?"Повторить":"Скачать и включить";
-            AutomationProperties.SetName(action,action.Content+" · Русский ↔ Английский");
+            action.Content=busy?Ui.T("Отменить"):installed?Ui.T("Удалить"):resume?Ui.T("Продолжить загрузку"):
+                packError!=null?Ui.T("Повторить"):Ui.T("Скачать и включить");
+            AutomationProperties.SetName(action,action.Content+Ui.T(" · Русский ↔ Английский"));
             progress.Visibility=busy?Visibility.Visible:Visibility.Collapsed;
             progress.Value=packPercent;
-            note.Text=busy?(cancelling?"Отменяем загрузку…":packPercent==100?"Проверяем перевод в обе стороны…":
-                "Загрузка · "+packPercent+" %"):packError??(installed?"Языки установлены. Для перевода на ПК интернет не нужен.":
-                TranslationPack.DownloadMB+" МБ для загрузки, около 600 МБ на диске. После установки перевод работает без интернета.");
+            note.Text=busy?(cancelling?Ui.T("Отменяем загрузку…"):packPercent==100?Ui.T("Проверяем перевод в обе стороны…"):
+                Ui.T("Загрузка · ")+packPercent+" %"):resume?
+                (packError==null?"":packError+" ")+Ui.T("Готовые файлы сохранились. Скачаем только недостающие."):
+                packError??(installed?Ui.T("Языки установлены. Для перевода на ПК интернет не нужен."):
+                TranslationPack.DownloadMB+Ui.T(" МБ для загрузки, около 600 МБ на диске. После установки перевод работает без интернета."));
             AutomationProperties.SetHelpText(action,note.Text);
         };
         action.Click+=delegate{
@@ -104,10 +108,10 @@ sealed partial class Motion {
                 SetTranslationPack(new LocalTranslator(TranslationFolder));
             }catch(Exception ex){
                 if(!work.IsCancellationRequested){
-                    packError=ex is WebException?"Не удалось скачать языки. Проверьте подключение и повторите загрузку.":
-                        ex is InvalidDataException?"Файл не прошёл проверку. Попробуйте скачать пакет ещё раз.":
-                        ex is IOException || ex is UnauthorizedAccessException?"Не удалось записать пакет. Проверьте свободное место и доступ к папке.":
-                        "Не удалось запустить перевод. Проверьте наличие Visual C++ Redistributable x64.";
+                    packError=ex is WebException?Ui.T("Загрузка прервалась. Проверьте подключение."):
+                        ex is InvalidDataException?Ui.T("Один из файлов не прошёл проверку."):
+                        ex is IOException || ex is UnauthorizedAccessException?Ui.T("Не удалось записать пакет. Проверьте свободное место и доступ к папке."):
+                        Ui.T("Не удалось запустить перевод. Проверьте наличие Visual C++ Redistributable x64.");
                 }
             }finally{
                 translationDownload=null;
@@ -119,10 +123,10 @@ sealed partial class Motion {
 
     void RemoveTranslation(){
         if(translationWork!=null || translateScreenRequested){
-            MessageBox.Show(preferences,"Сначала остановите перевод.","ScreenPick");
+            MessageBox.Show(preferences,Ui.T("Сначала остановите перевод."),"ScreenPick");
             return;
         }
-        if(MessageBox.Show(preferences,"Удалить русский и английский языки с этого ПК? Их можно скачать снова.",
+        if(MessageBox.Show(preferences,Ui.T("Удалить русский и английский языки с этого ПК? Их можно скачать снова."),
             "ScreenPick",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
         RemoveConfirmedTranslation();
     }
@@ -138,8 +142,8 @@ sealed partial class Motion {
             if(!translator.TryStopWorker())throw new IOException();
             TranslationPack.Remove(TranslationFolder);
             packError=null;
-        }catch(IOException){packError="Файлы заняты. Попробуйте удалить пакет ещё раз.";}
-        catch(UnauthorizedAccessException){packError="Нет доступа к папке перевода.";}
+        }catch(IOException){packError=Ui.T("Файлы заняты. Попробуйте удалить пакет ещё раз.");}
+        catch(UnauthorizedAccessException){packError=Ui.T("Нет доступа к папке перевода.");}
         if(!Directory.Exists(TranslationFolder))SetTranslationPack(null);
         if(refreshPack!=null)refreshPack();
     }

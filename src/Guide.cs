@@ -39,7 +39,7 @@ sealed partial class Motion {
         view.Resources["Spectrum"]=high?SystemColors.WindowTextBrush:host.FindResource("Spectrum");
         var shade=high?SystemColors.WindowColor:lightTheme?Color.FromRgb(245,249,255):Color.FromRgb(15,25,46);
         var wash=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
-        foreach(double stop in new[]{.28,.42,.53,.7}){
+        foreach(double stop in new[]{.28,.42,.53,.55}){
             shade.A=(byte)(stop==.28?0:stop==.42?99:stop==.53 && !high?234:255);
             wash.GradientStops.Add(new GradientStop(shade,stop));
         }
@@ -54,24 +54,24 @@ sealed partial class Motion {
             var startup=(CheckBox)view.FindName("startup");
             bool accessible;
             bool active=CurrentStartup(out accessible);
-            string reopen=DefaultCapture.Installed()?"Для следующего снимка откройте ScreenPick через «Пуск».":"Для следующего снимка снова откройте ScreenPick.exe.";
+            string reopen=DefaultCapture.Installed()?Ui.T("Для следующего снимка откройте ScreenPick через «Пуск»."):Ui.T("Для следующего снимка снова откройте ScreenPick.exe.");
             startup.IsChecked=active || firstProfile && accessible;
             startup.IsEnabled=accessible;
-            if(!accessible)startup.Content="Автозапуск недоступен в Windows";
+            if(!accessible)startup.Content=Ui.T("Автозапуск недоступен в Windows");
             var trial=(Button)view.FindName("trial");
             Action notes=delegate{
                 bool standard=keys.IsChecked==true && shortcuts.Keys[ShortcutMap.Area]!="";
                 string key=standard?shortcuts.Keys[ShortcutMap.Area]:shortcut;
-                string action=new[]{"Выделение области","Весь рабочий стол","Выделение текста","Запись видео"}[standard?ShortcutMap.Area:shortcuts.ExtraAction];
+                string action=new[]{Ui.T("Выделение области"),Ui.T("Весь рабочий стол"),Ui.T("Выделение текста"),Ui.T("Запись видео")}[standard?ShortcutMap.Area:shortcuts.ExtraAction];
                 string hint=key!=""?ShortcutLabel(key)+"  ·  "+action:
-                    keys.IsChecked==true?"Назначьте выделение области в разделе «Клавиши».":reopen;
+                    keys.IsChecked==true?Ui.T("Назначьте выделение области в разделе «Клавиши»."):reopen;
                 if(standard && shortcuts.Keys[ShortcutMap.Video]!="")
-                    hint+="\n"+ShortcutLabel(shortcuts.Keys[ShortcutMap.Video])+"  ·  Запись видео";
+                    hint+="\n"+ShortcutLabel(shortcuts.Keys[ShortcutMap.Video])+"  ·  "+Ui.T("Запись видео");
                 ((TextBlock)view.FindName("keysHint")).Text=hint;
-                trial.Content=keys.IsChecked!=true && shortcut==""?"Открыть захват":"Начать работу";
+                trial.Content=keys.IsChecked!=true && shortcut==""?Ui.T("Открыть захват"):Ui.T("Начать работу");
                 ((TextBlock)view.FindName("privacy")).Text=box.IsChecked==true?
-                    (translator!=null?"Поиск отключён. Перевод работает на этом ПК.":"Поиск отключён. Для перевода скачайте языки в разделе «Поиск и перевод»."):
-                    "При поиске Google получит запрос или изображение."+(translator!=null && useGoogleTranslation!=true?" Перевод работает на этом ПК.":" При онлайн-переводе — текст.");
+                    (translator!=null?Ui.T("Поиск отключён. Перевод работает на этом ПК."):Ui.T("Поиск отключён. Для перевода скачайте языки в разделе «Поиск и перевод».")):
+                    Ui.T("При поиске Google получит запрос или изображение.")+(translator!=null && useGoogleTranslation!=true?" "+Ui.T("Перевод работает на этом ПК."):" "+Ui.T("При онлайн-переводе — текст."));
             };
             notes();
             foreach(var option in new[]{keys,box}){
@@ -119,7 +119,7 @@ internal sealed partial class GuideLesson {
     bool noGoogle {get{return ((CheckBox)view.FindName("offline")).IsChecked==true;}}
     string tab;
     static readonly string[] tabs={"search","shot","edit","text","translate","video"};
-    static readonly string[] labels={"Поиск","Снимок","Редактор","Текст","Перевод","Запись"};
+    static readonly string[] labels={Ui.T("Поиск"),Ui.T("Снимок"),Ui.T("Редактор"),Ui.T("Текст"),Ui.T("Перевод"),Ui.T("Запись")};
     static readonly Rect peak=new Rect(70,61,382,279);
 
     internal GuideLesson(Window window,bool pack,bool motion){
@@ -143,24 +143,24 @@ internal sealed partial class GuideLesson {
         AutomationProperties.SetLiveSetting(position,AutomationLiveSetting.Polite);
         statusIcon=Tabler.Symbol(Tabler.Lock,14);
         statusIcon.Stroke=muted;
-        ((StackPanel)view.FindName("notice")).Children.Insert(0,statusIcon);
+        ((DockPanel)view.FindName("notice")).Children.Insert(0,statusIcon);
         var icons=new[]{Tabler.Search,Tabler.Capture,Tabler.Brush,Tabler.Text,Tabler.Language,Tabler.Video};
         for(int i=0;i<tabs.Length;i++){
             string id=tabs[i];
             var button=Act(labels[i],icons[i],()=>Open(id));
-            button.Height=43;button.Margin=new Thickness(0,0,4,0);
+            button.Margin=new Thickness(0,0,4,0);
             var line=new Border{Width=54,Height=3,CornerRadius=new CornerRadius(2),VerticalAlignment=VerticalAlignment.Bottom,
-                Background=Paint("Spectrum"),Margin=new Thickness(0,0,4,9)};
+                Background=Paint("Spectrum"),Margin=new Thickness(0,0,4,4),IsHitTestVisible=false};
             nav.Children.Add(new Grid{Children={button,line}});
         }
         start=(Button)view.FindName("start");
         bool setup=view.Owner==null;
-        start.Content=setup?"К настройке":"Закрыть уроки";
+        start.Content=setup?Ui.T("К настройке"):Ui.T("Закрыть уроки");
         start.Click+=delegate{Complete();};
         ((Button)view.FindName("back")).Click+=delegate{Resume();};
         var header=(Grid)view.FindName("header");
         header.MouseLeftButtonDown+=(s,e)=>{if(e.LeftButton==MouseButtonState.Pressed)view.DragMove();};
-        exit=Tool("Закрыть",Tabler.Close,view.Close);
+        exit=Tool(Ui.T("Закрыть"),Tabler.Close,view.Close);
         exit.HorizontalAlignment=HorizontalAlignment.Right;
         exit.Margin=new Thickness(0,14,15,0);
         header.Children.Add(exit);
@@ -183,7 +183,7 @@ internal sealed partial class GuideLesson {
         int next=Array.IndexOf(tabs,tab)+1;
         bool last=next==tabs.Length;
         if(last)start.Visibility=Visibility.Collapsed;
-        return Act(last?(string)start.Content:"Далее · "+labels[next],Tabler.ChevronRight,action??delegate{
+        return Act(last?(string)start.Content:Ui.T("Далее")+" · "+labels[next],Tabler.ChevronRight,action??delegate{
             if(last)Complete();else Open(tabs[next]);
         },primary);
     }
@@ -195,9 +195,9 @@ internal sealed partial class GuideLesson {
         options.Visibility=Visibility.Visible;
         panel.Visibility=scene.Visibility=start.Visibility=nav.Visibility=Visibility.Collapsed;
         ((Grid)view.FindName("finish")).Visibility=Visibility.Visible;
-        position.Text="Настройка";
+        position.Text=Ui.T("Настройка");
         ShowDock(false);
-        Toast("Выбор можно изменить в настройках ScreenPick.");
+        Toast(Ui.T("Выбор можно изменить в настройках ScreenPick."));
         ((CheckBox)view.FindName("hotkeys")).Focus();
     }
     void Resume(){
@@ -220,12 +220,12 @@ internal sealed partial class GuideLesson {
             case "shot":case "edit":
                 Begin(id);
                 bool edit=id=="edit";
-                Say(edit?"Укажите на вершину":"Сделайте снимок",edit?
-                    "Зажмите Shift и обведите гору левой кнопкой. В редакторе проведите стрелку к вершине.":
-                    "Обведите вершину левой кнопкой мыши. Когда отпустите кнопку, появится миниатюра.");
+                Say(edit?Ui.T("Укажите на вершину"):Ui.T("Сделайте снимок"),edit?
+                    Ui.T("Зажмите Shift и обведите гору левой кнопкой. В редакторе проведите стрелку к вершине."):
+                    Ui.T("Обведите вершину левой кнопкой мыши. Когда отпустите кнопку, появится миниатюра."));
                 Frame();
-                Actions(Act(edit?"Открыть редактор":"Снять вершину",edit?Tabler.Brush:Tabler.Capture,()=>Snapshot(peak,edit)));
-                Hint(edit?"Ctrl + C вернёт результат в урок.":"С включёнными стандартными клавишами панель открывается по Win + Shift + S.");
+                Actions(Act(edit?Ui.T("Открыть редактор"):Ui.T("Снять вершину"),edit?Tabler.Brush:Tabler.Capture,()=>Snapshot(peak,edit)));
+                Hint(edit?Ui.T("Ctrl + C вернёт результат в урок."):Ui.T("Стандартное сочетание — Win + Shift + S."));
                 break;
             case "text":case "translate":TextLesson(id=="translate");break;
             case "video":VideoLesson();break;
@@ -237,7 +237,7 @@ internal sealed partial class GuideLesson {
         panel.Visibility=scene.Visibility=start.Visibility=nav.Visibility=Visibility.Visible;
         options.Visibility=((Grid)view.FindName("finish")).Visibility=Visibility.Collapsed;
         ShowDock(id=="search");
-        position.Text="Урок "+(Array.IndexOf(tabs,id)+1)+" из "+tabs.Length;
+        position.Text=Ui.T("Урок")+" "+(Array.IndexOf(tabs,id)+1)+" "+Ui.T("из")+" "+tabs.Length;
     }
     void Begin(string id,bool interactive=true){
         StopVideoLesson();
@@ -253,15 +253,15 @@ internal sealed partial class GuideLesson {
         back=refreshPrivacy=null;
         ShowLesson(id);
         query.Clear();
-        Toast(id=="search"?"Учебный поиск. Фото и запросы остаются на ПК.":id=="video"?
-            "Экран, микрофон и звук не записываются.":"Учебный режим не меняет буфер Windows.",true);
+        Toast(id=="search"?Ui.T("Учебный поиск. Фото и запросы остаются на ПК."):id=="video"?
+            Ui.T("Экран, микрофон и звук не записываются."):Ui.T("Учебный режим не меняет буфер Windows."),true);
         for(int i=0;i<tabs.Length;i++){
             var items=((Grid)nav.Children[i]).Children;
             bool selected=id==tabs[i];
             ((Button)items[0]).Background=selected?Paint("Hover"):Brushes.Transparent;
-            ((Button)items[0]).FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
+            ((Button)items[0]).Foreground=selected?ink:muted;
             items[1].Visibility=selected?Visibility.Visible:Visibility.Hidden;
-            AutomationProperties.SetItemStatus(items[0],selected?"Открыт":"");
+            AutomationProperties.SetItemStatus(items[0],selected?Ui.T("Открыт"):"");
         }
         if(effects && id!=tab && tab!=null)
             panel.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.45,1,TimeSpan.FromMilliseconds(125)){FillBehavior=FillBehavior.Stop});
@@ -283,7 +283,8 @@ internal sealed partial class GuideLesson {
         panel.Children.Add(line);
         return line;
     }
-    void GoogleHint(string online,string offline="Поиск вне уроков отключён."){
+    void GoogleHint(string online,string offline=null){
+        if(offline==null)offline=Ui.T("Поиск вне уроков отключён.");
         var line=Hint("");
         refreshPrivacy=delegate{
             line.Text=noGoogle?offline:online;
@@ -310,12 +311,14 @@ internal sealed partial class GuideLesson {
         foreach(var item in items)row.Children.Add(item);
         panel.Children.Add(row);
     }
-    void Float(double x,double y,params Button[] items){
+    void Float(Rect anchor,double y,params Button[] items){
         var row=new StackPanel{Orientation=Orientation.Horizontal};
         foreach(var b in items){b.Margin=new Thickness(1);row.Children.Add(b);}
         var bar=new Border{CornerRadius=new CornerRadius(14),Background=surface,BorderBrush=Paint("Rule"),
             BorderThickness=new Thickness(1),Padding=new Thickness(3),Child=row,Cursor=Cursors.Arrow};
-        Canvas.SetLeft(bar,x);Canvas.SetTop(bar,y);
         overlay.Children.Add(bar);
+        bar.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+        Canvas.SetLeft(bar,anchor.Left+(anchor.Width-bar.DesiredSize.Width)/2);
+        Canvas.SetTop(bar,y);
     }
 }

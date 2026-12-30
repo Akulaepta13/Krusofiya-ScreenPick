@@ -69,12 +69,13 @@ sealed partial class Motion {
             if(dragging)ClearSelection();
             CancelTranslation();++serial;Reset();
             if(translating && frozen!=null && !closingPanel){
-                translationStatus="Перевод остановлен в локальном режиме";
+                translationStatus=Ui.T("Перевод остановлен в локальном режиме");
                 if(translatedLines==null)RefreshTranslationPanel(pendingTranslationLanguage??lang);
                 else PaintTranslation(translatedLanguage);
             }
         }
         if(changed || translationSetup)RefreshTranslationChoice();
+        if(changed && modifying && photo && !dragging && !closingPanel && !showing)EditRegion(confirmBox);
         preload.IsEnabled=!localOnly && boot==null;
     }
     static string ApplicationName(IntPtr window){
@@ -285,7 +286,7 @@ sealed partial class Motion {
             DC=CreateCompatibleDC(IntPtr.Zero);
             map=CreateDIBSection(DC,new[]{40,w,topDown?-h:h,32<<16|1,0,0,0,0,0,0},0,out Data,section,0);
             old=SelectObject(DC,map);
-            if(old==IntPtr.Zero || Data==IntPtr.Zero){Dispose();throw new InvalidOperationException("Недостаточно ресурсов для кадра");}
+            if(old==IntPtr.Zero || Data==IntPtr.Zero){Dispose();throw new InvalidOperationException(Ui.T("Недостаточно ресурсов для кадра"));}
         }
         internal void Copy(Drawing.Rectangle bounds,bool layered=false){
             const int SourceCopy=0xCC0020,CaptureBlt=0x40000000;
@@ -293,7 +294,7 @@ sealed partial class Motion {
             try{
                 if(screen==IntPtr.Zero || !BitBlt(DC,0,0,bounds.Width,bounds.Height,screen,bounds.X,bounds.Y,
                     SourceCopy|(layered?CaptureBlt:0)) || !GdiFlush())
-                    throw new InvalidOperationException("Не удалось получить кадр с дисплея");
+                    throw new InvalidOperationException(Ui.T("Не удалось получить кадр с дисплея"));
             }finally{if(screen!=IntPtr.Zero)ReturnDC(IntPtr.Zero,screen);}
         }
         public void Dispose(){
@@ -373,7 +374,7 @@ sealed partial class Motion {
                 if(bounds.Contains(pos) && !new Rect(dock.TranslatePoint(new Point(),host),dock.RenderSize).Contains(point))
                     BeginDrag(MouseButton.Left,point,false);
             }
-        }catch(Exception ex){Shots.Status("Захват недоступен",ex.Message);}
+        }catch(Exception ex){Shots.Status(Ui.T("Захват недоступен"),ex.Message);}
         finally{
             if(Recording)recordingBar.Show();
             else RestorePinnedIfIdle();
@@ -395,8 +396,8 @@ sealed partial class Motion {
         try{if(GetForegroundWindow()==source)SetForegroundWindow(hwnd);}
         finally{AttachThreadInput(own,other,false);}
     }
-    void FocusCapture(IntPtr hwnd,IntPtr cover=default(IntPtr)){
-        SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x13);
+    void FocusCapture(IntPtr hwnd,IntPtr cover=default(IntPtr),bool raise=true){
+        if(raise)SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x13);
         var source=cover!=IntPtr.Zero && GetForegroundWindow()==cover?cover:previous;
         ActivateCapture(hwnd,source);
         if(!fastEntry && needsBar){needsBar=false;EnterBar();}

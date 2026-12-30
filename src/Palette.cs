@@ -48,7 +48,7 @@ namespace ScreenPick {
 }
 
 sealed partial class Motion {
-    const int DockRadius=20;
+    const int DockPaddingY=6,DockHeight=41+2*DockPaddingY,DockRadius=18;
     static void ShapeDock(Window host){
         Palette(host,false,false);
         var dock=(FrameworkElement)host.FindName("dock");
@@ -57,11 +57,11 @@ sealed partial class Motion {
         var field=(FrameworkElement)host.FindName("field");
         var plate=(ShapePath)host.FindName("plate");
         var rim=(ShapePath)host.FindName("fieldRim");
-        host.Resources["ModeShape"]=SmoothBorder.Shape(new Rect(0,0,40,37),DockRadius-10);
+        host.Resources["ModeShape"]=SmoothBorder.Shape(new Rect(0,0,40,37),DockRadius-DockPaddingY-2);
         // Keep the corner radius when compact mode narrows the buttons.
         frame.SizeChanged+=delegate{
             if(frame.ActualWidth>1 && frame.ActualWidth<41)
-                modes.Resources["ModeShape"]=SmoothBorder.Shape(new Rect(0,0,frame.ActualWidth-1,37),DockRadius-9.5);
+                modes.Resources["ModeShape"]=SmoothBorder.Shape(new Rect(0,0,frame.ActualWidth-1,37),DockRadius-DockPaddingY-1.5);
             else modes.Resources.Remove("ModeShape");
         };
         dock.SizeChanged+=delegate{
@@ -69,7 +69,7 @@ sealed partial class Motion {
                 plate.Data=SmoothBorder.Shape(new Rect(.5,.5,dock.ActualWidth-1,dock.ActualHeight-1),DockRadius);
         };
         field.SizeChanged+=delegate{
-            field.Clip=rim.Data=SmoothBorder.Shape(new Rect(field.RenderSize),DockRadius-8);
+            field.Clip=rim.Data=SmoothBorder.Shape(new Rect(field.RenderSize),DockRadius-DockPaddingY);
         };
     }
     static LinearGradientBrush Palette(Window host,bool light,bool high){

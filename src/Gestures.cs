@@ -107,7 +107,7 @@ sealed partial class Motion {
         r.X=(int)Math.Floor(box.Left);r.Y=(int)Math.Floor(box.Top);
         r.Width=Math.Min(image.PixelWidth,(int)Math.Ceiling(box.Right))-r.X;
         r.Height=Math.Min(image.PixelHeight,(int)Math.Ceiling(box.Bottom))-r.Y;
-        if(r.Width<1 || r.Height<1)throw new ArgumentException("Пустое выделение");
+        if(r.Width<1 || r.Height<1)throw new ArgumentException(Ui.T("Пустое выделение"));
         int stride=(r.Width*image.Format.BitsPerPixel+7)/8;
         byte[] bytes=new byte[checked(r.Height*stride)];
         image.CopyPixels(r,bytes,stride,0);
@@ -432,21 +432,21 @@ sealed partial class Motion {
             if(panel.Count!=0){TranslatePage(language);return;}
             if(recognition!=null && recognition.IsCompleted){
                 translateScreenRequested=false;
-                translationStatus=recognition.IsFaulted?"Распознавание недоступно":incomplete?
-                    "Распознана только часть экрана":"Текст на мониторе не найден";
+                translationStatus=recognition.IsFaulted?Ui.T("Распознавание недоступно"):incomplete?
+                    Ui.T("Распознана только часть экрана"):Ui.T("Текст на мониторе не найден");
             }
             RefreshTranslationPanel(language);
             return;
         }
         if(panel.Count==0){
-            var status=recognition==null || !recognition.IsCompleted?"Распознаю текст…":recognition.IsFaulted?
-                "Распознавание недоступно. Проверь языки Windows.":incomplete?
-                "Распознавание завершилось не для всех языков":"Текст на мониторе не найден";
-            Strip(new Point(PanelCenter,PanelArea.Top+146),Label(status),ActionButton("QR-код",ReadCode));return;
+            var status=recognition==null || !recognition.IsCompleted?Ui.T("Распознаю текст…"):recognition.IsFaulted?
+                Ui.T("Распознавание недоступно. Проверь языки Windows."):incomplete?
+                Ui.T("Распознавание завершилось не для всех языков"):Ui.T("Текст на мониторе не найден");
+            Strip(new Point(PanelCenter,PanelArea.Top+146),Label(status),ActionButton(Ui.T("QR-код"),ReadCode));return;
         }
-        var actions=new List<FrameworkElement>{ActionButton("Выделить всё",SelectAllText),
-            ActionButton("QR-код",ReadCode),ActionButton("Доступные языки",delegate{Notice("На устройстве   "+LocalOcr.Languages);})};
-        if(incomplete)actions.Add(Label("Распознана часть текста"));
+        var actions=new List<FrameworkElement>{ActionButton(Ui.T("Выделить всё"),SelectAllText),
+            ActionButton(Ui.T("QR-код"),ReadCode),ActionButton(Ui.T("Доступные языки"),delegate{Notice(Ui.T("На устройстве   ")+LocalOcr.Languages);})};
+        if(incomplete)actions.Add(Label(Ui.T("Распознана часть текста")));
         Strip(new Point(PanelCenter,PanelArea.Top+146),actions.ToArray());
     }
     async void ReadCode(){
@@ -456,9 +456,9 @@ sealed partial class Motion {
         try{
             var result=await LocalQr.Read(Multiple?Crop(frozen,PanelPixels):frozen);
             if(!GestureIsCurrent(stamp,id))return;
-            if(result==null){Notice("QR-код не найден");return;}
+            if(result==null){Notice(Ui.T("QR-код не найден"));return;}
             ink.Children.Clear();qr=result;picked=qr;pickedWords=null;sourceText=null;TextActions(new Point(PanelCenter,PanelArea.Top+148));
-        }catch{if(GestureIsCurrent(stamp,id))Notice("Не удалось прочитать QR-код");}
+        }catch{if(GestureIsCurrent(stamp,id))Notice(Ui.T("Не удалось прочитать QR-код"));}
     }
     void Strip(Point center,params FrameworkElement[] children){
         tips.Children.Clear();
@@ -609,7 +609,7 @@ sealed partial class Motion {
                 rim=((LinearGradientBrush)host.FindResource("Spectrum")).Clone();
                 var shift=new TranslateTransform();
                 rim.RelativeTransform=shift;
-                shift.BeginAnimation(TranslateTransform.XProperty,Ease(.23,-.12,820));
+                shift.BeginAnimation(TranslateTransform.XProperty,Ease(0,-.08,820));
             }
         }
         if(!photo && !pan)Edges(.25);
@@ -762,6 +762,12 @@ sealed partial class Motion {
         if(mode=="type")ShowWords();
         Notice(message);
     }
+    string RecognitionFailure(bool partial){
+        if(privateMode || TextMode)return partial?Ui.T("Распознана только часть текста. Попробуйте выделить его точнее."):
+            Ui.T("Распознавание недоступно. Проверь языки Windows.");
+        return partial?Ui.T("Распознана часть текста. Для поиска по фото протяни Alt+ПКМ."):
+            Ui.T("Распознавание недоступно. Для поиска по фото протяни Alt+ПКМ.");
+    }
     void ReadRasterEndpoint(GestureRead read,Point start,Point end){
         if(read.ReadEndpoint || start==end || !read.Area.Contains(end) || read.Visual.Status!=TaskStatus.RanToCompletion)return;
         var existing=read.Visual.Result;
@@ -895,26 +901,26 @@ sealed partial class Motion {
                 selected=DragWords(words,start,finish,screen,endScreen,wholeWords);
                 if(selected!=null && selected.Count>0){await CompleteTextGesture(selected,stamp,id);return;}
                 if(TextMode){
-                    RecognitionNotice(incomplete?"Распознавание завершилось не для всех языков":"В этом месте не найден текст");
+                    RecognitionNotice(incomplete?Ui.T("Распознавание завершилось не для всех языков"):Ui.T("В этом месте не найден текст"));
                     return;
                 }
                 if(textDragSeen || selected!=null || gestureRead!=null && (gestureRead.Visual.IsFaulted ||
                         gestureRead.Visual.Status==TaskStatus.RanToCompletion && gestureRead.Visual.Result.FoundBand)){
-                    RecognitionNotice("Не удалось выделить текст в этом диапазоне.");
+                    RecognitionNotice(Ui.T("Не удалось выделить текст в этом диапазоне."));
                     return;
                 }
                 if(RecognitionAt(screen)==null){
-                    RecognitionNotice("Распознавание недоступно. Для поиска по фото протяни Alt+ПКМ.");
+                    RecognitionNotice(RecognitionFailure(false));
                     return;
                 }
             }catch(OperationCanceledException){return;}
             catch(Exception){
-                if(GestureIsCurrent(stamp,id))RecognitionNotice("Распознавание недоступно. Для поиска по фото протяни Alt+ПКМ.");
+                if(GestureIsCurrent(stamp,id))RecognitionNotice(RecognitionFailure(false));
                 return;
             }finally{if(id==requestId){waitingForDrag=false;CancelGestureRecognition();}}
         }
         if(!GestureIsCurrent(stamp,id))return;
-        if(incomplete){RecognitionNotice("Распознана часть текста. Для поиска по фото протяни Alt+ПКМ.");return;}
+        if(incomplete){RecognitionNotice(RecognitionFailure(true));return;}
         region=bounds;
         if(region.Width<3 || region.Height<3){
             ink.Children.Clear();selection.Clear();region=Rect.Empty;
@@ -955,7 +961,7 @@ sealed partial class Motion {
             var saved=Crop(picture,box);
             if(open)Shots.Open(saved);
             else Shots.Save(saved,false,quiet);
-        }catch(Exception ex){MessageBox.Show(ex.Message,"Не удалось создать снимок");}
+        }catch(Exception ex){MessageBox.Show(ex.Message,Ui.T("Не удалось создать снимок"));}
     }
     Task<string> sourceText;
     async void SelectAllText(){
@@ -1010,7 +1016,7 @@ sealed partial class Motion {
             Dismiss();
         }catch(Exception){
             if(copy!=copyVersion || !GestureIsCurrent(stamp,id))return;
-            const string message="Буфер недоступен. Попробуй ещё раз.";
+            string message=Ui.T("Буфер недоступен. Попробуй ещё раз.");
             if(phraseTranslation!=null)ShowPhrase(message);
             else if(pickedWords!=null)SelectedTextActions(message);
             else TextActions(new Point(PanelCenter,PanelArea.Top+148),message);
@@ -1018,21 +1024,21 @@ sealed partial class Motion {
     }
     void TextActions(Point point,string status=null){
         bool local=UseLocalTranslation;
-        var items=new List<FrameworkElement>{ActionButton("Копировать",CopyText,true)};
-        if(!privateMode)items.Add(ActionButton("Найти",()=>Lookup(false)));
+        var items=new List<FrameworkElement>{ActionButton(Ui.T("Копировать"),CopyText,true)};
+        if(!privateMode)items.Add(ActionButton(Ui.T("Найти"),()=>Lookup(false)));
         if(NeedsTranslationPack){
-            items.Add(ActionButton("Настроить перевод",OpenTranslationOptions));
+            items.Add(ActionButton(Ui.T("Настроить перевод"),OpenTranslationOptions));
             if(status==null)status=TranslationRestriction;
         }else{
-            var translate=ActionButton("Перевести",Translate);
-            translate.ToolTip=local?"Перевести на этом ПК":"Google получит выделенный текст";
+            var translate=ActionButton(Ui.T("Перевести"),Translate);
+            translate.ToolTip=local?Ui.T("Перевести на этом ПК"):Ui.T("Google получит выделенный текст");
             items.Add(translate);
         }
-        if(privateMode && status==null)status="Поиск Google отключён в локальном режиме";
+        if(privateMode && status==null)status=Ui.T("Поиск Google отключён в локальном режиме");
         var val=picked.Trim();
-        if(Http(val))items.Add(ActionButton("Открыть",delegate{OpenLink(val);}));
+        if(Http(val))items.Add(ActionButton(Ui.T("Открыть"),delegate{OpenLink(val);}));
         else if(System.Text.RegularExpressions.Regex.IsMatch(val,@"^[\w. +\-]+@[\w\-]+(\.[\w\-]+)+$") && val.IndexOf(' ')<0)
-            items.Add(ActionButton("Написать",delegate{OpenLink("mailto:"+val);}));
+            items.Add(ActionButton(Ui.T("Написать"),delegate{OpenLink("mailto:"+val);}));
         if(qr!=null && picked==qr)items.Insert(0,Label(qr.Substring(0,Math.Min(qr.Length,64))));
         if(status!=null)items.Add(Label(status));
         Strip(point,items.ToArray());
@@ -1043,9 +1049,9 @@ sealed partial class Motion {
     }
     void OpenLink(string url){
         try{
-            if(MessageBox.Show(host,url,"Открыть в приложении по умолчанию?",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            if(MessageBox.Show(host,url,Ui.T("Открыть в приложении по умолчанию?"),MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url){UseShellExecute=true});Dismiss();
-        }catch{Notice("Ссылка недоступна");}
+        }catch{Notice(Ui.T("Ссылка недоступна"));}
     }
     void Translate(){Lookup(true);}
     async void Lookup(bool translate){
@@ -1053,8 +1059,8 @@ sealed partial class Motion {
         if(translate && NeedsTranslationPack){RefreshTextActions();return;}
         if(translate && UseLocalTranslation && picked.Length<=4500){TranslatePhrase();return;}
         if(privateMode || picked.Length>4500){
-            string status=picked.Length>4500?"Выбери фрагмент до 4500 символов.":
-                translate?"Онлайн-перевод отключён в локальном режиме":"Поиск Google отключён в локальном режиме";
+            string status=picked.Length>4500?Ui.T("Выбери фрагмент до 4500 символов."):
+                translate?Ui.T("Онлайн-перевод отключён в локальном режиме"):Ui.T("Поиск Google отключён в локальном режиме");
             RefreshTextActions(status);
             return;
         }
@@ -1064,7 +1070,7 @@ sealed partial class Motion {
         await Search(translate?TranslationUrl(value,SelectionLanguage(value,lang)):Destination(value),null);
     }
     async Task SendRegion(bool debounce){
-        if(privateMode){Notice("В локальном режиме Google Объектив отключён");return;}
+        if(privateMode){Notice(Ui.T("В локальном режиме Google Объектив отключён"));return;}
         int request=++requestId;
         if(debounce)await Task.Delay(editDelay);
         if(frozen==null || request!=requestId || showing || closingPanel || privateMode || region.IsEmpty)return;
@@ -1080,7 +1086,7 @@ sealed partial class Motion {
             var png=await encoding;
             if(frozen!=frame || request!=requestId || showing || closingPanel || privateMode)return;
             side=true;await Search(GoogleLens.Upload,png);
-        }catch(Exception ex){if(requestId==request && !closingPanel)Notice("Ошибка фрагмента   "+ex.Message);}
+        }catch(Exception ex){if(requestId==request && !closingPanel)Notice(Ui.T("Ошибка фрагмента   ")+ex.Message);}
         finally{if(requestId==request)awaiting=false;}
     }
     void EditRegion(bool confirm=false){
@@ -1089,8 +1095,9 @@ sealed partial class Motion {
         confirmBox=confirm;
         tips.Children.Clear();DrawFrame();
         var box=View(region);
-        Strip(SelectionTip(box,false),
-            ActionButton("Искать",async delegate{await SendRegion(false);}),ActionButton("Очистить",ClearSelection));
+        FrameworkElement action=privateMode?(FrameworkElement)Label(Ui.T("В локальном режиме Google Объектив отключён")):
+            ActionButton(Ui.T("Искать"),async delegate{await SendRegion(false);});
+        Strip(SelectionTip(box,false),action,ActionButton(Ui.T("Очистить"),ClearSelection));
     }
     void OfferManual(){
         web.Visibility=Visibility.Hidden;

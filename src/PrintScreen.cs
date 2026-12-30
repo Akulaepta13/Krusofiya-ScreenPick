@@ -29,7 +29,7 @@ sealed partial class Motion {
             if(Shots.SortByApp)Shots.SourceApp=app;
             if(review)Shots.Open(image);
             else Shots.Publish(image,false);
-        }catch(Exception ex){Shots.Status("Не удалось снять экран",ex.Message);}
+        }catch(Exception ex){Shots.Status(Ui.T("Не удалось снять экран"),ex.Message);}
         finally{if(ui!=null)ui.RestorePinnedIfIdle();}
         return true;
     }

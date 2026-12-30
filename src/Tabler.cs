@@ -10,7 +10,7 @@ namespace ScreenPick {
     // Loose XAML is shared by ScreenPick, the first-frame baker and test executables.
     internal static class WindowMarkup {
         internal static object Parse(string markup){
-            return XamlReader.Parse(markup.Replace("@assembly",typeof(WindowMarkup).Assembly.GetName().Name));
+            return XamlReader.Parse(Ui.Markup(markup).Replace("@assembly",typeof(WindowMarkup).Assembly.GetName().Name));
         }
         internal static Window Load(Stream source){
             using(var reader=new StreamReader(source))

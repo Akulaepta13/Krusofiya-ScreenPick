@@ -150,7 +150,7 @@
     </Path>
     <Path Name="plate" Style="{x:Null}" Fill="{DynamicResource Glass}" Stroke="{DynamicResource Rim}"/>
    </Canvas>
-   <Border Name="glass" Padding="8" Background="Transparent" CornerRadius="20">
+   <Border Name="glass" Padding="8,6" Background="Transparent" CornerRadius="18">
     <Grid Name="tools">
      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

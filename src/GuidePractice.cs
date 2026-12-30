@@ -14,14 +14,20 @@ internal sealed partial class GuideLesson {
     MouseButton button;
     ModifierKeys held;
 
-    void Frame(){
+    void Frame(Button action=null){
         var path=new System.Windows.Shapes.Path{
             Data=Geometry.Parse("M130,96 V84 Q130,72 142,72 H154 M377,72 H389 Q401,72 401,84 V96 M401,237 V249 Q401,261 389,261 H377 M154,261 H142 Q130,261 130,249 V237"),
             Stroke=Brushes.White,StrokeThickness=2.6,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
             IsHitTestVisible=false};
         overlay.Children.Add(path);
+        if(action!=null)Float(path.Data.Bounds,path.Data.Bounds.Bottom+17,action);
     }
     void Mark(Rect r){
+        // Full-screen examples cover the practice area, leaving the lesson UI outside the frame.
+        if(r==VideoFrame || r==new Rect(scene.RenderSize)){
+            r=new Rect(Limit(new Point()),Limit(new Point(scene.ActualWidth,scene.ActualHeight)));
+            r.Inflate(-1,-1);
+        }
         if(selection==null || selection.Parent!=overlay){
             selection=new Border{BorderBrush=Brushes.White,BorderThickness=new Thickness(1),
                 Child=new Border{BorderThickness=new Thickness(1),BorderBrush=new SolidColorBrush(Color.FromArgb(146,11,22,38))},
@@ -47,26 +53,29 @@ internal sealed partial class GuideLesson {
         Editor.Practice(view,pixels,edited=>{copied=true;Result(edited,true);});
         if(!copied){
             if(panel.Children.Count==0)Open("edit");
-            Toast("Редактор закрыт. Предыдущий снимок не изменился.");
+            Toast(Ui.T("Редактор закрыт. Предыдущий снимок не изменился."));
         }
     }
     void Result(BitmapSource pixels,bool edit){
         Begin(edit?"edit":"shot",false);
         pendingShot=pixels;
-        Say(edit?"Снимок из редактора":"Снимок готов",edit?
-            "Результат на миниатюре. Можете вставить его в сообщение или перейти к работе с текстом.":
-            "Перетащите миниатюру в сообщение или нажмите Ctrl + V.");
-        var paste=Act("Вставить в сообщение",Tabler.Copy,Paste);
+        Say(edit?Ui.T("Снимок из редактора"):Ui.T("Снимок готов"),edit?
+            Ui.T("Результат на миниатюре. Можете вставить его в сообщение или перейти к работе с текстом."):
+            Ui.T("Перетащите миниатюру в сообщение или нажмите Ctrl + V."));
+        var paste=Act(Ui.T("Вставить в сообщение"),Tabler.Copy,Paste);
         paste.Height=edit?48:78;paste.Width=330;
         paste.BorderThickness=new Thickness(1);paste.BorderBrush=Paint("Rule");
         var prompt=(TextBlock)((Panel)paste.Content).Children[1];
         Actions(paste);
         if(edit)Actions(NextStep());
-        else Hint("Щёлкните по миниатюре, чтобы открыть редактор.");
-        var thumbnail=new Button{Content=new Image{Source=pixels,MaxWidth=178,MaxHeight=116},
-            Padding=new Thickness(0),Height=double.NaN,Background=surface,ToolTip="Открыть редактор",
+        else Hint(Ui.T("Щёлкните по миниатюре, чтобы открыть редактор."));
+        double scale=Math.Min(178d/pixels.PixelWidth,116d/pixels.PixelHeight);
+        var preview=new Border{Width=pixels.PixelWidth*scale,Height=pixels.PixelHeight*scale,MinWidth=44,MinHeight=44,
+            CornerRadius=new CornerRadius(9),Background=new ImageBrush(pixels){Stretch=Stretch.Uniform}};
+        var thumbnail=new Button{Content=preview,
+            Padding=new Thickness(0),Height=double.NaN,Background=surface,ToolTip=Ui.T("Открыть редактор"),
             BorderThickness=new Thickness(2),BorderBrush=Brushes.White};
-        System.Windows.Automation.AutomationProperties.SetName(thumbnail,"Редактировать снимок");
+        System.Windows.Automation.AutomationProperties.SetName(thumbnail,Ui.T("Редактировать снимок"));
         thumbnail.Click+=delegate{Practice(pixels);};
         overlay.Children.Add(thumbnail);
         thumbnail.Measure(new Size(182,120));
@@ -80,7 +89,7 @@ internal sealed partial class GuideLesson {
         Action<bool> highlight=inside=>{
             if(inside==over)return;
             over=inside;
-            prompt.Text=inside?"Отпустите здесь":"Вставить в сообщение";
+            prompt.Text=inside?Ui.T("Отпустите здесь"):Ui.T("Вставить в сообщение");
             paste.BorderThickness=new Thickness(inside?2:1);
             paste.BorderBrush=inside?accent:Paint("Rule");
         };
@@ -115,29 +124,30 @@ internal sealed partial class GuideLesson {
             thumbnail.ReleaseMouseCapture();
             if(click)Practice(pixels);
             else if(drop)Paste();
-            else Toast("Отпустите миниатюру над кнопкой «Вставить в сообщение».");
+            else Toast(Ui.T("Отпустите миниатюру над кнопкой «Вставить в сообщение»."));
         };
     }
     static bool Inside(FrameworkElement element,Point p){return new Rect(element.RenderSize).Contains(p);}
     void CopyText(string text){
         Begin(tab,false);
         pendingText=text;
-        Say("Текст скопирован","Нажмите Ctrl + V, чтобы вставить его в учебное сообщение.");
-        Actions(Act("Вставить",Tabler.Copy,Paste,true));
+        Say(Ui.T("Текст скопирован"),Ui.T("Нажмите Ctrl + V, чтобы вставить его в учебное сообщение."));
+        Actions(Act(Ui.T("Вставить"),Tabler.Copy,Paste,true));
     }
     void Paste(){
         if(pendingShot==null && pendingText==null)return;
         var pixels=pendingShot;
         var words=pendingText;
         Begin(tab,false);
-        Say("Учебное сообщение","");
+        Say(Ui.T("Учебное сообщение"),"");
         FrameworkElement body=pixels==null?(FrameworkElement)Label(words,19,ink):new Image{Source=pixels,MaxWidth=315,MaxHeight=170};
+        body.Margin=new Thickness(0);
         panel.Children.Add(new Border{Child=body,Background=surface,Padding=new Thickness(15),CornerRadius=new CornerRadius(14),
             HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,10)});
         var next=tab=="shot"?NextStep(()=>Practice(pixels)):NextStep();
         Actions(next);
-        Hint(tab=="shot"?"Теперь добавьте стрелку на этот же снимок.":"Так можно вставить результат в чат или документ.");
-        Toast("Учебное сообщение никуда не отправляется.",true);
+        Hint(tab=="shot"?Ui.T("Теперь добавьте стрелку на этот же снимок."):Ui.T("Так можно вставить результат в чат или документ."));
+        Toast(Ui.T("Учебное сообщение никуда не отправляется."),true);
         back=delegate{if(pixels!=null)Result(pixels,tab=="edit");else CopyText(words);};
     }
     void Keys(object sender,KeyEventArgs e){
@@ -168,8 +178,8 @@ internal sealed partial class GuideLesson {
             e.Handled=true;
         }
     }
-    static Point Limit(Point p){
-        return new Point(Math.Max(0,Math.Min(563,p.X)),Math.Max(53,Math.Min(516,p.Y)));
+    Point Limit(Point p){
+        return new Point(Math.Max(0,Math.Min(overlay.Width,p.X)),Math.Max(53,Math.Min(scene.ActualHeight,p.Y)));
     }
     bool WordsGesture(Point from,MouseButton mouse,ModifierKeys mods){
         return !lens && !mods.HasFlag(ModifierKeys.Alt) &&
@@ -213,16 +223,16 @@ internal sealed partial class GuideLesson {
         if(WordsGesture(from,mouse,mods) && PickWords(from,to,words))return;
         if(right || lens || words && mods.HasFlag(ModifierKeys.Alt)){
             if(r.Width<6 || r.Height<6)r=peak.Contains(from)?peak:
-                new Rect(Math.Max(0,Math.Min(263,from.X-150)),Math.Max(53,Math.Min(308,from.Y-104)),300,208);
+                new Rect(Math.Max(0,Math.Min(overlay.Width-300,from.X-150)),Math.Max(53,Math.Min(scene.ActualHeight-208,from.Y-104)),300,208);
             if(confirm || mods.HasFlag(ModifierKeys.Control))Review(r);
             else Lens(r);
         }else if(r.Width<9 || r.Height<9){
             Open(tab);
-            Toast(tab=="search"?"Для поиска щёлкните правой кнопкой по горе.":"Удерживайте кнопку мыши и обведите фрагмент.");
+            Toast(tab=="search"?Ui.T("Для поиска щёлкните правой кнопкой по горе."):Ui.T("Удерживайте кнопку мыши и обведите фрагмент."));
         }else if(tab=="edit" && !mods.HasFlag(ModifierKeys.Shift)){
             Begin("edit");Mark(r);
-            Say("Область выделена","Чтобы сразу открыть редактор, удерживайте Shift при выделении.");
-            Actions(Act("Открыть редактор",Tabler.Brush,()=>Snapshot(r,true),true));
+            Say(Ui.T("Область выделена"),Ui.T("Чтобы сразу открыть редактор, удерживайте Shift при выделении."));
+            Actions(Act(Ui.T("Открыть редактор"),Tabler.Brush,()=>Snapshot(r,true),true));
         }else Snapshot(r,mods.HasFlag(ModifierKeys.Shift));
     }
 }

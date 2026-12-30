@@ -132,6 +132,11 @@ static class RecordingTest {
     }
 
     [STAThread] static void Main(string[] args){
+        if(Array.IndexOf(args,"--english")>=0){
+            var english=CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.DefaultThreadCurrentUICulture=english;
+            Thread.CurrentThread.CurrentUICulture=english;
+        }
         bool longRun=Array.IndexOf(args,"--long")>=0;
         TestArea();
         TestMixer();
@@ -217,10 +222,12 @@ static class RecordingTest {
     static string VerifyDeviceLoss(string root,Drawing.Rectangle area,string exe,bool loseSystem,bool loseMic){
         var path=Path.Combine(root,Guid.NewGuid().ToString("N")+".mp4");
         var sound=new SoundCapture(true,true);
-        sound.SetWarning("Предыдущее предупреждение.");
+        string previous=Ui.Russian?"Предыдущее предупреждение.":"Previous warning.";
+        sound.SetWarning(previous);
         var sys=Motion.RecordingIcon(true,System.Windows.Media.Brushes.White);
         var mic=Motion.RecordingIcon(false,System.Windows.Media.Brushes.White);
-        var size=new System.Windows.Controls.TextBlock{Text="Весь экран"};
+        string fullScreen=Ui.Russian?"Весь экран":"Full screen";
+        var size=new System.Windows.Controls.TextBlock{Text=fullScreen};
         var firstSys=sys.Data;
         var firstMic=mic.Data;
         SoundCapture.TestLoseSystemAfterMs=loseSystem?800:0;
@@ -228,21 +235,24 @@ static class RecordingTest {
         var rec=new RegionVideo(null,path,area,false,30,false,null,sound);
         try{
             Motion.UpdateRecordingSound(sound,sys,mic,size);
-            Check(size.Text=="Весь экран","previous warning does not mark healthy sources lost");
+            Check(size.Text==fullScreen,"previous warning does not mark healthy sources lost");
             Check(SpinWait.SpinUntil(()=>sound.SystemLost==loseSystem && sound.MicLost==loseMic,10000),"device loss observed");
             Motion.UpdateRecordingSound(sound,sys,mic,size);
-            Check(!rec.Finished.IsCompleted && size.Text!="Весь экран","timer warning before stop");
+            string expected=loseSystem && loseMic?"Без звука":loseSystem?"Нет звука\nкомпьютера":"Микрофон\nнедоступен";
+            Check(!rec.Finished.IsCompleted && size.Text==Ui.T(expected),"timer warning before stop");
             Check((firstSys!=sys.Data)==loseSystem && (firstMic!=mic.Data)==loseMic,"only lost icons change");
-            Check(sys.ToolTip.ToString().Contains("прервалась")==loseSystem &&
-                mic.ToolTip.ToString().Contains("прервалась")==loseMic,"truthful timer hints");
+            Check(sys.ToolTip.ToString()==Ui.T(loseSystem?"Запись звука компьютера прервалась":"Записывается звук компьютера") &&
+                mic.ToolTip.ToString()==Ui.T(loseMic?"Запись микрофона прервалась":"Записывается микрофон"),"truthful timer hints");
             Thread.Sleep(1400);
         }finally{
             rec.Stop();
             SoundCapture.TestLoseSystemAfterMs=SoundCapture.TestLoseMicAfterMs=0;
         }
         Check(rec.Finished.Wait(6000) && rec.Finished.Result==path && File.Exists(path),"loss graceful stop");
-        Check(rec.SoundWarning.Contains("Предыдущее") && rec.SoundWarning.Contains("компьютера")==loseSystem &&
-            rec.SoundWarning.Contains("микрофона")==loseMic,"loss warning survives other warnings");
+        Check(rec.SoundWarning.Contains(previous) &&
+            rec.SoundWarning.Contains(Ui.Russian?"Запись звука компьютера прервалась.":"System audio recording interrupted.")==loseSystem &&
+            rec.SoundWarning.Contains(Ui.Russian?"Запись микрофона прервалась.":"Microphone recording interrupted.")==loseMic,
+            "loss warning survives other warnings");
         if(exe!=null){
             var bytes=RunToolBytes(exe,"-v error -i \""+path+"\" -map 0:a:0 -ac 1 -ar 48000 -f s16le pipe:1");
             var pcm=new short[bytes.Length/2];

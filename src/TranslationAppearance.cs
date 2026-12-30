@@ -4,12 +4,16 @@ using System.Globalization;
 using System.Windows;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 sealed partial class Motion {
     sealed class TranslationStyle {
         internal Brush Paper,Ink;
+        internal BitmapSource Caption;
+        internal Rect CaptionPixels,CaptionStrokes;
+        internal Brush CaptionInk;
         internal bool Bold,Flat,HighContrast;
         internal double SourceFontPixels;
         internal FontFamily Family;
@@ -22,13 +26,36 @@ sealed partial class Motion {
     readonly Dictionary<OcrSelection.Block,TranslationStyle> translationStyles=new Dictionary<OcrSelection.Block,TranslationStyle>();
     readonly Dictionary<OcrSelection.Block,List<Tuple<int,int,Color>>> translatedAccents=new Dictionary<OcrSelection.Block,List<Tuple<int,int,Color>>>();
     readonly Dictionary<OcrSelection.Block,Rect> translationContainers=new Dictionary<OcrSelection.Block,Rect>();
-    int[] translationSample;
+    // During preparation this object belongs exclusively to the worker. The dispatcher
+    // adopts it only if the frame and translation request are still current.
+    sealed class CaptionBatch {
+        internal readonly Dictionary<OcrSelection.Block,TranslationStyle> Ready=new Dictionary<OcrSelection.Block,TranslationStyle>();
+        internal int[] Small,Large;
+        internal int[] Scratch {get{return Small??(Small=new int[320*60]);}}
+        internal int Pixels;
 
-    void ClearTranslationAppearance(){
+        internal void Prepare(BitmapSource frame,Rect display,List<OcrSelection.Block> blocks,string[] results,CancellationToken token){
+            if(!CanSampleTranslation(frame))return;
+            for(int i=0;i<blocks.Count;i++){
+                token.ThrowIfCancellationRequested();
+                var b=blocks[i];
+                if(results[i]==b.Text || b.Rows!=1 || b.CheckedItem || b.Bounds.Height<12 ||
+                    !display.Contains(b.Bounds) || b.Bounds.Width*b.Bounds.Height<4096)continue;
+                var scratch=Scratch;
+                var style=SampleStyle(frame,b.Bounds,b.RowHeight,scratch);
+                SampleCaption(frame,display,b,style,scratch,this,token);
+                // Cache rejected backgrounds too. A partial response must not retry the scan on the UI thread.
+                Ready[b]=style;
+            }
+        }
+    }
+    CaptionBatch captions=new CaptionBatch();
+
+    void ClearTranslationAppearance(bool sameFrame=false){
         translationStyles.Clear();
         translatedAccents.Clear();
         translationContainers.Clear();
-        translationSample=null;
+        captions=sameFrame?new CaptionBatch{Small=captions.Small,Large=captions.Large}:new CaptionBatch();
     }
 
     Rect TranslationContainer(OcrSelection.Block block){
@@ -36,14 +63,13 @@ sealed partial class Motion {
         if(translationContainers.TryGetValue(block,out result))return result;
         result=Rect.Empty;
         if(CanSampleTranslation(frozen) && !block.Bounds.IsEmpty){
-            if(translationSample==null)translationSample=new int[320*60];
             TranslationStyle style;
             int? paper=null;
             if(translationStyles.TryGetValue(block,out style) && style.Flat){
                 var color=((SolidColorBrush)style.Paper).Color;
                 paper=color.R<<16 | color.G<<8 | color.B;
             }
-            result=FindTranslationContainer(frozen,block.Bounds,block.RowHeight,translationSample,paper);
+            result=FindTranslationContainer(frozen,block.Bounds,block.RowHeight,captions.Scratch,paper);
         }
         translationContainers.Add(block,result);
         return result;
@@ -213,7 +239,7 @@ sealed partial class Motion {
         if(words.Count==0)return;
         int count=Math.Min(8,words.Count);
         if(count<words.Count)words=Enumerable.Range(0,count).Select(i=>words[i*(words.Count-1)/(count-1)]).ToList();
-        if(translationSample==null)translationSample=new int[320*60];
+        var translationSample=captions.Scratch;
         var paper=((SolidColorBrush)style.Paper).Color;
         var strokes=words.Select(w=>StrokeRatio(frozen,w.Bounds,paper,translationSample)).Where(value=>value>0).ToList();
         if(strokes.Count!=0)style.Bold=Typical(strokes)>=.145;
@@ -253,6 +279,137 @@ sealed partial class Motion {
     static int PixelDistance(int a,int b){
         return Math.Abs((a>>16&255)-(b>>16&255))+Math.Abs((a>>8&255)-(b>>8&255))+Math.Abs((a&255)-(b&255));
     }
+    static int CaptionLight(int pixel){
+        return (54*(pixel>>16&255)+183*(pixel>>8&255)+19*(pixel&255))>>8;
+    }
+    static bool CaptionContrast(int p,bool white){
+        byte r=(byte)(p>>16),g=(byte)(p>>8),b=(byte)p;
+        if(white?r<=116 && g<=116 && b<=116:r>=117 && g>=117 && b>=117)return true;
+        double light=Luminance(Color.FromRgb(r,g,b));
+        return white?light<=.183:light>=.175;
+    }
+
+    // Blend across a run of ink using the nearest clear pixels on this scanline.
+    static void BlendCaptionRun(int[] p,int left,int right){
+        int a=p[left],b=p[right],increment=65536/(right-left);
+        for(int i=left+1;i<right;i++){
+            int t=(i-left)*increment>>8,s=256-t;
+            int r=((a>>16&255)*s+(b>>16&255)*t+128)>>8;
+            int g=((a>>8&255)*s+(b>>8&255)*t+128)>>8;
+            int blue=((a&255)*s+(b&255)*t+128)>>8;
+            p[i]=r<<16|g<<8|blue;
+        }
+    }
+
+    // Only for a single high-contrast line on a quiet, non-uniform background.
+    static void SampleCaption(BitmapSource frozen,Rect display,OcrSelection.Block block,TranslationStyle style,
+        int[] scratch,CaptionBatch batch,CancellationToken token){
+        Rect b=block.Bounds;
+        if(style.Flat || style.HighContrast || !CanSampleTranslation(frozen) || block.Rows!=1 ||
+            block.CheckedItem || block.Words==null || block.Words.Count==0 || block.Words.Count>48 || b.IsEmpty ||
+            b.Height<12 || b.Height>240 || b.Width<b.Height || b.Width>2400)return;
+        int pad=Math.Max(4,Math.Min(8,(int)Math.Round(b.Height*.06)));
+        int x=(int)Math.Floor(b.X)-pad,y=(int)Math.Floor(b.Y)-pad;
+        int w=(int)Math.Ceiling(b.Right)-x+pad,h=(int)Math.Ceiling(b.Bottom)-y+pad;
+        var region=new Rect(x,y,w,h);
+        int count=w*h;
+        // Bound both rejected work and retained bitmaps per translation, including at 4K.
+        if(count>384*1024 || batch.Pixels+count>1024*1024 || !display.Contains(region))return;
+        batch.Pixels+=count;
+        // The last two rows store edge brightness, reused by every scanline.
+        int[] p=scratch;
+        if(p.Length<count+2*w){
+            if(batch.Large==null || batch.Large.Length<count+2*w)batch.Large=new int[count+2*w];
+            p=batch.Large;
+        }
+        frozen.CopyPixels(new Int32Rect(x,y,w,h),p,w*4,0);
+        int last=(h-1)*w,low=255,high=0;
+        for(int i=0;i<w+h;i++){
+            int a=i<w?i:(i-w)*w,bottom=a+(i<w?last:w-1);
+            int step=i<w?1:w;
+            if(i!=0 && i!=w && (PixelDistance(p[a],p[a-step])>72 || PixelDistance(p[bottom],p[bottom-step])>72))return;
+            int u=CaptionLight(p[a]),v=CaptionLight(p[bottom]);
+            if(i<w){p[count+i]=u;p[count+w+i]=v;}
+            low=Math.Min(low,Math.Min(u,v));high=Math.Max(high,Math.Max(u,v));
+        }
+        if(high-low>72)return;
+        // Choose polarity here. The contrast grid below checks the actual colours,
+        // including mid-tones which can be quite legible under black text.
+        bool lightInk=low+high<234,alpha=frozen.Format!=PixelFormats.Bgr32;
+        // WPF may round a fully opaque glyph edge down to 254.
+        if(alpha)for(int i=0;i<count;i++)if(((uint)p[i]>>24)<254)return;
+        int strokes=0,changed=0,minX=w,minY=h,maxX=0,maxY=0;
+        int scanned=0;
+        foreach(var word in block.Words){
+            token.ThrowIfCancellationRequested();
+            var box=word.Bounds;
+            if(box.IsEmpty || !b.Contains(box))return;
+            int start=(int)Math.Floor(box.Left)-x-2,end=(int)Math.Ceiling(box.Right)-x+2;
+            int top=(int)Math.Floor(box.Top)-y-2,bottom=(int)Math.Ceiling(box.Bottom)-y+2;
+            scanned+=(end-start)*(bottom-top);
+            if(scanned>2*count)return;
+            int before=strokes;
+            for(int row=top;row<bottom;row++){
+                int offset=row*w,left=-1,right=-1;
+                int t=row*256/(h-1);
+                for(int col=start;col<end+2;col++){
+                    int light=CaptionLight(p[offset+col]);
+                    int paper=(p[count+col]*(256-t)+p[count+w+col]*t)>>8;
+                    int contrast=lightInk?light-paper:paper-light;
+                    if(col<end && contrast>=12){
+                        if(contrast>=52)strokes++;
+                        if(left<0)left=col-2;
+                        right=col+2; // include antialiasing on both sides
+                        continue;
+                    }
+                    if(left<0 || col<right)continue;
+                    // A small ripple at the word boundary isn't a clipped letter.
+                    if(contrast>=52 || PixelDistance(p[offset+left],p[offset+right])>90)return;
+                    BlendCaptionRun(p,offset+left,offset+right);
+                    minX=Math.Min(minX,left+1);maxX=Math.Max(maxX,right);
+                    minY=Math.Min(minY,row);maxY=Math.Max(maxY,row+1);
+                    changed+=right-left-1;
+                    left=-1;
+                }
+            }
+            if(strokes==before)return;
+        }
+        if(strokes<count/40 || changed>count*.55)return;
+        // Bright detail inside the line may not be visible at the four outer edges.
+        int stride=Math.Max(1,h/8);
+        for(int row=0;row<h;row+=stride)
+            for(int col=0;col<w-stride;col+=stride)
+                if(!CaptionContrast(p[row*w+col],lightInk) && !CaptionContrast(p[row*w+col+stride],lightInk))return;
+        token.ThrowIfCancellationRequested();
+        var image=BitmapSource.Create(w,h,96,96,PixelFormats.Bgr32,null,p,w*4);
+        image.Freeze();
+        style.Caption=image;
+        style.CaptionPixels=region;
+        style.CaptionStrokes=new Rect(x+minX,y+minY,maxX-minX,maxY-minY);
+        style.CaptionInk=lightInk?Brushes.White:Brushes.Black;
+    }
+
+    // A longer translation can extend onto a different background. Check the uncovered
+    // part when placing the label, without sampling or stretching the original letters.
+    bool CaptionFits(TranslationStyle style,Rect label){
+        if(!label.Contains(View(style.CaptionStrokes)))return false;
+        var box=new Rect(Pixel(label.TopLeft),Pixel(label.BottomRight));
+        Rect patch=style.CaptionPixels;
+        if(!PanelPixels.Contains(box) || box.Height>patch.Height*2 || box.Width>patch.Width*3)return false;
+        if(patch.Contains(box))return true;
+        int x=(int)Math.Floor(box.X),width=(int)Math.Ceiling(box.Right)-x;
+        int step=Math.Max(1,(int)patch.Height/8);
+        var translationSample=captions.Scratch;
+        for(int y=(int)box.Y;y<box.Bottom;y+=step){
+            frozen.CopyPixels(new Int32Rect(x,y,width,1),translationSample,width*4,0);
+            for(int i=0;i<width;i+=step){
+                if(patch.Contains(x+i,y))continue;
+                if(!CaptionContrast(translationSample[i],style.CaptionInk==Brushes.White))return false;
+            }
+        }
+        return true;
+    }
+
     static int Chroma(Color color){return Math.Max(color.R,Math.Max(color.G,color.B))-Math.Min(color.R,Math.Min(color.G,color.B));}
 
     static double LinearLight(byte channel){
@@ -385,7 +542,19 @@ sealed partial class Motion {
         translatedAccents.TryGetValue(block,out mapping);
         bool highContrast=SystemParameters.HighContrast;
         if(!translationStyles.TryGetValue(block,out style) || style.HighContrast!=highContrast){
-            style=SampleStyle(block.Bounds,block.RowHeight,highContrast);
+            if(highContrast || !CanSampleTranslation(frozen) || block.Bounds.IsEmpty)
+                style=new TranslationStyle{HighContrast=highContrast};
+            else if(!captions.Ready.TryGetValue(block,out style)){
+                var translationSample=captions.Scratch;
+                style=SampleStyle(frozen,block.Bounds,block.RowHeight,translationSample);
+                int sampled=captions.Pixels;
+                SampleCaption(frozen,PanelPixels,block,style,translationSample,captions,CancellationToken.None);
+                if(captions.Pixels!=sampled)captions.Ready[block]=style;
+            }
+            if(!style.Flat){
+                style.Paper=(Brush)host.FindResource("Panel");
+                style.Ink=(Brush)host.FindResource("InkColor");
+            }
             SampleTypography(block,style);
             translationStyles[block]=style;
         }
@@ -443,15 +612,12 @@ sealed partial class Motion {
         return result;
     }
 
-    TranslationStyle SampleStyle(Rect bounds,double rowHeight,bool highContrast){
-        var style=new TranslationStyle{Paper=(Brush)host.FindResource("Panel"),Ink=(Brush)host.FindResource("InkColor"),
-            HighContrast=highContrast};
-        if(style.HighContrast || !CanSampleTranslation(frozen) || bounds.IsEmpty)return style;
+    static TranslationStyle SampleStyle(BitmapSource frozen,Rect bounds,double rowHeight,int[] scratch){
+        var style=new TranslationStyle();
         bounds.Height=Math.Min(bounds.Height,rowHeight);
         var rect=TranslationSampleRect(frozen,bounds,320,60,false);
-        if(translationSample==null)translationSample=new int[320*60];
         Color paper,ink;
-        if(rect.Width<8 || !SampleColors(frozen,rect,translationSample,out paper,out ink))return style;
+        if(rect.Width<8 || !SampleColors(frozen,rect,scratch,out paper,out ink))return style;
         style.Flat=true;style.Paper=ColorBrush(paper);
         style.Ink=ColorBrush(ReadableInk(ink,paper));
         return style;

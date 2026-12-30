@@ -2,6 +2,8 @@
 
 В основной версии откройте **Настройки → Поиск и перевод → Русский ↔ Английский → Скачать и включить**. ScreenPick загрузит около 535 МБ и проверит перевод в обе стороны. На диске потребуется около 600 МБ. После установки интернет для перевода этой пары не нужен. В отдельную сборку `-LocalTranslation` пакет уже включён.
 
+Если соединение оборвётся, нажмите **Продолжить загрузку**. Даже после перезапуска ScreenPick проверит сохранённые файлы по размеру и SHA-256. Недостающие и повреждённые файлы скачаются заново. Кнопка **Отменить** удаляет сохранённые файлы незавершённой загрузки.
+
 Перевод с английского на русский выполняет [OPUS-MT TC-Big EN-ZLE](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-zle), обратный перевод выполняет [OPUS-MT TC-Big ZLE-EN](https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-zle-en). Модели разработаны группой языковых технологий Хельсинкского университета в рамках проектов OPUS-MT и Tatoeba Translation Challenge. Используются преобразованные и квантованные в INT8 версии [NothingSoftware](https://huggingface.co/NothingSoftware/opus-mt-tc-big-en-zle-ct2-int8) и [luigi000](https://huggingface.co/luigi000/opus-mt-tc-big-zle-en-ct2-int8). Лицензия обеих моделей [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Веса и файлы токенизации поставляются без дальнейших изменений. Описания авторов и библиография находятся в README.md каждой модели.
 
 В состав входят [Python 3.13.12](https://www.python.org/downloads/release/python-31312/), [CTranslate2 4.9.5](https://github.com/OpenNMT/CTranslate2), [SentencePiece 0.2.3](https://github.com/google/sentencepiece) и [pycld2 0.42](https://pypi.org/project/pycld2/0.42/). Файлы лицензий находятся в этой папке. Для запуска не нужно устанавливать Python или драйвер видеокарты.

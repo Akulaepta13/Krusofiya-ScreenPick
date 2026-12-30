@@ -74,6 +74,7 @@ sealed partial class Motion {
         bitmap.Render(visual);bitmap.Freeze();return bitmap;
     }
     void FlowClick(string caption){
+        caption=Ui.T(caption);
         var pill=tips.Children.OfType<Border>().Last();
         var panel=(WrapPanel)pill.Child;
         var button=panel.Children.OfType<Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==caption);
@@ -202,7 +203,7 @@ sealed partial class Motion {
             Func<Button> action=()=>FindPackButton(rows);
             var button=action();
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            FlowCheck(ui.translationDownload!=null && (string)button.Content=="Отменить","download UI");
+            FlowCheck(ui.translationDownload!=null && (string)button.Content==Ui.T("Отменить"),"download UI");
             var first=Stopwatch.StartNew();
             while(ui.translationDownload!=null && ui.packPercent<1 && first.Elapsed.TotalSeconds<90)await Task.Delay(50);
             FlowCheck(ui.translationDownload!=null && ui.packPercent>=1,"no live progress: "+ui.packError);
@@ -211,14 +212,26 @@ sealed partial class Motion {
             FlowCheck(!Directory.Exists(TranslationFolder) && !Directory.EnumerateFileSystemEntries(parent).Any() &&
                 ui.translator==null && ui.offline,"cancel changed the user profile");
             Console.WriteLine("PASS cancel from preferences without activation");
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            // Interrupt the real second model after the first has passed verification.
+            var drop=new IOException("test interruption");
+            try{
+                await Task.Run(()=>TranslationPack.Install(TranslationFolder,p=>{if(p>=56)throw drop;},CancellationToken.None));
+                throw new Exception("test interruption missed");
+            }catch(IOException ex){if(ex!=drop)throw;}
+            FlowCheck(!Directory.Exists(TranslationFolder) && TranslationPack.CanResume(TranslationFolder),
+                "interrupted download was activated or discarded");
             menu.SelectedIndex=0;
             page();
-            FlowCheck((string)action().Content=="Отменить","progress lost on navigation");
+            FlowCheck((string)action().Content==Ui.T("Продолжить загрузку"),"resume unavailable after reopening");
+            Console.WriteLine("PASS interrupted the second model, ready to resume");
+            action().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            menu.SelectedIndex=0;
+            page();
+            FlowCheck((string)action().Content==Ui.T("Отменить"),"progress lost on navigation");
             var clock=Stopwatch.StartNew();
             while(ui.translationDownload!=null && clock.Elapsed.TotalMinutes<6)await Task.Delay(100);
-            FlowCheck(ui.packError==null && ui.translator!=null && ui.offline && ui.UseLocalTranslation &&
-                (string)action().Content=="Удалить","activation: "+ui.packError);
+            FlowCheck(!TranslationPack.CanResume(TranslationFolder) && ui.packError==null && ui.translator!=null && ui.offline && ui.UseLocalTranslation &&
+                (string)action().Content==Ui.T("Удалить"),"activation: "+ui.packError);
             var restored=new Motion(false);
             restored.LoadSettings();
             FlowCheck(restored.UseLocalTranslation && restored.offline && restored.useGoogleTranslation==false,
@@ -607,12 +620,12 @@ sealed partial class Motion {
             var privateActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
             var captions=privateActions.Children.OfType<Button>()
                 .Select(System.Windows.Automation.AutomationProperties.GetName).ToArray();
-            FlowCheck(captions.SequenceEqual(new[]{"Копировать","Настроить перевод"}) && privateActions.Children.OfType<TextBlock>()
-                .Any(label=>label.Text.Contains("Google отключён до выхода")) && ui.picked=="cСa","private text affordances");
+            FlowCheck(captions.SequenceEqual(new[]{Ui.T("Копировать"),Ui.T("Настроить перевод")}) && privateActions.Children.OfType<TextBlock>()
+                .Any(label=>label.Text.Contains(Ui.T("Google отключён до выхода из ScreenPick."))) && ui.picked=="cСa","private text affordances");
             ui.privateMode=false;ui.ApplyPrivacy();
             var publicActions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
             FlowCheck(publicActions.Children.OfType<Button>().Any(button=>
-                System.Windows.Automation.AutomationProperties.GetName(button)=="Найти") &&
+                System.Windows.Automation.AutomationProperties.GetName(button)==Ui.T("Найти")) &&
                 ui.picked=="cСa","search did not return to the existing text selection");
             ui.privateMode=true;ui.ApplyPrivacy();
             ui.Lookup(false);

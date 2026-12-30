@@ -72,7 +72,7 @@ sealed partial class Motion {
                 if(line.StartsWith("light=") && int.TryParse(line.Substring(6),out power))brightness=Math.Max(.15,Math.Min(1.15,power/100.0));
             }
             if(Forms.SystemInformation.HighContrast)return;
-            using(var source=typeof(Immediate).Assembly.GetManifestResourceStream(light?"Light.bin":"Dark.bin")){
+            using(var source=typeof(Immediate).Assembly.GetManifestResourceStream((light?"Light.":"Dark.")+Ui.Language+".bin")){
                 if(source==null)return;
                 using(var reader=new BinaryReader(new DeflateStream(source,CompressionMode.Decompress)))
                     for(int i=0;i<sprites.Length;i++)sprites[i]=new Sprite(reader);
@@ -103,7 +103,7 @@ sealed partial class Motion {
             // Input uses the last painted frame, including staggered rows and the opening clip.
             if(!paintedPanel || button!=0 || !InPanelClip(px,py))return -1;
             double u=px/dpi-left;
-            if(u<0 || u>=DockFixedWidth+fieldWidth || py<D(paintedTop) || py>=D(paintedTop+57))return -1;
+            if(u<0 || u>=DockFixedWidth+fieldWidth || py<D(paintedTop) || py>=D(paintedTop+DockHeight))return -1;
             double mode=u-DockInset,query=u-DockFieldX,option=query-fieldWidth-DockDivider;
             if(mode>=0 && mode<6*DockStep){
                 int index=(int)(mode/DockStep);
@@ -181,14 +181,14 @@ sealed partial class Motion {
             if(shadow<1){
                 double trim=width*(.35*(1-opening)+.19*closing)-32*shadow;
                 int diameter=D(2*DockRadius+64*shadow);
-                panelClip=CreateRoundRectRgn(D(left+trim),D(y-32*shadow),D(left+width-trim),D(y+57+32*shadow),diameter,diameter);
+                panelClip=CreateRoundRectRgn(D(left+trim),D(y-32*shadow),D(left+width-trim),D(y+DockHeight+32*shadow),diameter,diameter);
                 if(panelClip!=IntPtr.Zero)ExtSelectClipRgn(dc,panelClip,1);
             }
-            Layer(dc,0,left-32,y-32,width+64,121,Blend(a));
+            Layer(dc,0,left-32,y-32,width+64,DockHeight+64,Blend(a));
             double m=LightProfile.Smooth(k,60,255),o=LightProfile.Smooth(k,100,298);
-            modesRow=new PanelRow(y+8+5*(1-m),Blend(a*m));
-            searchRow=new PanelRow(y+8+5*(1-EaseIn(k/265)),Blend(a*LightProfile.Smooth(k,20,183)));
-            optionsRow=new PanelRow(y+8+5*(1-o),Blend(a*o));
+            modesRow=new PanelRow(y+DockPaddingY+5*(1-m),Blend(a*m));
+            searchRow=new PanelRow(y+DockPaddingY+5*(1-EaseIn(k/265)),Blend(a*LightProfile.Smooth(k,20,183)));
+            optionsRow=new PanelRow(y+DockPaddingY+5*(1-o),Blend(a*o));
             Layer(dc,modes,left+DockInset,modesRow.Top,ModeLayerWidth,41,modesRow.Blend);
             Layer(dc,1,left+DockFieldX,searchRow.Top,fieldWidth,41,searchRow.Blend);
             Layer(dc,2,left+DockFieldX+fieldWidth,optionsRow.Top,OptionLayerWidth,41,optionsRow.Blend);

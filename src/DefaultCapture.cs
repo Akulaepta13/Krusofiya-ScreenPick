@@ -39,9 +39,9 @@ static class DefaultCapture {
     internal static void Bind(Window owner,Button button,TextBlock hint){
         Action refresh=delegate{
             bool selected=Selected();
-            button.Content=selected?"Изменить выбор в Windows":"Выбрать в Windows";
-            hint.Text=selected?"Windows открывает снимки экрана в ScreenPick.":
-                "Чтобы открывать ScreenPick из других приложений, выберите его для MS-SCREENCLIP в Windows.";
+            button.Content=selected?Ui.T("Изменить выбор в Windows"):Ui.T("Выбрать в Windows");
+            hint.Text=selected?Ui.T("Windows открывает снимки экрана в ScreenPick."):
+                Ui.T("Чтобы открывать ScreenPick из других приложений, выберите его для MS-SCREENCLIP в Windows.");
             AutomationProperties.SetHelpText(button,hint.Text);
         };
         refresh();
@@ -54,7 +54,7 @@ static class DefaultCapture {
             }catch(System.ComponentModel.Win32Exception){
                 try{Process.Start(new ProcessStartInfo(Settings){UseShellExecute=true});}
                 catch(System.ComponentModel.Win32Exception){
-                    hint.Text="Откройте «Приложения по умолчанию» в Windows и выберите ScreenPick для MS-SCREENCLIP.";
+                    hint.Text=Ui.T("Откройте «Приложения по умолчанию» в Windows и выберите ScreenPick для MS-SCREENCLIP.");
                 }
             }
         };

@@ -1,6 +1,7 @@
 #if SHOTS_TEST
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -295,7 +296,7 @@ internal static class ShotsTest {
         var editor=new Editor(new[]{new Shots.Shot(image)});
         var window=(Window)typeof(Editor).GetField("window",Private).GetValue(editor);
         var button=((StackPanel)window.FindName("tools")).Children.OfType<Button>()
-            .Single(b=>AutomationProperties.GetName(b)=="Размытие");
+            .Single(b=>AutomationProperties.GetName(b)==(Ui.Russian?"Размытие":"Blur"));
         var area=new Rect(24,14,112,64);
         Call(editor,"Apply",new Editor.Frame(area));
         Call(editor,"DetectText");
@@ -404,7 +405,8 @@ internal static class ShotsTest {
         var star=(System.Windows.Shapes.Path)((Panel)button.Content).Children[0];
         Check(((string)button.Tag=="selected")==marked && (star.Fill!=null)==marked,
             "favorite action "+Field<TextBlock>(editor,"tip").Text);
-        Check(AutomationProperties.GetName(button).StartsWith(marked?"Удалить":"Добавить"),"favorite accessible name");
+        Check(AutomationProperties.GetName(button)==Ui.T(marked?"Удалить из избранного и оставить в снимках":"Добавить в избранное"),
+            "favorite accessible name");
     }
     static void FavoriteToggle(BitmapSource image,string temp){
         string root=Directory.CreateDirectory(Path.Combine(temp,"private-user")).FullName;
@@ -418,17 +420,17 @@ internal static class ShotsTest {
         var tabs=((StackPanel)window.FindName("gallery")).Children.OfType<Button>().ToArray();
         var star=Field<Button>(editor,"favorite");
         var tip=Field<TextBlock>(editor,"tip");
-        Func<bool> dirty=()=>AutomationProperties.GetItemStatus(tabs[0])=="Есть правки";
+        Func<bool> dirty=()=>AutomationProperties.GetItemStatus(tabs[0])==Ui.T("Есть правки");
         Func<int> copies=()=>Directory.GetFiles(root,"*.png",SearchOption.AllDirectories).Length;
         Func<bool> discreet=()=>!new[]{tip.Text,(string)tip.ToolTip,(string)star.ToolTip}.Any(s=>s.Contains(root)||s.Contains(".png"));
         Call(editor,"Add",Editor.Frame.Cover(new Rect(2,2,14,14)));
         Check(dirty(),"edited tab");
         Favorite(editor);
         var file=Current(editor).Favorite.File;
-        Check(tip.Text=="Добавлено в избранное" && discreet() && !dirty() && copies()==2 &&
+        Check(tip.Text==(Ui.Russian?"Добавлено в избранное":"Added to Favorites") && discreet() && !dirty() && copies()==2 &&
             shot.Recovery.Favorite==file && Pixel(Read(file.FullName),5,5)[0]==0,"private favorite copy with cover");
         Favorite(editor,false);
-        Check(tip.Text=="Удалено из избранного" && discreet() && !dirty() && copies()==2 && !File.Exists(file.FullName) &&
+        Check(tip.Text==(Ui.Russian?"Удалено из избранного":"Removed from Favorites") && discreet() && !dirty() && copies()==2 && !File.Exists(file.FullName) &&
             Current(editor).Favorite.File.DirectoryName==root && shot.Recovery.Favorite==null,"unstar moves copy, recovery cleared");
         Call(editor,"History",false);
         Check(!dirty() && Pixel(shot.Recovery.Edited(),5,5)[0]==0,"unstar and undo keep retry redacted");
@@ -449,7 +451,8 @@ internal static class ShotsTest {
         var current=Current(editor).Favorite.File;
         using(var locked=new FileStream(current.FullName,FileMode.Open,FileAccess.Read,FileShare.None)){
             Favorite(editor);
-            Check(tip.Text.Contains("звезду") && discreet() && !shot.Preparing,"denied move is retryable and discreet");
+            Check(tip.Text==Ui.T("Не удалось изменить избранное. Для повтора нажмите звезду.") &&
+                discreet() && !shot.Preparing,"denied move is retryable and discreet");
         }
         Shots.Folder=temp;
         Favorite(editor);
@@ -515,10 +518,10 @@ internal static class ShotsTest {
             editor.Close();
             Until(()=>!EditingBusy(editor));
             Check(!Field<bool>(editor,"closing") && MessageBox.Default==MessageBoxResult.No &&
-                AutomationProperties.GetItemStatus(gallery.Children[0])=="Есть правки",
+                AutomationProperties.GetItemStatus(gallery.Children[0])==Ui.T("Есть правки"),
                 "a missing or replaced PNG on another tab must not silently discard edits");
             if(favorite){
-                Check(AutomationProperties.GetItemStatus(gallery.Children[1])=="Есть правки",
+                Check(AutomationProperties.GetItemStatus(gallery.Children[1])==Ui.T("Есть правки"),
                     "declining to discard keeps both tabs marked");
                 Call(editor,"History",false);
             }
@@ -639,8 +642,8 @@ internal static class ShotsTest {
             finally{LocalOcr.Pending=null;}
             var status=Field<TextBlock>(editor,"tip").Text;
             int count=found?1:0;
-            Check(status.Contains("Распознано частично") && status.Contains("Проверьте снимок вручную") &&
-                status.Contains("Скрыто областей — "+count),"partial OCR warning includes the number of found areas");
+            Check(status==Ui.T("Распознано частично. Проверьте снимок вручную. Скрыто областей — ")+count+".",
+                "partial OCR warning includes the number of found areas");
             Check(Current(editor).Marks.Count==count,"partial OCR keeps the areas it found");
             Clipboard.Image=null;
             Call(editor,"Copy");
@@ -691,7 +694,7 @@ internal static class ShotsTest {
             SaveFileDialog.Opens==0 && Clipboard.Copies==copies && !Directory.EnumerateFileSystemEntries(folder).Any(),
             "held gesture blocks every export, history and Auto without clearing the preview");
         Call(editor,"FinishStroke",new Point(47,49));
-        Check(!shot.Preparing && Current(editor).Marks.Count==1 && AutomationProperties.GetItemStatus(firstTab)=="Есть правки" &&
+        Check(!shot.Preparing && Current(editor).Marks.Count==1 && AutomationProperties.GetItemStatus(firstTab)==Ui.T("Есть правки") &&
             Pixel((BitmapSource)thumbnail.Source,8,8).SequenceEqual(new byte[]{0,0,0,255}),
             "committed mask covers thumbnail and enables recovery");
         Call(editor,"HandleKey",Key.C,ModifierKeys.Control,true);
@@ -735,7 +738,8 @@ internal static class ShotsTest {
         Shots.Folder=shot.File.FullName;
         Call(editor,"Save",false,true);
         Until(()=>!EditingBusy(editor));
-        Check(Field<TextBlock>(editor,"tip").Text.Contains("звезду"),"Favorite error preserves its intent");
+        Check(Field<TextBlock>(editor,"tip").Text==Ui.T("Не удалось изменить избранное. Для повтора нажмите звезду."),
+            "Favorite error preserves its intent");
         Shots.Folder=folder;
         Console.WriteLine("PASS held export, recovery gating, cover pixels, double click, gallery and save intent");
     }
@@ -797,7 +801,8 @@ internal static class ShotsTest {
         input=Field<TextBox>(editor,"entry");
         input.Text=string.Join("\n",Enumerable.Repeat("Не помещается",40));
         Check(!(bool)Call(editor,"CommitText") && Current(editor).Marks.Single()==mark &&
-            Field<TextBlock>(editor,"tip").Text.Contains("не помещается"),"oversized text is preserved for editing");
+            Field<TextBlock>(editor,"tip").Text==Ui.T("Подпись не помещается. Сократите текст или нажмите Esc и выберите меньший размер."),
+            "oversized text is preserved for editing");
         Call(editor,"HandleKey",Key.Escape,ModifierKeys.None,false);
         Check(Field<TextBox>(editor,"entry")==null && Current(editor).Marks.Single()==mark,"Escape leaves the previous caption");
         Console.WriteLine("PASS zoom anchor, individual views, native crop, two-line text and oversized label");
@@ -1119,7 +1124,7 @@ internal static class ShotsTest {
         var width=Field<Canvas>(editor,"viewport").ActualWidth;
         fold.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Layout(editor,1060,740);
-        Check(AutomationProperties.GetName(fold).Contains("названия") && Current(editor)==frame &&
+        Check(AutomationProperties.GetName(fold)==Ui.T("Показать названия инструментов") && Current(editor)==frame &&
             PictureDrawing(editor,"Selection")==frame.Marks[0] && Field<Canvas>(editor,"viewport").ActualWidth==width+92,
             "compact rail gives space without editing or losing selection");
         Layout(editor,680,420);
@@ -1141,7 +1146,7 @@ internal static class ShotsTest {
         width=Field<Canvas>(editor,"viewport").ActualWidth;
         fold.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Layout(editor,680,420);
-        Check(AutomationProperties.GetName(fold).Contains("значков") && Current(editor)==dotFrame &&
+        Check(AutomationProperties.GetName(fold)==Ui.T("Свернуть до значков") && Current(editor)==dotFrame &&
             PictureDrawing(editor,"Selection")==null && Field<Canvas>(editor,"viewport").ActualWidth==width-92,
             "expanded rail restores its width without editing or losing selection at the minimum size");
         Console.WriteLine("PASS shape corners, marker, brush path, dot, style, compact rail and undo");
@@ -1501,12 +1506,12 @@ internal static class ShotsTest {
         Call(editor,"Apply",above);
         Layout(editor,680,420);
         var label=Field<Button>(editor,"objects");
-        Check(AutomationProperties.GetName(label)=="Слои","layer command name");
+        Check(AutomationProperties.GetName(label)==Ui.T("Слои"),"layer command name");
         Call(editor,"OpenObjects");
         var rows=Field<StackPanel>(editor,"layerRows");
         Func<Drawing[]> order=()=>rows.Children.Cast<Grid>().Select(r=>(Drawing)r.Tag).ToArray();
         Check(order().SequenceEqual(new[]{figure,brush,mask}) &&
-            AutomationProperties.GetName(((Grid)rows.Children[1]).Children[0]).Contains("закреплён"),
+            AutomationProperties.GetName(((Grid)rows.Children[1]).Children[0]).EndsWith(Ui.T(" · закреплён")),
             "visible top-first rows and locked brush without a drag action");
         var targetRow=(Grid)rows.Children[2];
         Call(editor,"ChooseLayer",mask);
@@ -1666,6 +1671,7 @@ internal static class ShotsTest {
         Console.WriteLine("PASS caption drag, Enter, double click, original text, safe overlay and Delete");
     }
     static void RecoveryAction(string action){
+        action=Ui.T(action);
         var rows=(StackPanel)Shots.RecoveryOptions();
         var entry=(StackPanel)rows.Children[0];
         var button=entry.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single(b=>(string)b.Content==action);
@@ -1686,7 +1692,7 @@ internal static class ShotsTest {
         var options=(StackPanel)Shots.RecoveryOptions();
         var labels=((StackPanel)options.Children[0]).Children.OfType<TextBlock>().Select(t=>t.Text).ToArray();
         Check(!Shots.Working && Shots.Busy && Shots.CanRetry && shot.File==null && Clipboard.Image==image &&
-            labels.Contains("Снимок скопирован в буфер"),"PNG failure reports successful clipboard and stays available");
+            labels.Contains(Ui.T("Снимок скопирован в буфер")),"PNG failure reports successful clipboard and stays available");
         Check(!Shots.ConfirmExit() && MessageBox.Default==MessageBoxResult.No && Shots.CanRetry,"Exit preserves by default");
         MessageBox.Answer=MessageBoxResult.Yes;
         Check(Shots.ConfirmExit() && Shots.CanRetry,"Confirmed exit can proceed, recoverable if setup fails");
@@ -1783,7 +1789,7 @@ internal static class ShotsTest {
         prepared.Close();
         const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
         var status=typeof(Shots).GetMethod("StatusBody",flags);
-        string message="Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».";
+        string message=Ui.T("Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».");
         string previousTheme=Shots.Theme;
         try{
             foreach(string theme in new[]{"light","dark"}){
@@ -1795,11 +1801,11 @@ internal static class ShotsTest {
                     "status follows readable foreground and paper in "+theme);
             }
         }finally{Shots.Theme=previousTheme;}
-        var body=(Border)status.Invoke(null,new object[]{"Запись недоступна",message});
+        var body=(Border)status.Invoke(null,new object[]{Ui.T("Запись недоступна"),message});
         var text=(TextBlock)body.Child;
         Check(text.TextWrapping==TextWrapping.Wrap && body.DesiredSize.Height>68,"recording help wraps beyond two lines");
         string path=new string('a',1024)+".mp4";
-        body=(Border)status.Invoke(null,new object[]{"Видео сохранено",path});
+        body=(Border)status.Invoke(null,new object[]{Ui.T("Видео сохранено"),path});
         Check(body.DesiredSize.Height<=190 && Equals(body.ToolTip,path),"long path bounded with full tooltip");
         var failure=new Shots.Failure{Shot=new Shots.Shot(image),Disk=true,Clipboard=true};
         var panel=(StackPanel)typeof(Shots).GetMethod("RecoveryIssue",flags).Invoke(null,new object[]{failure,true});
@@ -2216,7 +2222,7 @@ internal static class ShotsTest {
             StackFits(gallery,"gallery"+size);
             for(int i=0;i<tabs.Length;i++){
                 var tab=tabs[i];
-                string label="Снимок "+(i+1);
+                string label=Ui.T("Снимок ")+(i+1);
                 Check(tab.Focusable && tab.IsTabStop && AutomationProperties.GetName(tab)==label,"keyboard tab "+label);
                 var body=(Grid)tab.Content;
                 var tabArea=new Rect(tab.RenderSize);
@@ -2528,7 +2534,7 @@ internal static class ShotsTest {
         Func<double,double,Drawing> hit=(x,y)=>(Drawing)Call(editor,"FindObject",new Point(x,y),null,false,true);
         Action<Drawing,string> invoke=(drawing,label)=>{
             var commands=(ContextMenu)Call(editor,"ObjectMenu",drawing,false);
-            var item=commands.Items.Cast<MenuItem>().Single(m=>(string)m.Header==label);
+            var item=commands.Items.Cast<MenuItem>().Single(m=>(string)m.Header==Ui.T(label));
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         };
         Check(hit(50,40)==arrow && hit(50,27)==mask && hit(115,94)==null,"right click chooses top object with brush active");
@@ -2612,6 +2618,12 @@ internal static class ShotsTest {
         Console.WriteLine("PASS three tabs and tool properties across editor layout thresholds");
     }
     [STAThread] static void Main(string[] args){
+        if(args.Contains("--english")){
+            var english=CultureInfo.GetCultureInfo("en-US");
+            CultureInfo.DefaultThreadCurrentUICulture=english;
+            Thread.CurrentThread.CurrentUICulture=english;
+            args=args.Where(arg=>arg!="--english").ToArray();
+        }
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var pixels=Enumerable.Repeat((byte)255,120*100*4).ToArray();
         for(int i=3;i<pixels.Length;i+=4)pixels[i]=0;
@@ -2683,9 +2695,13 @@ internal static class ShotsTest {
         Check(Pixel(a.Flatten(image),20,24).All(p=>p==255),"undo");
         var temp=Path.Combine(Path.GetTempPath(),"CircleSnip-test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
-        string favorites=Path.Combine(temp,"Избранное");
+        string favorites=Path.Combine(temp,Ui.Russian?"Избранное":"Favorites");
         string appFolder=Path.Combine(temp,"Geometry Dash");
+        string legacy=Path.Combine(temp,"legacy");
+        string existing=Path.Combine(legacy,Ui.Russian?"Favorites":"Избранное");
         try {
+            Directory.CreateDirectory(existing);
+            Check(new Shots.FavoriteCopy(legacy).DirectoryName==existing,"preserve the existing Favorites path after a language change");
             Shots.Folder=temp;
             var blurred=Read(Shots.Write(Blur(),temp,null,null).FullName);
             Check(Pixel(blurred,56,30)[0]>50 && Pixel(blurred,56,30)[2]>50,"blur exported to PNG");
@@ -2718,7 +2734,7 @@ internal static class ShotsTest {
             Task.WaitAll(jobs);
             Check(jobs.Select(t=>t.Result.FullName).Distinct().Count()==8,"burst names");
         } finally {
-            foreach(var folder in new[]{favorites,appFolder}){
+            foreach(var folder in new[]{favorites,appFolder,existing,legacy}){
                 if(!Directory.Exists(folder))continue;
                 foreach(var file in Directory.GetFiles(folder))File.Delete(file);
                 Directory.Delete(folder);

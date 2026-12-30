@@ -47,7 +47,7 @@ internal sealed partial class RegionVideo {
         }
         var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"FFmpeg\bin\ffmpeg.exe");
         if(Path.IsPathRooted(exe) && File.Exists(exe))return exe;
-        throw new FileNotFoundException("FFmpeg не найден");
+        throw new FileNotFoundException(Ui.T("FFmpeg не найден"));
     }
 
     internal static Drawing.Rectangle Area(Drawing.Rectangle screen,Rect selection,Drawing.Rectangle[] displays=null){
@@ -61,7 +61,7 @@ internal sealed partial class RegionVideo {
             if(selection.Left<d.Right && selection.Right>d.Left && selection.Bottom>=d.Bottom-1-Slack && selection.Bottom<d.Bottom)bottom=Math.Max(bottom,d.Bottom);
         }
         var area=Drawing.Rectangle.FromLTRB(screen.Left+left,screen.Top+top,screen.Left+right,screen.Top+bottom);
-        if(area.Width<16 || area.Height<16 || !screen.Contains(area))throw new ArgumentException("Выдели область от 16 × 16 пикселей");
+        if(area.Width<16 || area.Height<16 || !screen.Contains(area))throw new ArgumentException(Ui.T("Выдели область от 16 × 16 пикселей"));
         return area;
     }
     internal static string Input(Drawing.Rectangle area,bool direct=false,int fps=30,bool cursor=true){
@@ -124,7 +124,7 @@ internal sealed partial class RegionVideo {
                             current.StandardOutput.BaseStream.CopyTo(file);
                             current.WaitForExit();
                             if(Stopping && current.ExitCode==0 && file.Length>=1024)return path;
-                            if(!direct || Stopping || file.Length!=0)throw new IOException("Запись прервана. Проверь файл в "+Path.GetDirectoryName(path));
+                            if(!direct || Stopping || file.Length!=0)throw new IOException(Ui.T("Запись прервана. Проверь файл в ")+Path.GetDirectoryName(path));
                         }finally{if(!current.HasExited)current.Kill();}
                     }
                     direct=false;
@@ -165,8 +165,8 @@ sealed partial class Motion {
         return icon;
     }
     static void SetRecordingIcon(SoundIcon icon,bool system,bool lost){
-        string label=system?(lost?"Запись звука компьютера прервалась":"Записывается звук компьютера")
-            :(lost?"Запись микрофона прервалась":"Записывается микрофон");
+        string label=system?(lost?Ui.T("Запись звука компьютера прервалась"):Ui.T("Записывается звук компьютера"))
+            :(lost?Ui.T("Запись микрофона прервалась"):Ui.T("Записывается микрофон"));
         icon.Data=system?(lost?Tabler.VolumeOff:Tabler.Volume):(lost?Tabler.MicrophoneOff:Tabler.Microphone);
         if(lost)icon.Stroke=Brushes.OrangeRed;
         icon.ToolTip=label;
@@ -175,7 +175,7 @@ sealed partial class Motion {
     internal static void UpdateRecordingSound(SoundCapture sound,SoundIcon system,SoundIcon mic,TextBlock size){
         bool sysLost=sound.SystemLost,micLost=sound.MicLost;
         if(!sysLost && !micLost)return;
-        string label=sysLost && micLost?"Без звука":sysLost?"Нет звука\nкомпьютера":"Микрофон\nнедоступен";
+        string label=sysLost && micLost?Ui.T("Без звука"):sysLost?Ui.T("Нет звука\nкомпьютера"):Ui.T("Микрофон\nнедоступен");
         if(size.Text==label)return;
         if(sysLost)SetRecordingIcon(system,true,true);
         if(micLost)SetRecordingIcon(mic,false,true);
@@ -210,9 +210,9 @@ sealed partial class Motion {
     static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
     const string FfmpegCommand="winget install Gyan.FFmpeg";
     void VideoHelp(){
-        if(!host.IsVisible){Shots.Status("Запись недоступна","Откройте «Настройки → Запись видео».");return;}
-        Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label("В Windows нет компонентов записи видео"),
-            ActionButton("Как включить",OpenPrefsVideo));
+        if(!host.IsVisible){Shots.Status(Ui.T("Запись недоступна"),Ui.T("Откройте «Настройки → Запись видео»."));return;}
+        Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(Ui.T("В Windows нет компонентов записи видео")),
+            ActionButton(Ui.T("Как включить"),OpenPrefsVideo));
     }
     void OpenPrefsVideo(){
         OpenSection(2);
@@ -223,7 +223,7 @@ sealed partial class Motion {
         BeginRecording(monitor);
     }
     static void CheckRecordingScreen(Drawing.Rectangle captured,Drawing.Rectangle current){
-        if(current!=captured)throw new IOException("Расположение экранов изменилось. Выдели область ещё раз.");
+        if(current!=captured)throw new IOException(Ui.T("Расположение экранов изменилось. Выдели область ещё раз."));
     }
     async void BeginRecording(Forms.Screen whole=null){
         if(Recording || whole==null && (frozen==null || region.IsEmpty))return;
@@ -240,13 +240,13 @@ sealed partial class Motion {
             bool system=soundSystem,mic=soundMic;
             bool nvenc=videoNvenc;
             string exe=nvenc?RegionVideo.FindEncoder():null;
-            if(nvenc && exe==null)throw new IOException("Для NVIDIA NVENC нужен FFmpeg с поддержкой WGC. Команда установки: "+FfmpegCommand);
-            if(nvenc && !monitor.Bounds.Contains(area))throw new IOException("Для NVIDIA NVENC выберите область на одном экране или отключите этот режим в настройках.");
+            if(nvenc && exe==null)throw new IOException(Ui.T("Для NVIDIA NVENC нужен FFmpeg с поддержкой WGC. Команда установки: ")+FfmpegCommand);
+            if(nvenc && !monitor.Bounds.Contains(area))throw new IOException(Ui.T("Для NVIDIA NVENC выберите область на одном экране или отключите этот режим в настройках."));
             if(system || mic){
                 if(!nvenc && !RegionVideo.MediaAvailable()){
-                    const string msg="Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».";
-                    if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(msg),ActionButton("Настройки",OpenPrefsVideo));
-                    else Shots.Status("Запись недоступна",msg);
+                    string msg=Ui.T("Для записи звука нужны компоненты мультимедиа Windows. Выключите звук или откройте «Настройки → Запись видео».");
+                    if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(msg),ActionButton(Ui.T("Настройки"),OpenPrefsVideo));
+                    else Shots.Status(Ui.T("Запись недоступна"),msg);
                     return;
                 }
                 string problem=SoundCapture.Check(system,mic);
@@ -259,14 +259,15 @@ sealed partial class Motion {
             string directory=videoFolder;
             int fps=videoFps;
             bool cursor=recordCursor;
-            if(!Path.IsPathRooted(directory))throw new IOException("Папка видео недоступна");
+            if(!Path.IsPathRooted(directory))throw new IOException(Ui.T("Папка видео недоступна"));
             Directory.CreateDirectory(directory);
             var time=new TextBlock{FontSize=15,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center,Width=78,TextAlignment=TextAlignment.Center};
-            var size=new TextBlock{Text=whole==null?area.Width+" × "+area.Height:"Весь экран",FontSize=13,VerticalAlignment=VerticalAlignment.Center,
+            time.Typography.NumeralAlignment=FontNumeralAlignment.Tabular;
+            var size=new TextBlock{Text=whole==null?area.Width+" × "+area.Height:Ui.T("Весь экран"),FontSize=13,VerticalAlignment=VerticalAlignment.Center,
                 Foreground=(Brush)host.FindResource("Soft"),Margin=new Thickness(0,0,9,0)};
             var dot=new Border{Width=10,Height=10,CornerRadius=new CornerRadius(5),Background=Brushes.OrangeRed,Margin=new Thickness(15,0,0,0)};
-            var action=new Button{Width=36,Height=36,Tag="round",Content=Tabler.ButtonSymbol(Tabler.Close,13),ToolTip="Отменить запись",Margin=new Thickness(0,0,5,0)};
-            System.Windows.Automation.AutomationProperties.SetName(action,"Отменить запись");
+            var action=new Button{Width=36,Height=36,Tag="round",Content=Tabler.ButtonSymbol(Tabler.Close,13),ToolTip=Ui.T("Отменить запись"),Margin=new Thickness(0,0,5,0)};
+            System.Windows.Automation.AutomationProperties.SetName(action,Ui.T("Отменить запись"));
             action.Click+=delegate{StopRecording();};
             DockPanel.SetDock(action,Dock.Right);
             size.TextAlignment=TextAlignment.Center;
@@ -279,7 +280,7 @@ sealed partial class Motion {
             if(mic)row.Children.Add(micIcon);
             row.Children.Add(action);
             row.Children.Add(size);
-            bar=new Window{Title="ScreenPick · Запись экрана",WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
+            bar=new Window{Title=Ui.T("ScreenPick · Запись экрана"),WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,
                 AllowsTransparency=true,Background=Brushes.Transparent,ShowInTaskbar=false,ShowActivated=false,Topmost=true,
                 Left=host.Left,Top=host.Top,Width=barWidth,Height=48,FontFamily=host.FontFamily,Foreground=host.Foreground,
                 Content=new Border{CornerRadius=new CornerRadius(24),BorderThickness=new Thickness(1),
@@ -291,16 +292,16 @@ sealed partial class Motion {
             bar.Closed+=delegate{
                 if(bar!=recordingBar)return;
                 recordingBar=null;
-                RecordingState("Запись видео");
+                RecordingState(Ui.T("Запись видео"));
                 RestorePinnedIfIdle();
             };
             recordingBar=bar;
-            RecordingState("Отменить отсчёт");
+            RecordingState(Ui.T("Отменить отсчёт"));
             // Recording can also start directly from settings, without a capture overlay.
             Shots.Hide();
             if(host.IsVisible)Dismiss();
             PlaceRecordingBar(bar,monitor.WorkingArea,area);
-            time.Text="Через 3";
+            time.Text=string.Format(Ui.T("Через {0} с"),3);
             if(animate.IsChecked==true && Shots.MotionAllowed)
                 Shots.StartMotion(bar,UIElement.OpacityProperty,Glide(0,1,145));
             bar.Show();
@@ -310,12 +311,12 @@ sealed partial class Motion {
             var path=Path.Combine(directory,"ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".mp4");
             if(exe==null)prepared=new RegionVideo(null,path,area,false,fps,cursor,start.Task,sound);
             for(int count=3;count>0;count--){
-                time.Text="Через "+count;
+                time.Text=string.Format(Ui.T("Через {0} с"),count);
                 await Task.Delay(1000);
                 if(bar!=recordingBar)return;
             }
             if(whole!=null && !Array.Exists(Forms.Screen.AllScreens,s=>s.DeviceName==whole.DeviceName && s.Bounds==whole.Bounds))
-                throw new IOException("Экран отключён или изменил положение. Запись отменена.");
+                throw new IOException(Ui.T("Экран отключён или изменил положение. Запись отменена."));
             CheckRecordingScreen(screen,whole==null?Forms.SystemInformation.VirtualScreen:Forms.Screen.FromRectangle(area).Bounds);
             // Only a single display at the desktop origin maps unambiguously to DXGI output 0.
             bool direct=Forms.Screen.AllScreens.Length==1 && screen.X==0 && screen.Y==0 &&
@@ -324,14 +325,14 @@ sealed partial class Motion {
                 sound:sound,
                 nvencMonitor:nvenc?(Drawing.Rectangle?)monitor.Bounds:null);
             start.SetResult(true);
-            RecordingState("Остановить запись");
+            RecordingState(Ui.T("Остановить запись"));
             var clock=video.Elapsed;
-            time.Text=clock.IsRunning?"00:00":"Запуск";
+            time.Text=clock.IsRunning?"00:00":Ui.T("Запуск…");
             action.Content=new SoundIcon{Style=null,Data=Tabler.Square,Width=13,Height=13,Stretch=Stretch.Uniform,Fill=host.Foreground};
-            action.ToolTip="Остановить и сохранить";
-            System.Windows.Automation.AutomationProperties.SetName(action,"Остановить и сохранить");
+            action.ToolTip=Ui.T("Остановить и сохранить");
+            System.Windows.Automation.AutomationProperties.SetName(action,Ui.T("Остановить и сохранить"));
             timer.Tick+=delegate{
-                time.Text=video.Stopping?"Сохраняю":!clock.IsRunning?"Запуск":clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");
+                time.Text=video.Stopping?Ui.T("Сохраняю"):!clock.IsRunning?Ui.T("Запуск…"):clock.Elapsed.ToString(clock.Elapsed.TotalHours>=1?@"hh\:mm\:ss":@"mm\:ss");
                 if(sound!=null)UpdateRecordingSound(sound,systemIcon,micIcon,size);
             };
             timer.Start();
@@ -339,23 +340,23 @@ sealed partial class Motion {
             if(saved==null)return;
             windowsVideoFailed=false;
             if(video.SoundWarning!=null){
-                Shots.Status("Видео сохранено",video.SoundWarning+"\n"+saved,true);
-            }else if(host.IsVisible)Notice("Видео сохранено");
-            else Shots.Status("Видео сохранено",saved);
+                Shots.Status(Ui.T("Видео сохранено"),video.SoundWarning+"\n"+saved,true);
+            }else if(host.IsVisible)Notice(Ui.T("Видео сохранено"));
+            else Shots.Status(Ui.T("Видео сохранено"),saved);
         }catch(Exception ex){
-            if(ex is SoundException)Shots.Status("Запись не начата",ex.Message);
+            if(ex is SoundException)Shots.Status(Ui.T("Запись не начата"),ex.Message);
             else if(prepared!=null && prepared.Finished.IsFaulted && !prepared.Elapsed.IsRunning){
                 windowsVideoFailed=true;
-                Shots.Status("Windows не смогла начать запись","Откройте «Настройки → Запись видео».");
+                Shots.Status(Ui.T("Windows не смогла начать запись"),Ui.T("Откройте «Настройки → Запись видео»."));
             }else if(host.IsVisible)Notice(ex.Message);
-            else Shots.Status("Запись экрана",ex.Message);
+            else Shots.Status(Ui.T("Запись экрана"),ex.Message);
         }finally{
             timer.Stop();
             if(prepared!=null && start.TrySetResult(false))ObserveCancelled(prepared);
             if(bar!=null && bar==recordingBar){
                 if(video!=null)video.Stop();
                 video=null;recordingBar=null;bar.Close();
-                RecordingState("Запись видео");
+                RecordingState(Ui.T("Запись видео"));
                 RestorePinnedIfIdle();
             }
         }
@@ -372,7 +373,7 @@ sealed partial class Motion {
         try{await cancelled.Finished;}catch(Exception){ /* Cancelled before capture. */ }
     }
     void StopRecording(){
-        if(video!=null){video.Stop();RecordingState("Сохраняю видео…");}
+        if(video!=null){video.Stop();RecordingState(Ui.T("Сохраняю видео…"));}
         else if(recordingBar!=null)recordingBar.Close();
     }
     void CloseRecording(){

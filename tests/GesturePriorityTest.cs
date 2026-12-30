@@ -233,7 +233,7 @@ sealed partial class Motion {
             var textActions=ui.tips.Children[0];
             ui.FlowClick("QR-код");
             await FlowUntil(()=>ui.tips.Children.OfType<Border>().Select(pill=>pill.Child).OfType<WrapPanel>()
-                .SelectMany(p=>p.Children.OfType<TextBlock>()).Any(t=>t.Text=="QR-код не найден"),"QR miss on a text fixture");
+                .SelectMany(p=>p.Children.OfType<TextBlock>()).Any(t=>t.Text==Ui.T("QR-код не найден")),"QR miss on a text fixture");
             FlowCheck(ui.tips.Children.Contains(textActions),"QR miss removed text tools");
             ui.input.Text="typed search";
             FlowCheck(!ui.TextShortcut(Key.A,ModifierKeys.Control),"Ctrl+A intercepted a typed query");
@@ -299,6 +299,21 @@ sealed partial class Motion {
             FlowCheck(!ui.forced && ui.confirmBox,"cold Ctrl without Alt should preserve OCR and ask before an image");
             ui.ClearSelection();
 
+            int beforePreview=requests.Count;
+            ui.region=new Rect(120,80,160,90);
+            ui.EditRegion(true);
+            ui.privateMode=true;ui.ApplyPrivacy();
+            var actions=(WrapPanel)ui.tips.Children.OfType<Border>().Last().Child;
+            FlowCheck(actions.Children.OfType<Button>().Select(System.Windows.Automation.AutomationProperties.GetName)
+                .SequenceEqual(new[]{Ui.T("Очистить")}) && actions.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("Google")),
+                "private preview offered search");
+            FlowCheck(!ui.RecognitionFailure(false).Contains("Alt") && !ui.RecognitionFailure(true).Contains("Alt"),
+                "private OCR suggested Lens");
+            ui.FlowClick("Очистить");
+            ui.privateMode=false;ui.ApplyPrivacy();
+            FlowCheck(ui.region.IsEmpty && requests.Count==beforePreview && ui.RecognitionFailure(false).Contains("Alt"),
+                "private preview sent an image or disabled ordinary Lens");
+
             full=ui.FlowDelay(frame);
             ui.ocrCancellation=new CancellationTokenSource();
             var hoverToken=ui.ocrCancellation.Token;
@@ -318,7 +333,7 @@ sealed partial class Motion {
             ui.FlowDrag(photoStart,photoEnd,savedModifiers:true);
             await FlowUntil(()=>!ui.waitingForDrag,"empty area in text mode");
             FlowCheck(ui.tips.Children.OfType<Border>().Select(pill=>pill.Child).OfType<WrapPanel>()
-                .SelectMany(p=>p.Children.OfType<Button>()).Any(button=>System.Windows.Automation.AutomationProperties.GetName(button)=="QR-код"),
+                .SelectMany(p=>p.Children.OfType<Button>()).Any(button=>System.Windows.Automation.AutomationProperties.GetName(button)==Ui.T("QR-код")),
                 "empty area removed text tools");
             ui.SelectMode("frame");
             var origin=new Point(100,140);

@@ -39,6 +39,12 @@ partial class SnipTiming:Form {
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dst,int x,int y,int w,int h,IntPtr src,int sx,int sy,int op);
     static void Escape(){Key(27);Key(27,true);}
     static IntPtr Overlay(string title="ScreenPick"){
+        string localized=Ui.T(title);
+        var window=FindOverlay(localized);
+        // Older builds used Russian window titles on every system.
+        return window==IntPtr.Zero && localized!=title?FindOverlay(title):window;
+    }
+    static IntPtr FindOverlay(string title){
         var h=FindWindow(null,title);
         if(h==IntPtr.Zero || !IsWindowVisible(h))return IntPtr.Zero;
         int pid;GetWindowThreadProcessId(h,out pid);

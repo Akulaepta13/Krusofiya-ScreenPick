@@ -100,10 +100,10 @@ sealed partial class Motion {
         using(var videoWake=new EventWaitHandle(false,EventResetMode.AutoReset,VideoSignal))
         using(var settingsWake=new EventWaitHandle(false,EventResetMode.AutoReset,SettingsSignal,out newSettings)){
             if(!owner){
-                if(install)Forms.MessageBox.Show("ScreenPick уже запущен. Откройте настройки и нажмите Ctrl+Q, затем запустите ScreenPick из меню «Пуск».","Krusofiya ScreenPick");
+                if(install)Forms.MessageBox.Show(Ui.T("ScreenPick уже запущен. Откройте настройки и нажмите Ctrl+Q, затем запустите ScreenPick из меню «Пуск»."),"Krusofiya ScreenPick");
                 else if(clip=="video")videoWake.Set();
                 else if(prefs){
-                    if(newSettings)Forms.MessageBox.Show("Сначала закройте CircleSnip через настройки.","Krusofiya ScreenPick");
+                    if(newSettings)Forms.MessageBox.Show(Ui.T("Сначала закройте CircleSnip через настройки."),"Krusofiya ScreenPick");
                     else settingsWake.Set();
                 }else if(Array.IndexOf(args,"--background")<0 && Array.IndexOf(args,"--tray")<0)wake.Set();
                 return;
@@ -224,7 +224,7 @@ sealed partial class Motion {
         }
         var child=startup==null?StartSession(request,options,true):FirstGesture.WhileRendering(startup);
         try{first.Transfer(child,request=="Win+Shift+S");}
-        catch(IOException){if(!child.HasExited)Forms.MessageBox.Show("Не удалось открыть панель. Попробуйте ещё раз.","ScreenPick");}
+        catch(IOException){if(!child.HasExited)Forms.MessageBox.Show(Ui.T("Не удалось открыть панель. Попробуйте ещё раз."),"ScreenPick");}
         return child;
     }
 
@@ -238,7 +238,7 @@ sealed partial class Motion {
             Shots.Hide();
             if(recovery!=null)return;
             recovery=new Window{
-                Title="ScreenPick · Снимки PrtSc",Width=440,SizeToContent=SizeToContent.Height,
+                Title=Ui.T("ScreenPick · Снимки PrtSc"),Width=440,SizeToContent=SizeToContent.Height,
                 MaxHeight=SystemParameters.WorkArea.Height*.8,WindowStartupLocation=WindowStartupLocation.CenterScreen,
                 Content=new System.Windows.Controls.ScrollViewer{
                     VerticalScrollBarVisibility=System.Windows.Controls.ScrollBarVisibility.Auto,
@@ -269,6 +269,8 @@ sealed partial class Motion {
                 painted.Continue=false;
                 return;
             }
+            // A rendering tick may still describe the empty overlay from before the drag.
+            if(drag!=null && drag.selection.AwaitingFirstOutline)return;
             if(opening!=null){
                 opening.EnsureOpening();
                 if(!opening.Ready)return;
@@ -348,10 +350,7 @@ sealed partial class Motion {
                 ui.StartKey("Win+Shift+S");
                 if(ui.fastEntry && ui.animate.IsChecked==true && ui.color)gesture.ResumeOpening(ui);
                 gesture.Apply(ui);
-                if(ui.host.IsVisible && !ui.closingPanel && !ui.closed){
-                    if(ui.dragging && gesture.button>0 && MinWorkers<=4)WaitForFrame(24,drag:ui);
-                    else WaitForFrame(2);
-                }
+                gesture.Present(ui);
             }
             return true;
         }finally{
@@ -385,7 +384,7 @@ sealed partial class Motion {
         if(settings==null){
             // Never silently drop clip-only or protected-app rules on a locked profile.
             if(pipe!=null)pipe.Dispose();
-            else MessageBox.Show("Не удалось прочитать настройки. Проверьте доступ к файлу настроек и откройте ScreenPick снова.",
+            else MessageBox.Show(Ui.T("Не удалось прочитать настройки. Проверьте доступ к файлу настроек и откройте ScreenPick снова."),
                 "ScreenPick",MessageBoxButton.OK,MessageBoxImage.Warning);
             Environment.ExitCode=local?SleepLocal:SleepNormal;
             return;
@@ -435,7 +434,7 @@ sealed partial class Motion {
             }catch(IOException){pipe.Dispose();Environment.ExitCode=local?SleepLocal:SleepNormal;return;}
             catch(Exception ex){
                 pipe.Dispose();Environment.ExitCode=local?SleepLocal:SleepNormal;
-                MessageBox.Show(ex.Message,"Не удалось создать снимок");return;
+                MessageBox.Show(ex.Message,Ui.T("Не удалось создать снимок"));return;
             }
         }
         bool light=published!=null,preload=Array.IndexOf(args,"--enter")<0,prime=Array.IndexOf(args,"--engine")<0;
@@ -513,7 +512,7 @@ sealed partial class Motion {
                 try{Shots.Preview(published,previewQuiet,prepared);}
                 catch(Exception ex){
                     if(prepared!=null)prepared.Close();
-                    MessageBox.Show(ex.Message,"Не удалось показать снимок");
+                    MessageBox.Show(ex.Message,Ui.T("Не удалось показать снимок"));
                 }
                 prepared=null;published=null;
                 bindings.VideoKey=RegionVideo.Available();
@@ -554,7 +553,7 @@ sealed partial class Motion {
                         pixels.Freeze();ui.StartFrame(pixels);ui.Dismiss(false);break;
 #endif
                     case "welcome":
-                        if(bindings.Bound(ShortcutMap.Area))Shots.Status("ScreenPick готов",bindings.AreaGesture.Replace("+"," + ")+"   ·   Сделать снимок");
+                        if(bindings.Bound(ShortcutMap.Area))Shots.Status(Ui.T("ScreenPick готов"),bindings.AreaGesture.Replace("+"," + ")+Ui.T("   ·   Сделать снимок"));
                         else ui.OpenPrefs();
                         break;
                     case "updated":ui.CreatePreferences(true).Show();break;
@@ -565,7 +564,7 @@ sealed partial class Motion {
                             if(Shots.SortByApp)Shots.SourceApp=ApplicationName(source);
                             Shots.Open(ui.earlyFrame??Grab(Forms.SystemInformation.VirtualScreen));
                             ui.earlyFrame=null;
-                        }catch(Exception ex){Shots.Status("Не удалось снять экран",ex.Message);}
+                        }catch(Exception ex){Shots.Status(Ui.T("Не удалось снять экран"),ex.Message);}
                         break;
                     case "video":ui.ActivateKey("Win+Shift+R");break;
                     default:if(!nativeSnip)ui.StartKey(request);break;
@@ -597,12 +596,7 @@ sealed partial class Motion {
                         if(opening && (first.button!=0 || first.repeatShot))ui.edges.Stop();
                         first.Apply(ui);
                     }
-                    if(ui.host.IsVisible && !ui.closingPanel && !ui.closed){
-                        // Input is already live. Keep the frozen selection behind WPF until
-                        // its first surface reaches the compositor, or the user releases it.
-                        if(ui.dragging && first.button>0 && MinWorkers<=4)WaitForFrame(24,drag:ui);
-                        else WaitForFrame(2);
-                    }
+                    first.Present(ui);
                     string key=CompleteHandoff(pipe);pipe=null;
                     if(deferredKey==null)deferredKey=key;
                     if(deferredKey==null && ui.captureInterface && current && first.repeatShot && ui.host.IsVisible && !ui.closingPanel)

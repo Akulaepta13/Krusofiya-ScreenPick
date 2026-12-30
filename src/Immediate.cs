@@ -60,7 +60,8 @@ sealed partial class Motion {
         Drawing.Rectangle bounds;
         Drawing.Rectangle[] screens;
         Drawing.Point initialCursor,lastMouse;
-        Dib raw,shade,buffer,rim;
+        Dib raw,shade,buffer;
+        Sprite[] rims;
         MemoryMappedFile rawSection;
         IntPtr damage;
         IntPtr previous;
@@ -88,7 +89,7 @@ sealed partial class Motion {
         readonly StringBuilder query=new StringBuilder();
         internal Immediate(string[] settings){
             PreparePanel(settings);
-            CreateHandle(new Forms.CreateParams{Caption="ScreenPick · Кадр",Style=unchecked((int)0x80000000),ExStyle=0x80,Width=2,Height=2});
+            CreateHandle(new Forms.CreateParams{Caption=Ui.T("ScreenPick · Кадр"),Style=unchecked((int)0x80000000),ExStyle=0x80,Width=2,Height=2});
             DisableWindowTransition(Handle);
 #if WARM_TEST
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--no-prime")>=0)return;
@@ -108,7 +109,7 @@ sealed partial class Motion {
             var brush=CreateSolidBrush(0x241410);
             try{FillRect(target.DC,ref rect,brush);}
             finally{DeleteObject(brush);}
-            if(!AlphaBlend(target.DC,0,0,w,h,source.DC,0,0,w,h,207<<16))throw new InvalidOperationException("Не удалось затемнить кадр");
+            if(!AlphaBlend(target.DC,0,0,w,h,source.DC,0,0,w,h,207<<16))throw new InvalidOperationException(Ui.T("Не удалось затемнить кадр"));
         }
         internal bool Animations {get{return motion;}}
         void AllocateRaw(int w,int h){
@@ -196,10 +197,9 @@ sealed partial class Motion {
                 PaintEntrance(canvas);
                 if(button==1 || button!=0 && x!=x0 && y!=y0){
                     var box=new Box{l=Math.Min(x,x0),t=Math.Min(y,y0),r=Math.Max(x,x0),b=Math.Max(y,y0)};
-                    if(box.r>box.l && box.b>box.t)
-                        BitBlt(canvas,box.l,box.t,box.r-box.l,box.b-box.t,raw.DC,box.l,box.t,0xCC0020);
-                    if(rim!=null)DrawRim(canvas,box);
+                    Reveal(canvas,box);
                     if(button==1)DrawSnipBorder(canvas,box);
+                    else if(rims!=null)DrawRim(canvas,box);
                     else FrameRect(canvas,ref box,GetStockObject(0));
                 }
                 BitBlt(dc,0,0,bounds.Width,bounds.Height,canvas,0,0,0xCC0020);
@@ -214,30 +214,57 @@ sealed partial class Motion {
             box.l--;box.t--;box.r++;box.b++;
             FrameRect(canvas,ref box,GetStockObject(2));
         }
-        const int Radius=12;
-        // The initial HWND may own the entire right drag before WPF is ready.
+        // Stretch only the sides. The eight disjoint tiles never blend twice at a corner.
+        int RimScale {get{return Math.Max(4,Math.Min(8,D(4)));}}
         void PrepareRim(){
-            var ramp=LightProfile.Texture(new[]{0x387aff,0x4acbff,0x4df4ae,0xffde65,0xff7160,0xffaf66});
-            const int row=LightProfile.TextureWidth*4;
-            var strip=new byte[row*(2*Radius+2)];
-            for(int y=0;y<=2*Radius;y++){
-                int source=Math.Abs(y-Radius)*row;
-                Buffer.BlockCopy(ramp,source,strip,y*row,row);
-                for(int side=0;side<2;side++)
-                    Buffer.BlockCopy(ramp,source+side*(row-4),strip,strip.Length-row+(side*(2*Radius+1)+y)*4,4);
+            using(var stream=typeof(Immediate).Assembly.GetManifestResourceStream((colour?"Lens":"LensPlain")+RimScale+".bin")){
+                if(stream==null)return;
+                using(var reader=new BinaryReader(new System.IO.Compression.DeflateStream(stream,System.IO.Compression.CompressionMode.Decompress))){
+                    rims=new Sprite[Selection.RimCorners.Length];
+                    for(int i=0;i<rims.Length;i++)rims[i]=new Sprite(reader);
+                }
             }
-            rim=new Dib(LightProfile.TextureWidth,2*Radius+2);
-            Marshal.Copy(strip,0,rim.Data,strip.Length);
         }
         void DrawRim(IntPtr dc,Box b){
-            int d=D(Radius),size=2*d+1,src=2*Radius+1;
+            int w=b.r-b.l,h=b.b-b.t,shorter=Math.Min(w,h);
+            if(shorter<D(Selection.Small)){FrameRect(dc,ref b,GetStockObject(0));return;}
+            // Shrinking the entire corner can drop the white stroke during GDI sampling.
+            int index=rims.Length-1;
+            while(index>0 && D(Selection.RimCorners[index])>shorter/2)index--;
+            var rim=rims[index];
+            int corner=Selection.RimCorners[index];
+            // Round the inside and the halo separately so odd sizes keep the same baseline.
+            int tile=corner*RimScale/4+Selection.GlowPadding*RimScale/4;
+            int side=(int)(dpi*corner),pad=D(Selection.GlowPadding);
+            int sw=rim.w,sh=rim.h/2;
+            int span=side+pad;
             for(int i=0;i<2;i++){
-                AlphaBlend(dc,b.l,(i==0?b.t:b.b-1)-d,b.r-b.l,size,rim.DC,0,0,LightProfile.TextureWidth,src,Blend(.88));
-                AlphaBlend(dc,(i==0?b.l:b.r-1)-d,b.t,size,b.b-b.t,rim.DC,i*src,src,src,1,Blend(.88));
+                int tx=i==0?b.l-pad:b.r-side,ty=i==0?b.t-pad:b.b-side;
+                int sx=i==0?0:sw-tile,sy=i==0?0:sh-tile;
+                if(w>2*side)AlphaBlend(dc,b.l+side,ty,w-2*side,span,rim.dib.DC,tile,sy,sw-2*tile,tile,Blend(1));
+                if(h>2*side)AlphaBlend(dc,tx,b.t+side,span,h-2*side,rim.dib.DC,sx,tile,tile,sh-2*tile,Blend(1));
+                for(int j=0;j<2;j++){
+                    bool focus=(i==0)==(x<x0) && (j==0)==(y<y0) && shorter>=D(16);
+                    int top=j==0?b.t-pad:b.b-side;
+                    int row=(j==0?0:sh-tile)+(focus?sh:0);
+                    AlphaBlend(dc,tx,top,span,span,rim.dib.DC,sx,row,tile,tile,Blend(1));
+                }
             }
         }
+        void Reveal(IntPtr dc,Box b){
+            int w=b.r-b.l,h=b.b-b.t;
+            if(w<=0 || h<=0)return;
+            int diameter=Math.Min(2*D(Selection.Radius),Math.Min(w,h)/2);
+            int saved=button==2 && rims!=null && diameter>1?SaveDC(dc):0;
+            if(saved!=0){
+                var clip=CreateRoundRectRgn(b.l,b.t,b.r+1,b.b+1,diameter,diameter);
+                if(clip!=IntPtr.Zero){ExtSelectClipRgn(dc,clip,1);DeleteObject(clip);}
+            }
+            BitBlt(dc,b.l,b.t,w,h,raw.DC,b.l,b.t,0xCC0020);
+            if(saved!=0)RestoreDC(dc,saved);
+        }
         void Begin(int key,int px,int py){
-            if(key==2 && colour && modes!=4 && sprites[0]!=null && rim==null)PrepareRim();
+            if(key==2 && modes!=4 && sprites[0]!=null && rims==null)PrepareRim();
             button=key;x=x0=px;y=y0=py;
             firstPress=Now;
             if(fading<0)fading=Now-started;
@@ -255,8 +282,8 @@ sealed partial class Motion {
         void MoveTo(int px,int py){
             // The unchanged centre of a large selection need not be copied again.
             int l=Math.Min(px,x),r=Math.Max(px,x),t=Math.Min(py,y),b=Math.Max(py,y);
-            if(rim!=null){
-                int d=D(Radius)+1;
+            if(rims!=null){
+                int d=D(Selection.CornerSize+Selection.GlowPadding)+1;
                 int left=Math.Min(l,x0)-d,right=Math.Max(r,x0)+d,top=Math.Min(t,y0)-d,bottom=Math.Max(b,y0)+d;
                 Redraw(left,t-d,right,b+d);
                 Redraw(l-d,top,r+d,bottom);
@@ -330,7 +357,7 @@ sealed partial class Motion {
                 else{
                     // Show the first non-empty rectangle before the next animation tick.
                     // Keep coalescing subsequent moves, particularly on slow machines.
-                    bool first=msg==512 && button==1 && x==x0 && y==y0;
+                    bool first=msg==512 && (x==x0 || y==y0);
                     MoveTo(px,py);
                     if(first && x!=x0 && y!=y0 && entranceClock!=null)UpdateWindow(Handle);
                 }
@@ -468,7 +495,7 @@ sealed partial class Motion {
                     if(shared && ready=="pixels"){
                         WriteRawPixels(pipe);pipe.Flush();ready=child.StandardOutput.ReadLine();
                     }
-                    if(ready!="ready")throw new IOException("Сеанс не запущен");
+                    if(ready!="ready")throw new IOException(Ui.T("Сеанс не запущен"));
                     // Keep WPF startup away from the moving crest unless input needs it.
                     int left=StartWait(Now);
                     if(left>0)Task.WaitAny(new Task[]{dragStarted.Task,interaction.Task},left);
@@ -492,7 +519,7 @@ sealed partial class Motion {
                         // frame behind us. An idle opening needs no second renderer.
                         WaitForInteraction();
                         pipe.Write(InvokeHandoff(snip,OpeningVisible));pipe.Flush();
-                        if(child.StandardOutput.ReadLine()!="gesture")throw new IOException("Кадр недоступен");
+                        if(child.StandardOutput.ReadLine()!="gesture")throw new IOException(Ui.T("Кадр недоступен"));
                     }
                     var gesture=AwaitGesture(snip,()=>child.HasExited,child.Id);
                     if(gesture==null)return;
@@ -529,12 +556,12 @@ sealed partial class Motion {
             }
         }
         void ReleasePixels(){
-            if(rim!=null)rim.Dispose();
+            if(rims!=null)foreach(var rim in rims)if(rim!=null)rim.Dispose();
             if(buffer!=null)buffer.Dispose();
             if(shade!=null)shade.Dispose();
             if(raw!=null)raw.Dispose();
             if(rawSection!=null)rawSection.Dispose();
-            rim=buffer=shade=raw=null;rawSection=null;
+            rims=null;buffer=shade=raw=null;rawSection=null;
         }
         public void Dispose(){
             ClearPanel();DestroyHandle();
@@ -584,12 +611,24 @@ sealed partial class Motion {
             ui.DeliverShot(frame,box,edit,new Point(screen.Left+x,screen.Top+y),cover);
             return true;
         }
+        bool behindCover;
         internal void Activate(Motion ui){
-            ui.host.ShowActivated=true;ui.host.Topmost=true;
-            if(ui.host.IsVisible)ui.FocusCapture(new WindowInteropHelper(ui.host).Handle,cover);
+            ui.host.ShowActivated=true;
+            if(!behindCover)ui.host.Topmost=true;
+            if(ui.host.IsVisible)ui.FocusCapture(new WindowInteropHelper(ui.host).Handle,cover,!behindCover);
+        }
+        internal void Present(Motion ui){
+            if(ui.host.IsVisible && !ui.closingPanel && !ui.closed){
+                if(behindCover && ui.dragging)WaitForFrame(3,drag:ui);
+                else if(ui.dragging && button>0 && MinWorkers<=4)WaitForFrame(24,drag:ui);
+                else WaitForFrame(2);
+            }
+            if(behindCover && !ui.closed)ui.host.Topmost=true;
         }
         internal void Apply(Motion ui){
             if(ui.frozen==null || !ui.host.IsVisible)return;
+            // Take input immediately, but keep the native outline above the unpainted WPF frame.
+            behindCover=button==2 && !released && cover!=IntPtr.Zero && x!=x0 && y!=y0;
             Activate(ui);
             if(query.Length>0){
                 ui.input.Text=query;ui.input.CaretIndex=query.Length;
@@ -650,10 +689,10 @@ sealed partial class Motion {
         started=pipe.ReadDouble();
         cursor=new Drawing.Point(pipe.ReadInt32(),pipe.ReadInt32());
         bounds=Forms.SystemInformation.VirtualScreen;
-        if(pipe.ReadInt32()!=bounds.X || pipe.ReadInt32()!=bounds.Y)throw new IOException("Изменилось расположение экранов");
+        if(pipe.ReadInt32()!=bounds.X || pipe.ReadInt32()!=bounds.Y)throw new IOException(Ui.T("Изменилось расположение экранов"));
         int w=pipe.ReadInt32(),h=pipe.ReadInt32();
         if(w==-bounds.Width && h==bounds.Height)return ReadSectionFrame(pipe,bounds.Width,h,requestPixels);
-        if(w!=bounds.Width || h!=bounds.Height)throw new IOException("Изменился размер экрана");
+        if(w!=bounds.Width || h!=bounds.Height)throw new IOException(Ui.T("Изменился размер экрана"));
         return ReadFramePixels(pipe,w,h);
     }
 
@@ -664,7 +703,7 @@ sealed partial class Motion {
                 catch(COMException){}catch(ArgumentException){}catch(InvalidOperationException){}
             }
         }
-        if(requestPixels==null)throw new IOException("Недоступен кадр");
+        if(requestPixels==null)throw new IOException(Ui.T("Недоступен кадр"));
         requestPixels();return ReadFramePixels(pipe,w,h);
     }
 

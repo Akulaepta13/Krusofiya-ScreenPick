@@ -40,7 +40,7 @@ internal sealed partial class GuideLesson {
         var words=LessonSelection(from,to);
         if(words.Length==0){
             TextLesson(tab=="translate");
-            Toast("Здесь нет текста. Попробуйте выделить надпись внизу фото.");
+            Toast(Ui.T("Здесь нет текста. Попробуйте выделить надпись внизу фото."));
         }else WordResult(words,tab=="translate");
         return true;
     }
@@ -55,9 +55,9 @@ internal sealed partial class GuideLesson {
             overlay.Children.Add(new Line{X1=row[0].Bounds.Left,X2=row.Last().Bounds.Right,Y1=y,Y2=y,
                 Stroke=Brushes.LightCyan,StrokeThickness=1.5,StrokeDashArray=new DoubleCollection{4,3},IsHitTestVisible=false});
         }
-        Say("Текст с картинки","Проведите по словам Northern lights или щёлкните по одному из них.");
-        Actions(Act("Выделить всё",Tabler.TextSquare,SelectAllWords));
-        Hint("В обычном захвате нажмите правой кнопкой на слово. Для выбора всего текста используйте Ctrl + A.");
+        Say(Ui.T("Текст с картинки"),Ui.T("Проведите по словам Northern lights или щёлкните по одному из них."));
+        Actions(Act(Ui.T("Выделить всё"),Tabler.TextSquare,SelectAllWords));
+        Hint(Ui.T("В обычном захвате щёлкните правой кнопкой по слову. Для всего текста выберите «Выделить текст» и нажмите Ctrl + A."));
     }
 
     static string LessonTranslation(string row){
@@ -93,32 +93,33 @@ internal sealed partial class GuideLesson {
         Begin(translating?"translate":"text");
         lessonText=DrawLessonWords(words,translated);
         Action restore=()=>WordResult(words,translated,page,reading,compared);
-        Float(115,350,Act("Найти",Tabler.Search,()=>Search(lessonText,restore)),
-            Act("Копировать",Tabler.Copy,()=>CopyText(lessonText),!translating),
-            Act(translated?"Оригинал":"Перевести",translated?Tabler.Text:Tabler.Language,
+        var caption=practiceWords.Aggregate(Rect.Empty,(box,w)=>Rect.Union(box,w.Bounds));
+        Float(caption,350,Act(Ui.T("Найти"),Tabler.Search,()=>Search(lessonText,restore)),
+            Act(Ui.T("Копировать"),Tabler.Copy,()=>CopyText(lessonText),!translating),
+            Act(translated?Ui.T("Оригинал"):Ui.T("Перевести"),translated?Tabler.Text:Tabler.Language,
                 ()=>WordResult(words,!translated,words.Length==practiceWords.Length,reading,true),translated && !compared));
         if(translating){
             if(!page)back=()=>WordResult(words,false);
             if(reading){
-                Say("Весь текст","");
+                Say(Ui.T("Весь текст"),"");
                 panel.Children.Add(Label(lessonText,23,ink));
                 back=()=>WordResult(words,translated,page,false,compared);
-            }else if(translated)Say("Перевод на фото","Нажмите «Оригинал» над надписью и сравните две версии.");
+            }else if(translated)Say(Ui.T("Перевод на фото"),Ui.T("Нажмите «Оригинал» над переводом на фото."));
             else{
-                Say("Оригинал на фото","Нажмите «Перевести», чтобы вернуть перевод поверх фото.");
+                Say(Ui.T("Оригинал на фото"),Ui.T("Нажмите «Перевести», чтобы вернуть перевод поверх фото."));
                 back=()=>WordResult(words,true,page,false,true);
             }
-            Actions(NextStep(primary:compared || reading),page?Act(reading?"К фото":"Весь текст",Tabler.TextSquare,
+            Actions(NextStep(primary:compared || reading),page?Act(reading?Ui.T("К фото"):Ui.T("Весь текст"),Tabler.TextSquare,
                 ()=>WordResult(words,translated,true,!reading,compared)):
-                Act("Весь кадр",Tabler.Language,()=>TextLesson(true)));
-            if(localPack)Hint("Языки для перевода на этом ПК установлены.");
-            else GoogleHint("При онлайн-переводе Google получит текст. Для перевода на ПК можно скачать языки.",
-                "Google отключён. Для перевода на ПК скачайте языки в разделе «Поиск и перевод».");
-            Toast("В уроке показан заранее подготовленный перевод.");
+                Act(Ui.T("Весь кадр"),Tabler.Language,()=>TextLesson(true)));
+            if(localPack)Hint(Ui.T("Языки для перевода на этом ПК установлены."));
+            else GoogleHint(Ui.T("При онлайн-переводе Google получит текст. Для перевода на ПК можно скачать языки."),
+                Ui.T("Google отключён. Для перевода на ПК скачайте языки в разделе «Поиск и перевод»."));
+            Toast(Ui.T("В уроке показан заранее подготовленный перевод."));
         }else{
-            Say("Текст выделен","Нажмите «Копировать» над надписью. Затем вставьте текст в учебное сообщение.");
-            Hint("С клавиатуры — Ctrl + C, затем Ctrl + V.");
-            GoogleHint("","Google отключён. Здесь доступен учебный пример поиска.");
+            Say(Ui.T("Текст выделен"),Ui.T("Нажмите «Копировать» над надписью. Затем вставьте текст в учебное сообщение."));
+            Hint(Ui.T("С клавиатуры — Ctrl + C, затем Ctrl + V."));
+            GoogleHint("",Ui.T("Google отключён. Здесь доступен учебный пример поиска."));
         }
     }
 }

@@ -70,8 +70,8 @@ sealed partial class Motion {
         await Task.Delay(230);
     }
     async Task CheckShortcut(Window view,StackPanel rows){
-        var assign=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить сочетание для снимка");
-        var remove=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Удалить сочетание для снимка");
+        var assign=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==Ui.T("Назначить сочетание для ")+Ui.T("снимка"));
+        var remove=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==Ui.T("Удалить сочетание для ")+Ui.T("снимка"));
         Action start=()=>{
             assign.Focus();assign.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             RequirePref(keys.Assigning!=null,"listening for a shortcut");
@@ -120,14 +120,14 @@ sealed partial class Motion {
         }
     }
     void CheckPrintChoice(StackPanel rows){
-        var area=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить · Выделить область");
+        var area=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==Ui.T("Назначить · ")+Ui.T("Выделить область"));
         RequirePref(area.FocusVisualStyle!=null && area.IsEnabled,"keyboard access");
         string key=shortcut;
         foreach(string gesture in new[]{"PrintScreen","Win+Shift+S","PrintScreen"}){
             area.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             keys.Assigning(gesture);
             RequirePref(shortcuts.Keys[ShortcutMap.Area]!=gesture,"exchange requires confirmation");
-            var exchange=Descendants<Button>(rows).Single(b=>b.Content as string=="Поменять местами" &&
+            var exchange=Descendants<Button>(rows).Single(b=>b.Content as string==Ui.T("Поменять местами") &&
                 ((FrameworkElement)b.Parent).Visibility==Visibility.Visible);
             exchange.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             string other=gesture=="PrintScreen"?"Win+Shift+S":"PrintScreen";
@@ -141,12 +141,12 @@ sealed partial class Motion {
     }
     static void CheckPreferenceActions(StackPanel rows,int page){
         if(page==0){
-            var entry=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Назначить сочетание для снимка");
+            var entry=Descendants<Button>(rows).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==Ui.T("Назначить сочетание для ")+Ui.T("снимка"));
             RequirePref(entry.ReadLocalValue(Control.ForegroundProperty)==DependencyProperty.UnsetValue &&
                 entry.ReadLocalValue(Control.BackgroundProperty)==DependencyProperty.UnsetValue,"shortcut hover can change both colors");
         }
         if(page==2){
-            var full=Descendants<Button>(rows).Single(b=>b.Content as string=="Записать весь экран");
+            var full=Descendants<Button>(rows).Single(b=>b.Content as string==Ui.T("Записать весь экран"));
             var border=full.BorderBrush;
             full.IsEnabled=false;
             RequirePref(full.Cursor==Cursors.Arrow && full.BorderBrush!=border && full.Background==Brushes.Transparent,"recording disables full screen action visibly");
@@ -228,7 +228,7 @@ sealed partial class Motion {
         OpenPrefs();RequirePref(view==preferences,"opened duplicate");
         RequirePref(view.Icon!=null && ((Image)view.FindName("brand")).Source!=null,"branded preferences");
         var quit=(Button)view.FindName("quit");
-        RequirePref(quit.IsVisible && quit.IsEnabled && quit.Content as string=="Выйти из ScreenPick" &&
+        RequirePref(quit.IsVisible && quit.IsEnabled && quit.Content as string==Ui.T("Выйти из ScreenPick") &&
             view.FindName("guide")==null,"visible exit without a duplicate tutorial button");
         RequirePref(menu.Items.Count==8 && guideVisits==1,"intro on first visit");
         RequirePref(menu.SelectedIndex==0 && (int)((ListBoxItem)menu.SelectedItem).Tag==IntroSection,"intro first");
@@ -242,7 +242,7 @@ sealed partial class Motion {
                 !menu.IsKeyboardFocusWithin && view.IsKeyboardFocusWithin,"tab from section "+i);
             if(i==0)await CheckShortcut(view,rows);
             if(i==5){
-                RequirePref(Descendants<CheckBox>(rows).Any(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Запускать при входе в Windows"),"startup option");
+                RequirePref(Descendants<CheckBox>(rows).Any(c=>System.Windows.Automation.AutomationProperties.GetName(c)==Ui.T("Запускать при входе в Windows")),"startup option");
                 Descendants<RadioButton>(rows).ElementAt(1).IsChecked=true;
                 RequirePref(theme=="light" && File.ReadAllLines(settingsFile).Contains("light=115"),"theme change preserves legacy brightness");
                 Descendants<Slider>(rows).Single().Value=65;
@@ -253,7 +253,7 @@ sealed partial class Motion {
                 PreferencePalette(view,true,false);
             }
             if(i==1){
-                var pre=Descendants<CheckBox>(rows).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Сначала открыть редактор");pre.IsChecked=true;pre.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                var pre=Descendants<CheckBox>(rows).First(c=>System.Windows.Automation.AutomationProperties.GetName(c)==Ui.T("Сначала открыть редактор"));pre.IsChecked=true;pre.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 RequirePref(editorFirst,"editor first");
                 var slider=Descendants<Slider>(rows).Single();slider.Value=0;
                 RequirePref(Shots.PreviewMs==0 && !Descendants<RadioButton>(rows).First().IsEnabled,"disable thumbnail");
@@ -269,7 +269,7 @@ sealed partial class Motion {
                 RequirePref(!soundSystem && !soundMic,"sound defaults off");
                 var audio=Descendants<CheckBox>(rows).Where(c=>{
                     var name=System.Windows.Automation.AutomationProperties.GetName(c);
-                    return name=="Звук компьютера" || name=="Микрофон";
+                    return name==Ui.T("Звук компьютера") || name==Ui.T("Микрофон");
                 }).ToArray();
                 RequirePref(audio.Length==2 && audio.All(c=>c.IsChecked==false),"video audio controls");
                 foreach(var source in audio){
@@ -277,11 +277,11 @@ sealed partial class Motion {
                     source.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 }
                 Descendants<RadioButton>(rows).First().IsChecked=true;
-                var cursor=Descendants<CheckBox>(rows).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)=="Показывать курсор в видео");
+                var cursor=Descendants<CheckBox>(rows).Single(c=>System.Windows.Automation.AutomationProperties.GetName(c)==Ui.T("Показывать курсор в видео"));
                 cursor.IsChecked=false;cursor.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 RequirePref(videoFps==30 && !recordCursor && soundSystem && soundMic,"video settings");
                 var accepting=AcceptFolder(new System.Windows.Interop.WindowInteropHelper(view).Handle,Shots.Folder);
-                Descendants<Button>(rows).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Папка для видео").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Descendants<Button>(rows).First(b=>System.Windows.Automation.AutomationProperties.GetName(b)==Ui.T("Папка для видео")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 RequirePref(await accepting && videoFolder==Shots.Folder,"video folder dialog");
             }
             if(i==4){
@@ -297,7 +297,7 @@ sealed partial class Motion {
                 RequirePref(privateMode && localSession && boot==null,"local mode");
                 local.IsChecked=false;local.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 RequirePref(!privateMode && !localSession,"local mode off");
-                Descendants<Button>(rows).First(b=>b.Content as string=="Убрать").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Descendants<Button>(rows).First(b=>b.Content as string==Ui.T("Убрать")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 RequirePref(!localApps.Contains("Sample") && !File.ReadAllLines(settingsFile).Contains("localApp=Sample"),"remove app rule");
             }
             if(i==3){

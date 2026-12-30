@@ -80,8 +80,8 @@ sealed partial class Motion {
             int idx=monitorOrder[k];
             var d=displays[idx];
             var chip=new Button{Width=34,Content=(k+1).ToString(),Tag=idx==videoScreen?"active":null,
-                ToolTip="Экран "+(k+1)+" · "+d.Width+" × "+d.Height};
-            System.Windows.Automation.AutomationProperties.SetName(chip,"Экран "+(k+1)+" · "+d.Width+" × "+d.Height);
+                ToolTip=Ui.T("Экран ")+(k+1)+" · "+d.Width+" × "+d.Height};
+            System.Windows.Automation.AutomationProperties.SetName(chip,Ui.T("Экран ")+(k+1)+" · "+d.Width+" × "+d.Height);
             chip.Click+=delegate{videoScreen=idx;UpdateMonitorChips();PreviewMonitor(true,idx);input.Focus();};
             chip.MouseEnter+=delegate{PreviewMonitor(true,idx);};
             chip.MouseLeave+=delegate{PreviewMonitor(false);};
@@ -112,7 +112,7 @@ sealed partial class Motion {
         var targetBounds=displays[videoScreen];
         targetBounds.Offset(desktopBounds.Left,desktopBounds.Top);
         var screen=Array.Find(Forms.Screen.AllScreens,s=>s.Bounds==targetBounds);
-        if(screen==null){Notice("Экран не найден. Откройте панель ещё раз.");return;}
+        if(screen==null){Notice(Ui.T("Экран не найден. Откройте панель ещё раз."));return;}
         BeginRecording(screen);
     }
 
@@ -135,8 +135,8 @@ sealed partial class Motion {
 
     void ShowSoundProblem(string message,bool mic){
         string settingsUri=mic?"ms-settings:privacy-microphone":"ms-settings:sound";
-        if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(message),ActionButton("Параметры",delegate{OpenExternal(settingsUri);}));
-        else Shots.Status("Запись экрана",message);
+        if(host.IsVisible)Strip(new Point(PanelCenter,PanelArea.Bottom-44),Label(message),ActionButton(Ui.T("Параметры"),delegate{OpenExternal(settingsUri);}));
+        else Shots.Status(Ui.T("Запись экрана"),message);
     }
 
     void UpdateSoundUi(){
@@ -145,13 +145,13 @@ sealed partial class Motion {
         micSound.Tag=soundMic?"active":null;
         systemIcon.Data=soundSystem?ScreenPick.Tabler.Volume:ScreenPick.Tabler.VolumeOff;
         micIcon.Data=soundMic?ScreenPick.Tabler.Microphone:ScreenPick.Tabler.MicrophoneOff;
-        const string sysTip="Звук компьютера — всё, что звучит на устройстве вывода по умолчанию, включая другие приложения";
-        const string micTip="Микрофон по умолчанию";
-        systemSound.ToolTip=sysTip+(soundSystem?" (вкл.)":" (выкл.)");
-        micSound.ToolTip=micTip+(soundMic?" (вкл.)":" (выкл.)");
-        System.Windows.Automation.AutomationProperties.SetName(systemSound,"Звук компьютера, "+(soundSystem?"включён":"выключен"));
-        System.Windows.Automation.AutomationProperties.SetName(micSound,"Микрофон, "+(soundMic?"включён":"выключен"));
-        soundState.Text=soundSystem&&soundMic?"Компьютер + микрофон":soundSystem?"Звук компьютера":soundMic?"Микрофон":"Без звука";
+        string sysTip=Ui.T("Звук компьютера — всё, что звучит на устройстве вывода по умолчанию, включая другие приложения");
+        string micTip=Ui.T("Микрофон по умолчанию");
+        systemSound.ToolTip=sysTip+(soundSystem?Ui.T(" (вкл.)"):Ui.T(" (выкл.)"));
+        micSound.ToolTip=micTip+(soundMic?Ui.T(" (вкл.)"):Ui.T(" (выкл.)"));
+        System.Windows.Automation.AutomationProperties.SetName(systemSound,Ui.T("Звук компьютера, ")+(soundSystem?Ui.T("включён"):Ui.T("выключен")));
+        System.Windows.Automation.AutomationProperties.SetName(micSound,Ui.T("Микрофон, ")+(soundMic?Ui.T("включён"):Ui.T("выключен")));
+        soundState.Text=soundSystem&&soundMic?Ui.T("Компьютер + микрофон"):soundSystem?Ui.T("Звук компьютера"):soundMic?Ui.T("Микрофон"):Ui.T("Без звука");
         if(videoBar.Visibility!=Visibility.Visible)return;
         // Keep both labelled audio controls. Only the duplicate summary is optional.
         soundState.Visibility=Visibility.Visible;

@@ -14,7 +14,7 @@ internal sealed partial class RegionVideo {
 
     internal static string NvencSource(Drawing.Rectangle monitor,Drawing.Rectangle area,IntPtr handle,bool cursor){
         if(!monitor.Contains(area)||area.Width<16||area.Height<16||handle==IntPtr.Zero)
-            throw new ArgumentException("Для NVIDIA NVENC выберите область на одном экране.");
+            throw new ArgumentException(Ui.T("Для NVIDIA NVENC выберите область на одном экране."));
         return string.Format(CultureInfo.InvariantCulture,
             "gfxcapture=hmonitor={0}:max_framerate=90:capture_cursor={1}:crop_left={2}:crop_top={3}"+
             ":crop_right={4}:crop_bottom={5}:width={6}:height={7}",
@@ -28,7 +28,7 @@ internal sealed partial class RegionVideo {
             RedirectStandardInput=input,RedirectStandardError=true}};
         process.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)log(e.Data);};
         try{
-            if(!process.Start())throw new IOException("FFmpeg не запустился.");
+            if(!process.Start())throw new IOException(Ui.T("FFmpeg не запустился."));
             try{process.BeginErrorReadLine();}catch{StopNvencProcess(process);throw;}
             return process;
         }catch{process.Dispose();throw;}
@@ -72,13 +72,13 @@ internal sealed partial class RegionVideo {
         var audio=new FileInfo(audioPath);
         if(!audio.Exists || audio.Length==0){
             if(audio.Exists)DeleteNvencPart(audioPath);
-            return "MP4 без звука. Записать дорожку не удалось.";
+            return Ui.T("MP4 без звука. Записать дорожку не удалось.");
         }
         // A failed rename must leave the original M4A intact, including on a name collision.
         var separate=Path.ChangeExtension(path,".m4a");
         try{File.Move(audioPath,separate);audioPath=separate;}
         catch(IOException){}catch(UnauthorizedAccessException){}
-        return "MP4 без звука. Проверьте дорожку в той же папке — "+Path.GetFileName(audioPath);
+        return Ui.T("MP4 без звука. Проверьте дорожку в той же папке — ")+Path.GetFileName(audioPath);
     }
 
     Task<string> RecordNvenc(string exe,string path,Drawing.Rectangle monitor,Drawing.Rectangle area,int fps,bool cursor,SoundCapture sound){
@@ -100,7 +100,7 @@ internal sealed partial class RegionVideo {
                     long written=0;
                     sound.Start((bytes,index)=>{
                         try{
-                            if(written!=index)throw new IOException("Потеряна часть звуковой дорожки.");
+                            if(written!=index)throw new IOException(Ui.T("Потеряна часть звуковой дорожки."));
                             input.BaseStream.Write(bytes,0,bytes.Length);
                             written+=bytes.Length/4;
                         }catch(IOException ex){audioError=ex.Message;}
@@ -136,10 +136,10 @@ internal sealed partial class RegionVideo {
                         current.WaitForExit();
                         if(!Elapsed.IsRunning || !File.Exists(videoPath) || new FileInfo(videoPath).Length<1024){
                             if(Stopping)return null;
-                            throw new IOException("NVIDIA NVENC не запустился. Проверьте драйвер и FFmpeg с поддержкой WGC."+(
+                            throw new IOException(Ui.T("NVIDIA NVENC не запустился. Проверьте драйвер и FFmpeg с поддержкой WGC.")+(
                                 string.IsNullOrWhiteSpace(detail)?"":" ("+detail+")"));
                         }
-                        if(!Stopping || current.ExitCode!=0)SoundWarning="Запись завершилась раньше. Сохранена доступная часть.";
+                        if(!Stopping || current.ExitCode!=0)SoundWarning=Ui.T("Запись завершилась раньше. Сохранена доступная часть.");
                     }finally{
                         encoder=null;
                         StopNvencProcess(current);

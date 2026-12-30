@@ -55,7 +55,7 @@ sealed partial class Motion {
     static void SelectTranslationAction(Button button,bool selected){
         string tag=selected?"active":null;
         if(!Equals(button.Tag,tag))button.Tag=tag;
-        string status=selected?"Выбрано":"";
+        string status=selected?Ui.T("Выбрано"):"";
         if(AutomationProperties.GetItemStatus(button)!=status)AutomationProperties.SetItemStatus(button,status);
     }
     static Ellipse TranslationDot(){
@@ -75,19 +75,19 @@ sealed partial class Motion {
         translationPanel.SetResourceReference(Border.BackgroundProperty,"Panel");
         translationPanel.SetResourceReference(Border.BorderBrushProperty,"Separator");
         AutomationProperties.SetAutomationId(translationPanel,TranslationPanelId);
-        AutomationProperties.SetName(translationPanel,"Перевод экрана");
+        AutomationProperties.SetName(translationPanel,Ui.T("Перевод экрана"));
 
-        translationOriginalButton=TranslationPanelButton("Original","Оригинал",TranslationPanelLabel("Оригинал"),82,
+        translationOriginalButton=TranslationPanelButton("Original",Ui.T("Оригинал"),TranslationPanelLabel(Ui.T("Оригинал")),82,
             ()=>ChooseTranslationView(true));
-        translationResultButton=TranslationPanelButton("Result","Перевод",TranslationPanelLabel("Перевод"),78,
+        translationResultButton=TranslationPanelButton("Result",Ui.T("Перевод"),TranslationPanelLabel(Ui.T("Перевод")),78,
             ()=>ChooseTranslationView(false));
-        translationLanguageLabel=TranslationPanelLabel("Русский");
+        translationLanguageLabel=TranslationPanelLabel(Ui.T("Русский"));
         var languageContent=new StackPanel{Orientation=Orientation.Horizontal};
         languageContent.Children.Add(translationLanguageLabel);
         var arrow=Tabler.ButtonSymbol(Tabler.ChevronUp,10);
         arrow.Margin=new Thickness(6,1,0,0);
         languageContent.Children.Add(arrow);
-        translationLanguageButton=TranslationPanelButton("Language","Язык перевода",languageContent,94,
+        translationLanguageButton=TranslationPanelButton("Language",Ui.T("Язык перевода"),languageContent,94,
             ()=>OpenTranslationMenu(translationLanguageButton,false));
         var separator=new Rectangle{Width=1,Height=18,Margin=new Thickness(5,0,5,0)};
         separator.SetResourceReference(Shape.FillProperty,"Separator");
@@ -95,11 +95,11 @@ sealed partial class Motion {
         translationOverflowDot=TranslationDot();
         translationOverflowDot.Margin=new Thickness(4,0,0,0);
         var detailsContent=new StackPanel{Orientation=Orientation.Horizontal};
-        translationDetailsLabel=TranslationPanelLabel("Весь текст");
+        translationDetailsLabel=TranslationPanelLabel(Ui.T("Весь текст"));
         detailsContent.Children.Add(translationDetailsLabel);
         detailsContent.Children.Add(translationOverflowDot);
-        translationDetailsButton=TranslationPanelButton("Details","Весь текст",detailsContent,90,ToggleTranslationDetails);
-        translationCopyButton=TranslationPanelButton("Copy","Копировать",Tabler.ButtonSymbol(Tabler.Copy,15),
+        translationDetailsButton=TranslationPanelButton("Details",Ui.T("Весь текст"),detailsContent,90,ToggleTranslationDetails);
+        translationCopyButton=TranslationPanelButton("Copy",Ui.T("Копировать"),Tabler.ButtonSymbol(Tabler.Copy,15),
             TranslationHitSize,CopyScreenTranslation);
         foreach(var item in new UIElement[]{translationOriginalButton,translationResultButton,translationLanguageButton})
             translationFullActions.Children.Add(item);
@@ -111,16 +111,16 @@ sealed partial class Motion {
         var square=new Path{Style=null,Data=Tabler.Square,Width=8,Height=8,Stretch=Stretch.Uniform};
         square.SetResourceReference(Shape.FillProperty,"InkColor");
         stop.Children.Add(square);
-        translationMoreButton=TranslationPanelButton("More","Действия с переводом",more,
+        translationMoreButton=TranslationPanelButton("More",Ui.T("Действия с переводом"),more,
             TranslationHitSize,()=>OpenTranslationMenu(translationMoreButton,true));
-        translationStopButton=TranslationPanelButton("Stop","Остановить перевод",stop,
+        translationStopButton=TranslationPanelButton("Stop",Ui.T("Остановить перевод"),stop,
             TranslationHitSize,StopScreenTranslation);
-        translationRetryButton=TranslationPanelButton("Retry","Повторить пропущенное",Tabler.ButtonSymbol(Tabler.Refresh,15),
+        translationRetryButton=TranslationPanelButton("Retry",Ui.T("Повторить пропущенное"),Tabler.ButtonSymbol(Tabler.Refresh,15),
             TranslationHitSize,()=>TranslatePage(panelLanguage,true));
-        translationCloseButton=TranslationPanelButton("Close","Скрыть перевод экрана",Tabler.ButtonSymbol(Tabler.Close,13),
+        translationCloseButton=TranslationPanelButton("Close",Ui.T("Скрыть перевод экрана"),Tabler.ButtonSymbol(Tabler.Close,13),
             TranslationHitSize,ClearSelection);
 
-        translationInfoButton=TranslationPanelButton("Status","Состояние перевода",
+        translationInfoButton=TranslationPanelButton("Status",Ui.T("Состояние перевода"),
             Tabler.ButtonSymbol(Tabler.InfoCircle,16),TranslationHitSize,
             OpenTranslationStatus);
         translationActivity=new Grid{Width=TranslationHitSize,Background=Brushes.Transparent};
@@ -138,19 +138,19 @@ sealed partial class Motion {
         if(translationPanel.Parent!=tips){tips.Children.Clear();tips.Children.Add(translationPanel);}
         panelHasResult=hasResult;
         panelLanguage=language;
-        string target=language=="en"?"English":"Русский";
+        string target=language=="en"?"English":Ui.T("Русский");
         if(translationLanguageLabel.Text!=target)translationLanguageLabel.Text=target;
-        TranslationHelp(translationLanguageButton,"Язык перевода: "+target);
-        if(AutomationProperties.GetName(translationLanguageButton)!="Язык перевода: "+target)
-            AutomationProperties.SetName(translationLanguageButton,"Язык перевода: "+target);
+        TranslationHelp(translationLanguageButton,Ui.T("Язык перевода: ")+target);
+        if(AutomationProperties.GetName(translationLanguageButton)!=Ui.T("Язык перевода: ")+target)
+            AutomationProperties.SetName(translationLanguageButton,Ui.T("Язык перевода: ")+target);
         translationResultButton.IsEnabled=translationCopyButton.IsEnabled=translationDetailsButton.IsEnabled=hasResult;
         translationOriginalButton.IsEnabled=hasResult;
         translationLanguageButton.IsEnabled=translationMoreButton.IsEnabled=hasResult || CanRetryTranslation;
         SelectTranslationAction(translationOriginalButton,showOriginal);
-        TranslationHelp(translationCopyButton,translationDetails?"Копировать выделение или весь текст":
-            showOriginal?"Копировать оригинал":"Копировать перевод");
+        TranslationHelp(translationCopyButton,translationDetails?Ui.T("Копировать выделение или весь текст"):
+            showOriginal?Ui.T("Копировать оригинал"):Ui.T("Копировать перевод"));
         SelectTranslationAction(translationResultButton,!showOriginal);
-        string details=translationDetails?"К экрану":"Весь текст";
+        string details=translationDetails?Ui.T("К экрану"):Ui.T("Весь текст");
         if(translationDetailsLabel.Text!=details){
             translationDetailsLabel.Text=details;
             AutomationProperties.SetName(translationDetailsButton,details);
@@ -161,7 +161,7 @@ sealed partial class Motion {
             (translationLanguageButton.IsVisible?translationLanguageButton:translationMoreButton).Focus();
         panelBusy=busy;
         panelRetry=canRetry;
-        SetTranslationPanelStatus(status??(busy?"Перевожу экран":canRetry?"Есть пропуски":null));
+        SetTranslationPanelStatus(status??(busy?Ui.T("Перевожу экран"):canRetry?Ui.T("Есть пропуски"):null));
         ShowTranslationActivity();
         LayoutTranslationPanel();
         LayoutTranslationStatus();
@@ -221,10 +221,10 @@ sealed partial class Motion {
     void SetTranslationPanelStatus(string status){
         if(translationPanel==null || panelStatus==status)return;
         panelStatus=status;
-        TranslationHelp(translationInfoButton,status??"Состояние перевода");
-        AutomationProperties.SetName(translationInfoButton,status??"Состояние перевода");
-        TranslationHelp(translationStopButton,(status??"Перевожу экран")+". Остановить перевод.");
-        TranslationHelp(translationRetryButton,(status??"Есть пропуски")+". Повторить пропущенное.");
+        TranslationHelp(translationInfoButton,status??Ui.T("Состояние перевода"));
+        AutomationProperties.SetName(translationInfoButton,status??Ui.T("Состояние перевода"));
+        TranslationHelp(translationStopButton,(status??Ui.T("Перевожу экран"))+Ui.T(". Остановить перевод."));
+        TranslationHelp(translationRetryButton,(status??Ui.T("Есть пропуски"))+Ui.T(". Повторить пропущенное."));
         UpdateTranslationMoreHint();
         ShowTranslationActivity();
     }
@@ -244,13 +244,13 @@ sealed partial class Motion {
         panelOverflow=overflow;
         if(translationOverflowDot==null)return;
         translationOverflowDot.Visibility=overflow && !translationDetails?Visibility.Visible:Visibility.Hidden;
-        TranslationHelp(translationDetailsButton,translationDetails?"К экрану":overflow?"Часть перевода доступна во всём тексте":"Весь текст");
+        TranslationHelp(translationDetailsButton,translationDetails?Ui.T("К экрану"):overflow?Ui.T("Часть перевода доступна во всём тексте"):Ui.T("Весь текст"));
         UpdateTranslationMoreHint();
     }
 
     void UpdateTranslationMoreHint(){
-        string help=panelOverflow?"Часть перевода доступна во всём тексте. ":"";
-        TranslationHelp(translationMoreButton,help+(panelStatus??"Действия с переводом"));
+        string help=panelOverflow?Ui.T("Часть перевода доступна во всём тексте. "):"";
+        TranslationHelp(translationMoreButton,help+(panelStatus??Ui.T("Действия с переводом")));
     }
 
     void ChooseTranslationView(bool original){
@@ -281,16 +281,16 @@ sealed partial class Motion {
     ContextMenu CreateTranslationMenu(bool compact){
         var menu=new ContextMenu();
         if(compact){
-            menu.Items.Add(TranslationMenuItem("More.Original","Оригинал",()=>ChooseTranslationView(true),showOriginal));
-            menu.Items.Add(TranslationMenuItem("More.Result","Перевод",()=>ChooseTranslationView(false),!showOriginal));
-            var details=TranslationMenuItem("More.Details",translationDetails?"К экрану":"Весь текст",ToggleTranslationDetails);
-            if(panelOverflow && !translationDetails)TranslationHelp(details,"Часть перевода доступна во всём тексте");
+            menu.Items.Add(TranslationMenuItem("More.Original",Ui.T("Оригинал"),()=>ChooseTranslationView(true),showOriginal));
+            menu.Items.Add(TranslationMenuItem("More.Result",Ui.T("Перевод"),()=>ChooseTranslationView(false),!showOriginal));
+            var details=TranslationMenuItem("More.Details",translationDetails?Ui.T("К экрану"):Ui.T("Весь текст"),ToggleTranslationDetails);
+            if(panelOverflow && !translationDetails)TranslationHelp(details,Ui.T("Часть перевода доступна во всём тексте"));
             menu.Items.Add(details);
-            menu.Items.Add(TranslationMenuItem("More.Copy","Копировать",CopyScreenTranslation));
+            menu.Items.Add(TranslationMenuItem("More.Copy",Ui.T("Копировать"),CopyScreenTranslation));
             foreach(MenuItem item in menu.Items)item.IsEnabled=panelHasResult;
             menu.Items.Add(new Separator{Template=(ControlTemplate)host.FindResource("TranslationSeparator")});
         }
-        var russian=TranslationMenuItem("Language.Ru","Русский",()=>ChooseTranslationLanguage("ru"),panelLanguage=="ru");
+        var russian=TranslationMenuItem("Language.Ru",Ui.T("Русский"),()=>ChooseTranslationLanguage("ru"),panelLanguage=="ru");
         var english=TranslationMenuItem("Language.En","English",()=>ChooseTranslationLanguage("en"),panelLanguage=="en");
         russian.IsEnabled=english.IsEnabled=CanRetryTranslation;
         menu.Items.Add(russian);
@@ -366,9 +366,9 @@ sealed partial class Motion {
             if(!SystemParameters.HighContrast)
                 translationDetailsField.Resources[typeof(ScrollBar)]=host.FindResource("TranslationScroll");
             var menu=new ContextMenu();
-            var copy=TranslationMenuItem("Text.Copy","Копировать",CopyScreenTranslation);
+            var copy=TranslationMenuItem("Text.Copy",Ui.T("Копировать"),CopyScreenTranslation);
             menu.Items.Add(copy);
-            menu.Items.Add(TranslationMenuItem("Text.SelectAll","Выделить всё",translationDetailsField.SelectAll));
+            menu.Items.Add(TranslationMenuItem("Text.SelectAll",Ui.T("Выделить всё"),translationDetailsField.SelectAll));
             StyleTranslationPopup(menu);
             menu.Opened+=delegate{copy.IsEnabled=translationDetailsField.SelectionLength>0;};
             translationDetailsField.ContextMenu=menu;
@@ -392,7 +392,7 @@ sealed partial class Motion {
             translationDetailsField.Select(Math.Min(start,text.Length),length);
             translationDetailsField.ScrollToVerticalOffset(offset);
         }
-        AutomationProperties.SetName(translationDetailsField,showOriginal?"Исходный текст":"Исходные строки и перевод");
+        AutomationProperties.SetName(translationDetailsField,showOriginal?Ui.T("Исходный текст"):Ui.T("Исходные строки и перевод"));
         double width=Math.Min(710,Math.Max(1,area.Width-20));
         double height=Math.Max(1,Math.Min(area.Height*.7,TranslationPanelBounds.Top-area.Top-24));
         translationDetailsPanel.Width=width;translationDetailsPanel.Height=height;
