@@ -9,8 +9,8 @@ const version = release ? release.tagName.slice(1) : readFileSync('src/Version.c
 assert(/^\d+\.\d+\.\d+$/.test(version));
 const home = 'https://screenpick.krusofiya.fun/';
 const repo = 'https://github.com/Akulaepta13/Krusofiya-ScreenPick';
-const files = repo+'/releases/download/v'+version+'/';
-const pkg = files+'Krusofiya-ScreenPick-'+version+'-x64-';
+const files = repo+'/releases/latest/download/';
+const pkg = files+'Krusofiya-ScreenPick-x64-';
 const out = preview ? 'out/site-lang-test/' : 'out/site/';
 mkdirSync(out+'en',{recursive:true});
 mkdirSync(out+'media',{recursive:true});
@@ -21,8 +21,8 @@ const lessons = [
   ['copy','Текст','Text','ПКМ по тексту','Зажми правую кнопку на букве N, выдели «Northern lights» и нажми «Копировать». Если начать с фона, фрагмент может уйти в Google Lens. Для работы только с текстом нажми Win + Shift + T.','Hold the right mouse button on the N in “Northern lights”, drag across both words and choose Copy. Starting on the background can send the image to Google Lens. For text only, press Win + Shift + T.'],
   ['lens','Google Lens','Google Lens','ПКМ','Щёлкни правой кнопкой по горе. ScreenPick отправит фрагмент в Google Lens. Чтобы проверить границы перед отправкой, удерживай Ctrl при щелчке.','Right-click the mountain to send a crop to Google Lens. Hold Ctrl as you right-click to preview the area before sending it.'],
   ['search','Поиск','Search','Enter','Открой панель, набери «северное сияние» и нажми Enter. Google получит только текст запроса.','Open the toolbar, type “Northern lights” and press Enter. Only your search terms go to Google.'],
-  ['translate','Перевод','Translate','Перевести экран','Установи языковой пакет в разделе «Поиск и перевод». Нажми кнопку перевода на панели, чтобы увидеть перевод поверх снимка без интернета.','Download the language pack in Search &amp; translation. Choose Translate screen on the toolbar to see the translation in place, even offline.'],
-  ['record','Видео','Record','Win + Shift + R','Нажми на камеру на панели или используй сочетание клавиш. Выдели область и начни запись. Звук по умолчанию выключен. Нажми «Стоп», чтобы сохранить MP4.','Click the camera on the toolbar or use the keyboard shortcut. Select an area and start recording. Audio is off by default. Click Stop to save an MP4 file.']
+  ['translate','Перевод','Translate','Перевести экран','Нажми «Перевести экран». ScreenPick распознает несколько языков на одном экране и покажет перевод поверх текста. Онлайн-перевод отправляет распознанный текст в Google.','Click Translate screen to read text in several languages on the same screen. The translation appears over the original. Online translation sends the recognized text to Google.'],
+  ['record','Видео','Record','Win + Shift + R','Выдели область и начни запись. Звук по умолчанию выключен. Нажми «Стоп» и перетащи миниатюру в чат или щёлкни по ней, чтобы посмотреть видео.','Select an area and start recording. Audio is off by default. Click Stop, then drag the thumbnail into a chat to attach the MP4 or click it to play the video.']
 ];
 copyFileSync('docs/media/practice.jpg',out+'media/practice.jpg');
 for(const file of ['Dove.png','Dove.ico'])copyFileSync('src/'+file,out+'media/'+file);
@@ -51,8 +51,15 @@ for(const en of [false,true]){
  const path=tr('./','../');
  const links=lessons.map(([id,ru,eng])=>`<a href="${path+media+id}.mp4">${tr(ru,eng)}</a>`).join(' · ');
  const fields={title,description,lang,url,home,path,media,links,repo,version,setup:pkg+'Setup.exe',zip:pkg+'Portable.zip',sums:files+'SHA256SUMS.txt',tabs,schema,win,play,arrow,close};
- if(release) for(const link of [fields.setup,fields.zip,fields.sums])
-   assert(release.assets.some(asset=>asset.name===link.slice(files.length) && asset.size>0),'Missing release file '+link);
+ if(release) for(const link of [fields.setup,fields.zip,fields.sums]){
+   const name=link.slice(files.length);
+   const asset=release.assets.find(a=>a.name===name);
+   assert(asset?.size>0,'Missing release file '+link);
+   if(link!==fields.sums){
+     const pinned=name.replace('-x64-',`-${version}-x64-`);
+     assert(release.assets.some(a=>a.name===pinned && a.size===asset.size),'Missing or mismatched '+pinned);
+   }
+ }
  const html=template.replace(/\{\{([^{}]+)\}\}/g,(_,id)=>{
    if(id.includes('|'))return tr(...id.split('|'));
    assert(Object.hasOwn(fields,id),id);return fields[id];
@@ -60,7 +67,7 @@ for(const en of [false,true]){
    const title=tr('Ссылка на раздел «'+text+'»','Link to “'+text+'”');
    return `<${tag} id="${id}"><span>${text}<a class="anchor" href="#${id}" title="${title}" aria-label="${title}">#</a></span></${tag}>`;
  });
- for(const id of ['in-action','getting-started','setup','offline','self-capture','requirements','updates']){
+ for(const id of ['in-action','getting-started','setup','offline','translation','self-capture','requirements','updates']){
    assert(html.split('id="'+id+'"').length===2 && html.includes('class="anchor" href="#'+id+'"'));
  }
  assert(html.includes(fields.setup)&&html.includes(fields.zip)&&!html.includes('{{'));

@@ -2,7 +2,7 @@
 
 Capture a highlight, copy subtitles or look up an object without leaving the video.
 
-**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.2.5](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.2.5)　·　[Русский](README.ru.md)
+**[↓ Install for Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/latest/download/Krusofiya-ScreenPick-x64-Setup.exe)**　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/latest/download/Krusofiya-ScreenPick-x64-Portable.zip)　·　[Website](https://screenpick.krusofiya.fun/en/)　·　[What’s new in 1.2.5](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.2.5)　·　[Русский](README.ru.md)
 
 [![Win + Shift + S brings up ScreenPick as waves of light trace the screen edges](https://screenpick.krusofiya.fun/media/en/edge.jpg)](https://screenpick.krusofiya.fun/media/en/ScreenPick.mp4)
 
@@ -47,7 +47,7 @@ To go back to Snipping Tool, turn off **Enable keyboard shortcuts** in **Shortcu
 
 </details>
 
-Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · English or Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/SHA256SUMS.txt)
+Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · English or Russian UI. Google needs WebView2. MP4 recording (with optional system audio or microphone, off by default) uses Windows, or [optional FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick) for silent capture. The build is unsigned. Windows may show a warning. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/latest/download/SHA256SUMS.txt)
 
 An experimental NVIDIA NVENC mode is available in Settings → Video recording. It is off by default and requires FFmpeg with WGC capture support.
 
