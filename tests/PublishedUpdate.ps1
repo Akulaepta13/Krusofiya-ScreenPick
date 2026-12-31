@@ -57,12 +57,12 @@ function Confirm-TestInstaller {
     $owner = Get-Process -Id $dialog.Current.ProcessId
     $items = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
     $names = @($items | ForEach-Object { $_.Current.Name })
-    $run = @($items | Where-Object {
-        $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -ceq 'Run' -and $_.Current.IsEnabled
-    })
-    if ($owner.Path -ne $App -or $run.Count -ne 1 -or !($names -like "*$(Split-Path $download -Leaf)*")) {
-        throw "Unexpected dialog from $($owner.ProcessName), Run buttons: $($run.Count), controls: $($names -join ' | ')"
+    $run = @($items | Where-Object { $_.Current.Name -ceq 'Run' })
+    if ($owner.Path -ne $App -or $run.Count -ne 1 -or !($names -like "*\Updates\$(Split-Path $download -Leaf)")) {
+        throw "Unexpected dialog from $($owner.ProcessName), Run buttons: $($run.Count)"
     }
+    if ($run[0].Current.ControlType.Id -ne [Windows.Automation.ControlType]::Button.Id) { throw 'Expected a button' }
+    if (!$run[0].Current.IsEnabled) { return $false }
     if ((Get-FileHash -LiteralPath $download).Hash -ne (Get-FileHash -LiteralPath $Installer).Hash) {
         throw 'Unexpected file in the Windows confirmation dialog'
     }
