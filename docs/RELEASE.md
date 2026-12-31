@@ -1,29 +1,35 @@
-[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/SHA256SUMS.txt)
+[**↓ Install for Windows x64 / Установить**](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Setup.exe)　·　[Portable ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Portable.zip)　·　[SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/SHA256SUMS.txt)
 
-### ScreenPick 1.2.4 · Теперь и на английском
+### ScreenPick 1.2.5 · Перевод экрана и видео для чатов
 
-ScreenPick и установщик подхватывают язык интерфейса Windows. На русской системе всё останется на русском, на остальных откроется английская версия. Язык перевода выбирается отдельно.
+Откройте сообщение, вызовите ScreenPick и нажмите **«Перевести экран»**. Приложение распознаёт несколько языков на одном экране и показывает перевод на русском или английском поверх оригинала.
 
-- Сделали панель захвата тоньше и сохранили размер кнопок. Исправили исчезновение рамки, если сразу после **Win + Shift + S** потянуть правой кнопкой мыши.
-- Перевод аккуратнее ложится поверх исходного текста. Если загрузка языкового пакета оборвётся, при повторной попытке ScreenPick проверит уже загруженные файлы и использует их повторно.
-- В уроках уточнили, как выделить весь текст и проверить область перед отправкой в Google Lens. При работе без Google приложение больше не предлагает недоступный поиск.
+- Улучшили распознавание длинных абзацев, коротких подписей и строк на разных языках. Если часть текста не перевелась, нажмите круговую стрелку. Кнопка **«Весь текст»** покажет и то, что не поместилось поверх оригинала.
+- При копировании текста реже путаются похожие буквы кириллицы и латиницы, цифры и артикулы.
+- Готовую запись можно перетащить из миниатюры прямо в чат. Щелчок открывает видео. Для записи со звуком включите звук компьютера или микрофон перед стартом.
+- Если был сохранён старый стандартный путь, новые ролики попадут в **Видео → ScreenPick**. Предыдущие файлы останутся на месте.
 
-**Обновление** — откройте **Настройки → Обновления → Обновить и перезапустить**. Для переносной версии распакуйте весь ZIP в новую папку. Настройки сохранятся.
+Распознавание работает на компьютере. Для онлайн-перевода в Google отправляется весь видимый текст с монитора, на котором открыта панель ScreenPick. Сначала закройте окна с личными данными. Локальный пакет по-прежнему переводит между русским и английским. Из-за дополнительных моделей размер загрузки вырос. На слабых ПК первый перевод может занять несколько секунд.
+
+**Обновление с 1.2.4.** Откройте **Настройки → Обновления → Обновить и перезапустить**. Если загрузка прерывается на медленном соединении, скачайте Setup по ссылке вверху и установите поверх текущей версии. Для переносной версии распакуйте весь ZIP в новую папку вместе с каталогом OCR.
 
 [Посмотреть демо и восемь уроков](https://screenpick.krusofiya.fun/#in-action)
 
-### ScreenPick 1.2.4 · Now available in English
+### ScreenPick 1.2.5 · Translate a mixed-language screen and share recordings
 
-ScreenPick and Setup now follow your Windows display language. Russian Windows uses Russian, and all other display languages use English. You can still choose the translation language separately.
+Open a message, bring up ScreenPick and click **Translate screen**. It can read several languages on the same display. Choose English or Russian for the translation.
 
-- The capture toolbar is slimmer, with the same button sizes. We fixed a disappearing outline when you right-drag immediately after pressing **Win + Shift + S**.
-- Translated text blends into the image more naturally. If the offline language pack download is interrupted, ScreenPick checks and reuses completed files the next time you try.
-- The lessons now explain how to select all text and preview a crop before sending it to Google Lens. Offline mode no longer suggests unavailable searches.
+- Better recognition for long paragraphs, short labels and lines that mix writing systems. Click the circular arrow to retry missing translations. Select **All text** to read anything that didn't fit over the original.
+- Copying text is more reliable when letters, numbers and product codes look alike.
+- Drag the recording thumbnail into a chat to attach the MP4, or click to play it. To record audio, turn on system sound or your microphone before you start.
+- If you still had the old default folder, new recordings go to **Videos → ScreenPick**. Existing files stay where they are.
 
-**Updating from 1.2.3** — open **Настройки → Обновления → Обновить и перезапустить**. For the portable edition, extract the entire ZIP into a new folder. Your preferences are preserved.
+Text recognition runs on your PC. For online translation, ScreenPick sends Google all the text it recognizes on the display where you opened the toolbar. Close sensitive windows first. The optional offline pack still translates between English and Russian. The new recognition models make the download larger. On slower PCs the first translation can take several seconds.
+
+**Updating from 1.2.4.** Open **Settings → Updates → Update and restart**. If the download times out on a slow connection, use the installer at the top of this page to update your existing copy. For the portable edition, extract the entire ZIP into a new folder, including the OCR directory.
 
 [Watch the demo and eight tutorials](https://screenpick.krusofiya.fun/en/#in-action)
 
 Windows 10 (1809+) or 11 x64 · .NET Framework 4.8 · Google features require WebView2. The installer is unsigned. Windows may show a warning. Right-clicking an image outside the lessons sends a crop to Google Lens. Hold Ctrl to preview it first, or choose **Work without Google** to disable search.
 
-[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.4/docs/DEMO.md)
+[English](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.5/README.md) · [Русский](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.5/README.ru.md) · [All lessons / Все уроки](https://github.com/Akulaepta13/Krusofiya-ScreenPick/blob/v1.2.5/docs/DEMO.md)

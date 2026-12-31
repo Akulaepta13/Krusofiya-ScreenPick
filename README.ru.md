@@ -2,7 +2,7 @@
 
 Сними момент из игры, скопируй субтитры или найди предмет из видео прямо поверх плеера.
 
-**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.2.4](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.2.4)　·　[English](README.md)
+**[↓ Установить для Windows x64](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Setup.exe)**　·　[Без установки · ZIP](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/Krusofiya-ScreenPick-1.2.5-x64-Portable.zip)　·　[Сайт](https://screenpick.krusofiya.fun/)　·　[Что нового в 1.2.5](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/tag/v1.2.5)　·　[English](README.md)
 
 [![Win + Shift + S открывает панель ScreenPick. По краям экрана пробегают цветные волны](https://screenpick.krusofiya.fun/media/ru/edge.jpg)](https://screenpick.krusofiya.fun/media/ru/ScreenPick.mp4)
 
@@ -28,6 +28,10 @@
 
 В учебных примерах поиск имитируется. Чтобы отключить поиск и перевод через Google, отметь **Работать без Google** при первом запуске.
 
+Нажми **«Перевести экран»**, чтобы перевести текст с нескольких языков на русский или английский. При онлайн-переводе в Google уходит весь текст, который ScreenPick распознает на мониторе с открытой панелью. Изображение остаётся на компьютере. Сначала закрой окна с личными данными.
+
+После записи перетащи миниатюру видео в чат, чтобы прикрепить MP4, или щёлкни по ней для просмотра. По умолчанию ролики сохраняются в **Видео → ScreenPick**.
+
 Для перевода с английского на русский и обратно открой **Настройки → Поиск и перевод → Русский ↔ Английский** и нажми **Скачать и включить**. Загрузка займёт около 535 МБ, пакет на диске — около 600 МБ. После установки перевод работает без интернета.
 
 <details>
@@ -43,7 +47,7 @@
 
 </details>
 
-Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский или английский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/SHA256SUMS.txt)
+Windows 10 (1809+) или 11 x64 · .NET Framework 4.8 · русский или английский интерфейс. Для Google нужен WebView2. Запись MP4 (при желании со звуком компьютера или микрофоном, по умолчанию выключены) работает через Windows; для записи без звука также поддерживается [FFmpeg](GUIDE.ru.md#как-записать-сам-screenpick). Сборка без цифровой подписи. Windows может показать предупреждение. [SHA-256](https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/SHA256SUMS.txt)
 
 В «Настройки → Запись видео» можно включить экспериментальный NVIDIA NVENC. Режим выключен по умолчанию, ему нужен FFmpeg с поддержкой захвата WGC.
 
