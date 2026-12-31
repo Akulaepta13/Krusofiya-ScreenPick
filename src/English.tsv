@@ -303,6 +303,9 @@ ScreenPick · Ошибка сохранения или копирования	Sc
 Сохранить как…	Save as…
 Отказаться…	Discard…
 Открыть в редакторе или перетащить	Open in editor or drag
+Открыть видео или перетащить MP4	Open the video or drag the MP4 file
+Не удалось открыть видео	Couldn’t open the video
+Не удалось перетащить видео	Couldn’t drag the video
 Открепить	Unpin
 Закрепить до использования	Pin until used
 Не удалось открыть редактор	Couldn’t open the editor
@@ -332,6 +335,7 @@ Google отключён для этого приложения.	Google is off fo
 Перевести экран на этом ПК	Translate screen on this PC
 Настроить перевод на этом ПК	Set up translation on this PC
 Перевожу на этом ПК…	Translating on this PC…
+Перевожу через Google…	Translating with Google…
 Отменить	Cancel
 Для локального перевода нужен русский или английский текст	On-device translation requires Russian or English text
 Нет строк для перевода	No text to translate

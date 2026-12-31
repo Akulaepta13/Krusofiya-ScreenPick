@@ -77,6 +77,7 @@ sealed partial class Motion {
 
     void TranslationChanged(){
         recentTranslations=null;
+        RememberScreen(null);
         if(translationWork!=null || translateScreenRequested || translatedLines!=null)ClearSelection();
         UpdateTranslationHint();
         RefreshTranslationChoice();

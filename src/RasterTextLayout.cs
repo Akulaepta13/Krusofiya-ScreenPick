@@ -1,12 +1,49 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 internal static class RasterTextLayout {
+    // Only fill internal gaps between selected words, with an independent reading of
+    // the same pixels. Every anchor and every digit seen by Windows must still agree.
+    internal static List<OcrWord> RecoverNumbers(BitmapSource frame,List<OcrWord> selected,CancellationToken token){
+        var area=selected.Aggregate(Rect.Empty,(box,w)=>Rect.Union(box,w.Bounds));
+        if(area.Width>780 || area.Height>60)return selected;
+        area.Inflate(0,2);
+        var line=PaddleOcr.ReadLine(frame,area,token);
+        if(line==null || line.Confidence<.95f)return selected;
+        var raster=Words(frame,line,selected[0].Line);
+        int at=0;
+        for(int index=0;index<selected.Count;index++){
+            var item=selected[index];
+            var anchor=item.SliceSource??item;
+            if(at>=raster.Count || !string.Equals(anchor.Text,raster[at].Text,StringComparison.OrdinalIgnoreCase) ||
+                Math.Abs(anchor.Bounds.Left-raster[at].Bounds.Left)>area.Height*.4 ||
+                Math.Abs(anchor.Bounds.Right-raster[at].Bounds.Right)>area.Height*.4)return selected;
+            at++;
+            if(index+1==selected.Count || anchor.GapAfter==null)continue;
+            if(at>=raster.Count)return selected;
+            var missing=raster[at++];
+            string hint=anchor.GapAfter;
+            if(hint.Length!=missing.Text.Length || !Regex.IsMatch(missing.Text,@"^(?:[A-ZА-ЯЁ]{2,8}-)?[0-9]{3,}$") ||
+                missing.Bounds.Left<anchor.Bounds.Right || missing.Bounds.Right>selected[index+1].Bounds.Left)
+                return selected;
+            int prefix=missing.Text.IndexOf('-')+1;
+            if(prefix>0 && hint.Substring(0,prefix)!=missing.Text.Substring(0,prefix) &&
+                !OcrAgreement.SameLatinShapes(missing.Text.Substring(0,prefix),hint.Substring(0,prefix)))return selected;
+            for(int i=prefix;i<hint.Length;i++)
+                if(hint[i]!=missing.Text[i] && !(missing.Text[i]=='0' && "Ooe".Contains(hint[i])) &&
+                    !(missing.Text[i]=='1' && "Il".Contains(hint[i])))return selected;
+        }
+        return at==raster.Count?raster:selected;
+    }
+
     internal static List<OcrWord> Words(BitmapSource frozen,PaddleLine line,int lineNumber){
         var words=new List<OcrWord>();
         if(frozen==null || line==null || line.Glyphs==null || line.ContentBounds.IsEmpty)return words;

@@ -149,6 +149,8 @@ sealed partial class Motion {
             ui.translator=null;
             ui.offline=true;
             ui.SelectMode("translate");
+            PanelCheck(ui.CreateTranslationMenu(false).Items.OfType<MenuItem>().Count()==2,
+                "unexpected offline language options");
             var setup=(WrapPanel)ui.tips.Children.OfType<Border>().Single().Child;
             PanelCheck(ui.translationWork==null && !ui.CanRetryTranslation && !ui.translateScreenRequested &&
                 setup.Children.OfType<TextBlock>().Single().Text.Contains(Ui.T("Google отключён в настройках приватности.")) &&
@@ -171,9 +173,20 @@ sealed partial class Motion {
 #if !TRANSLATION_PANEL_BEFORE
             ui.translateScreenRequested=true;
             ui.RefreshTranslationPanel("ru");
+            PanelCheck(ui.translationStatusNote!=null && ui.translationStatusNote.Parent==ui.tips &&
+                ui.translationStatusLabel.Text==Ui.T("Распознаю текст…") && !ui.translationStatusNote.IsHitTestVisible &&
+                AutomationProperties.GetLiveSetting(ui.translationStatusLabel)==AutomationLiveSetting.Polite,
+                "no visible, accessible OCR feedback while waiting for Windows");
+            ui.MarkTranslationStarted();
+            PanelCheck(ui.translationStatusNote.Parent==ui.tips && ui.translationStatusLabel.Text==Ui.T("Перевожу через Google…"),
+                "the first request still shows OCR");
+            ui.SetTranslationPanelPeek(true);
+            PanelCheck(ui.translationStatusNote.Visibility==Visibility.Hidden,"status left on the original during peek");
+            ui.SetTranslationPanelPeek(false);
             ui.localSession=true;
             ui.ApplyPrivacy();
-            PanelCheck(!ui.panelRetry && !ui.translationLanguageButton.IsEnabled && !ui.translateScreenRequested,
+            PanelCheck(!ui.panelRetry && !ui.translationLanguageButton.IsEnabled && !ui.translateScreenRequested &&
+                ui.translationStatusLabel.Text==Ui.T("Перевод остановлен в локальном режиме"),
                 "offline mode must stop translation before the first reply");
             ui.localSession=false;
             ui.ApplyPrivacy();
@@ -205,6 +218,10 @@ sealed partial class Motion {
                     "retry appeared under the resting pointer");
                 ui.holdTranslationActivity=false;
                 ui.UpdateTranslationPanel("ru",true,false,false);
+                pending[0]=blocks[0].Text;
+                ui.ShowTranslation(blocks,pending,"ru");
+                PanelCheck(ui.translationStatusNote.Parent==ui.tips && ui.translationStatusLabel.Text==Ui.T("Перевожу через Google…"),
+                    "an untranslated label hid the progress message");
 #else
                 Console.WriteLine("BASELINE counters on busy panel: "+ui.tips.Children.OfType<Border>()
                     .Select(b=>b.Child).OfType<WrapPanel>().SelectMany(p=>p.Children.OfType<TextBlock>())
@@ -215,7 +232,8 @@ sealed partial class Motion {
                 ui.RenderPanelFixture(artifact,"first");
 #if !TRANSLATION_PANEL_BEFORE
                 PanelCheck(ReferenceEquals(bar,ui.translationPanel) && whole==ui.TranslationPanelBounds &&
-                    ui.translationCloseButton.IsEnabled,"the first answer moved or replaced the toolbar");
+                    ui.translationCloseButton.IsEnabled && ui.translationStatusNote.Parent==null &&
+                    ui.translationStopButton.Visibility==Visibility.Visible,"the first translation should replace the message and keep stop");
                 var mark=ui.ink.Children.OfType<Border>().First();
                 ui.ShowTranslation(blocks,pending,"ru");
                 PanelCheck(ReferenceEquals(mark,ui.ink.Children.OfType<Border>().First()),"an unchanged answer recreated an overlay");

@@ -64,6 +64,8 @@ sealed partial class Motion {
         UpdateTranslationHint();
         if(localOnly){
             recentTranslations=null;
+            RememberScreen(null);
+            translationRead=null;
             bool translating=translateScreenRequested || translationWork!=null;
             InvalidateGesture();translateScreenRequested=false;
             if(dragging)ClearSelection();
@@ -87,7 +89,10 @@ sealed partial class Motion {
     }
     void SetApplication(IntPtr window){
         string app=ApplicationName(window);
-        if(sourceApp!=app)recentTranslations=null;
+        if(sourceApp!=app){
+            recentTranslations=null;
+            RememberScreen(null);
+        }
         sourceApp=app;
         Shots.SourceApp=sourceApp;
         ApplyPrivacy();
@@ -185,6 +190,7 @@ sealed partial class Motion {
             localApps=ReadShotOptions(lines,out quiet,out editorFirst,!outputLoaded);
             animate.IsChecked=Shots.Animate;
             captureInterface=Array.IndexOf(lines,"captureInterface=1")>=0;
+            bool legacyVideoFolder=Array.IndexOf(lines,"videoFolderVersion=2")<0;
             foreach(string row in lines){
                 var pair=row.Split(new[]{'='},2);
                 if(pair.Length!=2)continue;
@@ -206,7 +212,7 @@ sealed partial class Motion {
                     case "recordCursor":recordCursor=on;break;
                     case "soundSystem":soundSystem=on;break;
                     case "soundMic":soundMic=on;break;
-                    case "videoFolder":if(Path.IsPathRooted(value))videoFolder=value;break;
+                    case "videoFolder":if(Path.IsPathRooted(value))videoFolder=ReadVideoFolder(value,legacyVideoFolder);break;
                     case "delay":int d;if(int.TryParse(value,out d))editDelay=Math.Max(100,Math.Min(1500,d));break;
                 }
             }
@@ -222,7 +228,7 @@ sealed partial class Motion {
                 "lang="+lang,"folder="+Shots.Folder,"copy="+Flag(Shots.SaveCopy),
                 "editorFirst="+Flag(editorFirst),"previewMs="+Shots.PreviewMs,
                 "videoFps="+videoFps,"videoNvenc="+Flag(videoNvenc),"recordCursor="+Flag(recordCursor),"soundSystem="+Flag(soundSystem),
-                "soundMic="+Flag(soundMic),"videoFolder="+videoFolder,
+                "soundMic="+Flag(soundMic),"videoFolder="+videoFolder,"videoFolderVersion=2",
                 "sort="+Flag(Shots.SortByApp),"clip="+Flag(Shots.ClipboardOnly),"delay="+editDelay};
             shortcuts.Save(lines);
             if(checkLetters)lines.Add("checkLetters=1");

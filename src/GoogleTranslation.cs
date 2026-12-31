@@ -92,6 +92,22 @@ sealed partial class Motion {
         foreach(var pair in reply.sentences){
             if(index==sent.Length)return null;
             if(pair==null || string.IsNullOrEmpty(pair.orig) || pair.trans==null)return index==0?null:result;
+            // A response may group several complete lines into a single sentence pair.
+            // Never assign a suffix after a lost, shifted or empty line.
+            int newline=pair.orig.IndexOf('\n');
+            if(newline>=0 && newline<pair.orig.Length-1){
+                var input=original.Append(pair.orig).ToString().Replace("\r\n","\n").Split('\n');
+                var output=translated.Append(pair.trans).ToString().Replace("\r\n","\n").Split('\n');
+                bool terminated=input.Last()=="";
+                int count=input.Length-(terminated?1:0);
+                if(index+count>sent.Length || !terminated && index+count!=sent.Length ||
+                    output.Length!=count && !(terminated && output.Length==count+1 && output.Last()=="") ||
+                    !sent.Skip(index).Take(count).SequenceEqual(input.Take(count)) ||
+                    output.Take(count).Any(s=>string.IsNullOrWhiteSpace(s) || s.Contains('\r')))return index==0?null:result;
+                foreach(string line in output.Take(count))result[index++]=line.Trim();
+                original.Clear();translated.Clear();
+                continue;
+            }
             original.Append(pair.orig);
             translated.Append(pair.trans);
             if(!pair.orig.EndsWith("\n",StringComparison.Ordinal))continue;
@@ -194,8 +210,11 @@ sealed partial class Motion {
         string phrase=string.Join("\n",send);
         if(!FitsTranslation(phrase))return null;
         token.ThrowIfCancellationRequested();
-        var raw=GoogleLines(reply==null?PostTranslation(phrase,language,token,batch.Source):reply(phrase,language,token),send);
-        if(raw==null)return null;
+        var response=reply==null?PostTranslation(phrase,language,token,batch.Source):reply(phrase,language,token);
+        if(response==null)return null;
+        // Misaligned text needs a smaller retry, not a new browser session.
+        var raw=GoogleLines(response,send);
+        if(raw==null)return new string[send.Length];
         for(int i=0;i<raw.Length;i++)raw[i]=RestoreColors(batch.Parts[i],raw[i]);
         return raw;
     }

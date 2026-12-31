@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths: ['src/Version.cs', 'installer.iss', 'build.ps1', 'tests/SetupTest.ps1', '.github/workflows/release.yml']
-    tags: ['v1.2.4']
+    tags: ['v1.2.5']
 
 permissions:
   contents: read
@@ -34,10 +34,12 @@ jobs:
           if ($process.ExitCode) { throw "Compiler extraction failed" }
           & .\out\inno\ISCC.exe /Qp installer.iss
           if ($LASTEXITCODE) { throw "Setup compilation failed" }
+          # Older clients reject Setup assets larger than 64 MiB.
+          if ((Get-Item "out\Krusofiya-ScreenPick-$version-x64-Setup.exe").Length -gt 64MB) { throw "Setup exceeds the 1.2.4 update limit" }
           .\tests\SetupTest.ps1
           New-Item -ItemType Directory -Path dist | Out-Null
-          Compress-Archive -Path bin\* -DestinationPath 'dist\Krusofiya-ScreenPick-1.2.4-x64-Portable.zip'
-          Copy-Item out\Krusofiya-ScreenPick-1.2.4-x64-Setup.exe,docs\RELEASE.md -Destination dist
+          Compress-Archive -Path bin\* -DestinationPath 'dist\Krusofiya-ScreenPick-1.2.5-x64-Portable.zip'
+          Copy-Item out\Krusofiya-ScreenPick-1.2.5-x64-Setup.exe,docs\RELEASE.md -Destination dist
       - uses: actions/upload-artifact@v4
         with:
           name: portable
@@ -56,21 +58,46 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: portable
-      - name: Check archive and publish 1.2.4
+      - name: Check archive and publish 1.2.5
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          zip="Krusofiya-ScreenPick-1.2.4-x64-Portable.zip"
-          setup="Krusofiya-ScreenPick-1.2.4-x64-Setup.exe"
+          zip="Krusofiya-ScreenPick-1.2.5-x64-Portable.zip"
+          setup="Krusofiya-ScreenPick-1.2.5-x64-Setup.exe"
+          stable_zip="Krusofiya-ScreenPick-x64-Portable.zip"
+          stable_setup="Krusofiya-ScreenPick-x64-Setup.exe"
           unzip -t "$zip"
-          sha256sum "$zip" "$setup" > SHA256SUMS.txt
+          # Older updaters require the versioned installer. Website links need stable asset names.
+          cp "$zip" "$stable_zip"
+          cp "$setup" "$stable_setup"
+          sha256sum "$zip" "$setup" "$stable_zip" "$stable_setup" > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" "$zip" "$setup" SHA256SUMS.txt \
-            --verify-tag --latest --title "Krusofiya ScreenPick 1.2.4" --notes-file RELEASE.md
+          gh release create "$GITHUB_REF_NAME" "$zip" "$setup" "$stable_zip" "$stable_setup" SHA256SUMS.txt \
+            --verify-tag --latest --title "Krusofiya ScreenPick 1.2.5" --notes-file RELEASE.md
           gh release view "$GITHUB_REF_NAME" --json url,isPrerelease,assets
           mkdir check
           gh release download "$GITHUB_REF_NAME" --dir check
           cd check
           sha256sum -c ../SHA256SUMS.txt
           cmp SHA256SUMS.txt ../SHA256SUMS.txt
+          cmp "$zip" "$stable_zip"
+          cmp "$setup" "$stable_setup"
+
+  verify-published-update:
+    needs: publish
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable
+          path: out
+      - name: Update the original 1.2.4 through its Settings window
+        shell: powershell
+        run: |
+          Expand-Archive -LiteralPath 'out\Krusofiya-ScreenPick-1.2.5-x64-Portable.zip' -DestinationPath bin
+          .\tests\SetupTest.ps1 -PublishedUpdate

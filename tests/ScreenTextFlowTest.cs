@@ -28,6 +28,8 @@ static class ScreenTextFlowTest {
                 else if(args.Length==2 && args[0]=="--local-translation")await Motion.CheckLocalTranslation(args[1]);
                 else if(args.Length==2 && args[0]=="--local-dense")await Motion.CheckDenseTranslation(args[1]);
                 else if(args.Length==1 && args[0]=="--single-ocr")await Motion.CheckSingleScreenLanguage();
+                else if(args.Length==2 && args[0]=="--script-sample")await Motion.CheckScriptSample(args[1]);
+                else if(args.Length==2 && args[0]=="--script-grid")await Motion.MeasureScriptGrid(args[1]);
                 else if(args.Length==1 && args[0]=="--line-quality")await Motion.MeasureScreenLines();
                 else if(args.Length>=1 && args[0]=="--gesture-quality")await Motion.MeasureGestures(args.ElementAtOrDefault(1));
                 else if(args.Length==1 && args[0]=="--raster-flow")await Motion.CheckRasterFlow();
@@ -568,10 +570,12 @@ sealed partial class Motion {
                 if(cancellation=="engine error")delay.SetException(new InvalidOperationException("OCR"));
                 else if(cancellation=="partial OCR")delay.SetResult(new IncompleteOcrPage(new[]{FlowWord("Known word",0,548,76,180)}));
                 else delay.SetResult(new List<OcrWord>());
-                await Task.Delay(45);
+                if(cancellation=="partial OCR")await FlowUntil(()=>ui.words.Count==1 && !ui.waitingForDrag,"partial OCR delivery");
+                else await Task.Delay(45);
                 FlowCheck(requests.Count==before && ui.picked==null,"stale/failed gesture: "+cancellation);
             }
             ui.FlowDrag(new Point(550,90),new Point(721,96),true);
+            await FlowUntil(()=>!ui.waitingForDrag,"partial OCR selection");
             FlowCheck(ui.picked=="Known word" && requests.Count==before,"partial OCR hid an available word");
             Console.WriteLine("PASS late OCR intent, zoom and pan, retryable copy and 6 cancelled/failed gestures; known text survived partial OCR");
 
@@ -761,6 +765,103 @@ sealed partial class Motion {
             await Task.Delay(90);
             FlowCheck(ui.picked==null && copied.Count==2 && sent.Count==2,"cancelled raster read restored the range or dispatched");
             Console.WriteLine("PASS independent raster text with empty and incorrect ready Windows OCR, clipped forward/reverse range, search/copy, cancellation and ordinary picture routing");
+        }finally{ui.host.Close();}
+    }
+
+    // Original 920x628 bilingual screen crop. Exercise actual gesture refinement and
+    // compare Unicode at each output sink without sending requests or changing the clipboard.
+    internal static async Task CheckScriptSample(string path){
+        var frame=new FormatConvertedBitmap(BitmapFrame.Create(new Uri(Path.GetFullPath(path))),PixelFormats.Bgr32,null,0);
+        frame.Freeze();
+        FlowCheck(frame.PixelWidth==920 && frame.PixelHeight==628,"Expected the original OCR sample");
+        string[] expected={"The last train leaves at 7:45 PM.","Съешь ещё этих мягких французских булок.",
+            "Error 0x80070005: Access denied.","Invoice AB-1739 / 4.75 kg",
+            "Press and hold the button for three seconds.","Не закрывайте окно до окончания загрузки."};
+        int[] centers={75,157,239,316,501,565};
+        var ui=new Motion(false){desktop=true,checkLetters=true,lang="ru"};
+        var requests=new List<Tuple<string,byte[]>>();
+        var copies=new List<string>();
+        ui.testNavigation=(url,png)=>{requests.Add(Tuple.Create(url,png));return Task.CompletedTask;};
+        ui.testClipboard=copies.Add;
+        ui.animate.IsChecked=ui.preload.IsChecked=false;
+        ui.host.Width=frame.PixelWidth;ui.host.Height=frame.PixelHeight;ui.InitGestures();
+        var screen=new Drawing.Rectangle(0,0,frame.PixelWidth,frame.PixelHeight);
+        ui.LayoutDisplays(screen,new[]{screen},new Drawing.Point(80,70));
+        try{
+            foreach(string action in new[]{"Копировать","Найти","Перевести"})
+            for(int i=0;i<expected.Length;i++){
+                requests.Clear();copies.Clear();ui.StartFrame(frame);
+                var words=await ui.recognition;
+                int y=centers[i];
+                var row=words.Where(w=>w.Bounds.Top<=y && w.Bounds.Bottom>=y).ToList();
+                FlowCheck(row.Count>=2,"Missing words on row "+i);
+                ui.FlowDrag(ui.View(new Point(row.Min(w=>w.Bounds.Left)+1,y)),
+                    ui.View(new Point(row.Max(w=>w.Bounds.Right)-1,y)),savedModifiers:true);
+                await FlowUntil(()=>ui.picked!=null || requests.Count>0,"script selection "+i);
+                FlowCheck(ui.picked==expected[i],"Row "+i+" selected ["+ui.picked+"] expected ["+expected[i]+"]");
+                ui.FlowClick(action);
+                await FlowUntil(()=>requests.Count+copies.Count>0,"script output "+i);
+                FlowCheck(ui.testEngineRequests==0 && (action=="Копировать"?
+                    requests.Count==0 && copies.Single()==expected[i]:
+                    copies.Count==0 && requests.Single().Item2==null &&
+                    FlowParameter(requests[0].Item1,action=="Найти"?"q":"text")==expected[i]),action+" row "+i);
+            }
+            Console.WriteLine("Bilingual sample: 6 rows x copy/search/translate passed.");
+        }finally{ui.host.Close();}
+    }
+
+    internal static async Task MeasureScriptGrid(string folder){
+        var rows=File.ReadAllLines(Path.Combine(folder,"rows.tsv")).Select(s=>s.Split('\t')).ToList();
+        FlowCheck(rows.Count==468 && rows.All(r=>r.Length==6),"Expected 18 images × 26 drag ranges");
+        var ui=new Motion(false){desktop=true,checkLetters=true,lang="ru"};
+        var outputs=new List<string>();
+        ui.testNavigation=(url,png)=>{outputs.Add(png==null?"search "+FlowParameter(url,"q"):"<IMAGE>");return Task.CompletedTask;};
+        ui.testClipboard=text=>outputs.Add("copy "+text);
+        ui.animate.IsChecked=ui.preload.IsChecked=false;
+        var screen=new Drawing.Rectangle(0,0,1100,1330);
+        ui.host.Width=screen.Width;ui.host.Height=screen.Height;ui.InitGestures();
+        ui.LayoutDisplays(screen,new[]{screen},new Drawing.Point(80,70));
+        try{
+            foreach(bool smooth in new[]{false,true}){
+                int exact=0,total=0;
+                foreach(var group in rows.GroupBy(r=>int.Parse(r[0]))){
+                    if(smooth && group.Key!=0 && group.Key!=8 && group.Key!=16)continue;
+                    var file=Path.GetFullPath(Path.Combine(folder,group.Key+".png"));
+                    var frame=new FormatConvertedBitmap(BitmapFrame.Create(new Uri(file)),PixelFormats.Bgr32,null,0);
+                    frame.Freeze();
+                    foreach(var r in group){
+                        outputs.Clear();ui.StartFrame(frame);
+                        var page=await ui.recognition;
+                        int line=int.Parse(r[1]),y=int.Parse(r[3]);
+                        var first=ui.View(new Point(int.Parse(r[2]),y));
+                        var last=ui.View(new Point(int.Parse(r[4]),y));
+                        if(smooth){
+                            ui.BeginDrag(MouseButton.Right,first,false,capturedAlt:false,capturedCtrl:false);
+                            for(int j=1;j<=12;j++){
+                                await Task.Delay(15);
+                                ui.pointer=first+(last-first)*(j/12.0);ui.MarkDrag();
+                            }
+                            ui.ReleaseDrag(last);
+                        }else ui.FlowDrag(first,last,savedModifiers:true);
+                        await FlowUntil(()=>ui.picked!=null || outputs.Count>0 || !ui.waitingForDrag,"grid selection");
+                        string sent=ui.picked;
+                        if(sent!=null){
+                            ui.FlowClick(smooth?"Найти":"Копировать");
+                            await FlowUntil(()=>outputs.Count>0,"grid output");
+                            FlowCheck(outputs.Single()==(smooth?"search ":"copy ")+sent,"Output differs from selection");
+                        }else sent=outputs.SingleOrDefault()??"<NO TEXT>";
+                        FlowCheck(ui.testEngineRequests==0,"Unexpected browser request");
+                        string raw=string.Join(" ",page.Where(w=>Math.Floor((w.Bounds.Top-10)/50)==line)
+                            .OrderBy(w=>w.Bounds.Left).Select(w=>w.Text));
+                        if(sent==r[5])exact++;
+                        total++;
+                        Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}",smooth?"search":"copy",group.Key,line,r[5],
+                            raw,sent.Replace("\r","").Replace("\n","|"));
+                        ui.CancelRecognition();
+                    }
+                }
+                Console.WriteLine("{0} exact {1}/{2}",smooth?"Search":"Copy",exact,total);
+            }
         }finally{ui.host.Close();}
     }
 

@@ -106,6 +106,44 @@ internal static class HybridOcrTest {
         Check(OcrAgreement.LineToken(null,homograph,"me",.998f,false,false,()=>false)=="те" &&
             OcrAgreement.LineToken(null,homograph,"me",.998f,false,true,()=>false)=="me","An English context must support a cross-script change");
         var lostCase=Word("журнал");
+        var series=Word("ст-2345");
+        Check(OcrAgreement.LineToken(null,series,"СТ-2345",.99f,false,false,()=>false)=="СТ-2345" &&
+            OcrAgreement.LineToken(null,series,"СТ-2345",.7f,false,false,()=>false)==series.Text &&
+            OcrAgreement.LineToken(null,series,"CT-2345",.99f,false,true,()=>false)==series.Text &&
+            OcrAgreement.LineToken(null,series,"СТ-2345",.99f,true,false,()=>false)==series.Text,
+            "Only restore a confident ID prefix in its own script outside protected tokens");
+        var serial=Word("АК-1О1");
+        var lower=Word("мд-5З42");
+        Check(OcrAgreement.LineToken(null,lower,"МД-5342",.99f,false,false,()=>false)=="МД-5342" &&
+            OcrAgreement.LineToken(null,lower,"МД-5342",.96f,false,false,()=>false)==lower.Text &&
+            OcrAgreement.LineToken(null,lower,"MD-5342",.99f,false,false,()=>false)==lower.Text,
+            "Restore case with a strong reading of the same alphabet");
+        var ring=Word("тк-38О4");ring.RoundLetter=true;
+        Check(OcrAgreement.LineToken(null,ring,"ТК-3804",.99f,false,false,()=>false)=="ТК-38О4" &&
+            OcrAgreement.LineToken(null,ring,"ТК-3804",.96f,false,false,()=>false)==ring.Text &&
+            OcrAgreement.LineToken(null,ring,"TK-3804",.99f,false,false,()=>false)==ring.Text &&
+            OcrAgreement.LineToken(null,ring,"ТК-3807",.99f,false,false,()=>false)==ring.Text,
+            "Keep a confirmed letter while correcting only the case of an independently verified prefix");
+        var mono=Word("мк-7ее1.");
+        Check(OcrAgreement.LineToken(null,mono,"МК-7001.",.99f,false,false,()=>false)==mono.Text &&
+            OcrAgreement.LineToken(null,mono,"МК-7001.",.96f,false,false,()=>false)==mono.Text &&
+            OcrAgreement.LineToken(null,mono,"МК-7002.",.99f,false,false,()=>false)==mono.Text &&
+            OcrAgreement.LineToken(null,mono,"MK-7001.",.99f,false,false,()=>false)==mono.Text,
+            "Do not reinterpret a literal Cyrillic е using line confidence alone");
+        var slashed=Word("ВП-596");
+        Check(OcrAgreement.LineToken(null,slashed,"ВП-506",.99f,false,false,()=>true)==slashed.Text,
+            "No digit replacement without a visible slash");
+        slashed.ZeroCandidate="ВП-506";
+        Check(OcrAgreement.LineToken(null,slashed,"ВП-506",.99f,false,false,()=>false)=="ВП-506" &&
+            OcrAgreement.LineToken(null,slashed,"ВП-500",.99f,false,false,()=>true)==slashed.Text &&
+            OcrAgreement.LineToken(null,slashed,"ВП-506",.60f,false,false,()=>true)==slashed.Text &&
+            OcrAgreement.LineToken(null,slashed,"ВП-506",.99f,true,false,()=>true)==slashed.Text,
+            "Only accept the pixel-supported reading with independent agreement");
+        Check(OcrAgreement.LineToken(null,serial,"АК-101",.99f,false,false,()=>false)=="АК-101" &&
+            OcrAgreement.LineToken(null,serial,"АК-101",.8f,false,false,()=>false)==serial.Text &&
+            OcrAgreement.LineToken(null,serial,"АК-102",.99f,false,false,()=>false)==serial.Text &&
+            OcrAgreement.LineToken(null,serial,"АК-101",.99f,true,false,()=>false)==serial.Text,
+            "Preserve digits and technical tokens when checking a Cyrillic ID");
         Check(OcrAgreement.LineToken(null,lostCase,"Журнал",.999f,false,false,()=>false)=="Журнал" &&
             OcrAgreement.LineToken(null,lostCase,"Журнал",.7f,false,false,()=>true)=="журнал","Need strong evidence to restore a capital");
         var noise=Word("paсket");

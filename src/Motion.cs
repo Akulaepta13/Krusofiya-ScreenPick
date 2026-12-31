@@ -139,7 +139,7 @@ sealed partial class Motion {
             if(e.Key==Key.Escape){e.Handled=true;if(!e.IsRepeat) Escape();}
             if(showing && e.Key==Key.F5){if(revealed && web!=null && web.Session!=null)web.Session.Reload();e.Handled=true;}
         };
-        host.Closed+=delegate {closed=true;serial++;CancelRecognition();CancelTranslation();StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
+        host.Closed+=delegate {closed=true;serial++;CancelRecognition();CancelTranslation();RememberScreen(null);StopFlow();edges.Shutdown();selection.Clear();if(web!=null)web.Dispose();};
         host.ContentRendered+=delegate {if(!desktop){EnterBar();input.Focus();}};
         Btn("whole").Click+=async delegate{
             if(frozen==null || showing || privateMode){if(privateMode)Notice(Ui.T("Локальный режим"));return;}

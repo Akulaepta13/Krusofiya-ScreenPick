@@ -29,6 +29,11 @@ sealed partial class Motion {
         return new TaskCompletionSource<List<OcrWord>>(TaskCreationOptions.RunContinuationsAsynchronously);
     }
     internal static async Task CheckGesturePriority(string[] args){
+        var russianId=new[]{FlowWord("АВ-1739",0,20,20,80)};
+        var latinId=new[]{FlowWord("AB-1739",0,20,20,80)};
+        FlowCheck(!UseRasterReading(latinId,russianId) && !UseRasterReading(latinId,russianId,true) &&
+            UseRasterReading(latinId,null) && UseRasterReading(latinId,latinId,true),
+            "Do not switch an isolated serial to Latin on glyph shapes alone");
         var ui=new Motion(false){desktop=true};
         var requests=new List<Tuple<string,byte[]>>();
         var copies=new List<string>();
@@ -352,6 +357,24 @@ sealed partial class Motion {
             ui.StepRegion(Key.Right,ModifierKeys.Shift,edge);
             ui.StepRegion(Key.Up,ModifierKeys.Shift,edge);
             FlowCheck(ui.region==new Rect(1,11,2,1),"keyboard reversal at the screen edge="+ui.region);
+
+            // Windows sees only the end of a line. The user drags backwards across the missing prefix.
+            full=ui.FlowDelay(frame);
+            full.SetResult(new List<OcrWord>{FlowWord("Code",0,142,76,65)});
+            await FlowUntil(()=>ui.words.Count==1,"partial Windows line");
+            var delayed=new TaskCompletionSource<RasterTextResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ui.gestureRead=new GestureRead(new Rect(0,0,350,170),full.Task,delayed.Task,new CancellationTokenSource(),false);
+            await ui.gestureRead.VisualLead;
+            var from=new Point(201,90);
+            var waiting=ui.EarlyGestureWords(from,start,ui.WordScreen(from),ui.WordScreen(start),false);
+            FlowCheck(!waiting.IsCompleted,"the 45ms preview deadline must not truncate an unfinished line");
+            var complete=new RasterTextResult();
+            complete.Words.Add(FlowWord("Read",0,48,76,80));
+            complete.Words.Add(FlowWord("Code",0,142,76,65));
+            delayed.SetResult(complete);
+            var recovered=await waiting;
+            FlowCheck(recovered!=null && OcrSelection.Readable(recovered)=="Read Code","recover both ends on release");
+            ui.CancelGestureRecognition();
             Console.WriteLine("PASS QR and OCR miss recovery, query focus, keyboard crop after zoom, pan and edge reversal");
             Console.WriteLine("PASS regional preview, late full OCR, both directions, bounded expansion, cancellation, Lens miss, click threshold, screen seam, select-all confirmation, pending copy and hover warmup");
         }finally{ui.host.Close();}

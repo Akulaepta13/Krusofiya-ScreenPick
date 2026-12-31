@@ -21,6 +21,10 @@ static class UpdatesTest {
                 "\"id\":4294967297,\"name\":\"Krusofiya-ScreenPick-1.10.2-x64-Setup.exe\",\"state\":\"uploaded\",\"size\":3,"+
                 "\"browser_download_url\":\"https://example.org/other.exe\",\"digest\":\"sha256:"+Hash+"\"}]}";
             var package=Parse(sample);
+            Reject(sample.Replace("1.10.2-x64","x64"));
+            var alias="{\"id\":123,\"name\":\"Krusofiya-ScreenPick-x64-Setup.exe\",\"state\":\"uploaded\",\"size\":3,\"digest\":\"sha256:"+Hash+"\"}";
+            var withAlias=sample.Replace("[{","["+alias+",{");
+            Check(Parse(withAlias).AssetId==package.AssetId,"latest alias must not replace the versioned installer");
             Check(package.Version>new Version("1.9.9") && package.Url==
                 "https://api.github.com/repositories/1508581719/releases/assets/4294967297","pinned asset ID");
             Reject(sample.Replace("4294967297","0"));

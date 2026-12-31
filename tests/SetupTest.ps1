@@ -1,8 +1,12 @@
 ﻿param(
-    [string]$Installer = 'out\Krusofiya-ScreenPick-1.2.4-x64-Setup.exe',
-    [string]$PreviousInstaller
+    [string]$Installer = 'out\Krusofiya-ScreenPick-1.2.5-x64-Setup.exe',
+    [string]$PreviousInstaller,
+    [switch]$PublishedUpdate
 )
 $ErrorActionPreference = 'Stop'
+if ($PublishedUpdate -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_TYPE -ne 'tag')) {
+    throw 'The live upgrade test needs a clean release runner.'
+}
 if ($PreviousInstaller) { $PreviousInstaller = (Resolve-Path -LiteralPath $PreviousInstaller).Path }
 Set-Location (Split-Path $PSScriptRoot)
 $target = Join-Path "$PWD\out" ('install-' + [guid]::NewGuid().ToString('N'))
@@ -45,41 +49,48 @@ function Assert-ScreenPickRegistration {
 $before = @(Get-StartupEntries) -join '|'
 try {
     $initial = (Resolve-Path -LiteralPath $Installer).Path
+    if ((Get-Item -LiteralPath $initial).VersionInfo.FileVersion.Trim() -ne '1.2.5.0') { throw 'Expected the 1.2.5 installer' }
     $upgrade = $PreviousInstaller -or $env:GITHUB_ACTIONS -eq 'true'
     if ($PreviousInstaller) {
         $initial = $PreviousInstaller
     } elseif ($env:GITHUB_ACTIONS -eq 'true') {
-        $initial = "$PWD\out\upgrade-from-1.2.3.exe"
-        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.3/Krusofiya-ScreenPick-1.2.3-x64-Setup.exe' -OutFile $initial
+        $initial = "$PWD\out\upgrade-from-1.2.4.exe"
+        Invoke-WebRequest -UseBasicParsing 'https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.4/Krusofiya-ScreenPick-1.2.4-x64-Setup.exe' -OutFile $initial
     }
     if ($upgrade) {
         $profileFile = Join-Path $env:LOCALAPPDATA 'Krusofiya\CircleSnip\settings.ini'
         if (Test-Path -LiteralPath $profileFile) { throw 'Use a disposable runner with no existing settings' }
-        if ((Get-FileHash -LiteralPath $initial).Hash -ne 'B3A667ADDC11A35C054D9D4ADC19898839B686B1001088F1D69C16BCE051B567') { throw 'Legacy installer hash mismatch' }
+        if ((Get-FileHash -LiteralPath $initial).Hash -ne '73BD09103B618B0838B1341D48A758C98A8E8F16C021A77FC9EF2A779303EC5B') { throw 'Legacy installer hash mismatch' }
     }
     Invoke-Package $initial ('/LANG=en /DIR="' + $target + '"')
     Assert-ScreenPickRegistration
     Write-Output 'PASS per-user install, entry, shortcuts, capture registration'
-    # Simulate the old resident's lock and let Setup replace the actual test installation.
     if ($upgrade) {
-        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.3.0') { throw 'Legacy installation failed' }
-        Write-Output 'PASS installed verified original 1.2.3'
+        if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.4.0') { throw 'Legacy installation failed' }
+        Write-Output 'PASS installed verified original 1.2.4'
         $null = New-Item -ItemType Directory -Path (Split-Path $profileFile) -Force
-        $options = @('guide=1','updates=0','offline=1','snip=0','key=Ctrl+Alt+F11','theme=dark','lang=en','videoFps=30')
-        [IO.File]::WriteAllLines($profileFile,[string[]]$options)
-        $token = [Guid]::NewGuid().ToString('N')
-        $running = [Threading.Mutex]::new($false, 'Local\Krusofiya.ScreenPick.Running')
-        $ready = $null
-        try {
-            $replace = Start-Process -FilePath (Resolve-Path $Installer).Path -ArgumentList "/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SCREENPICKUPDATE=$token" -WindowStyle Hidden -PassThru
-            for ($i=0; $i -lt 200 -and !$replace.HasExited; $i++) {
-                if ([Threading.Mutex]::TryOpenExisting("Local\Krusofiya.ScreenPick.Ready.$token",[ref]$ready)) { break }
-                Start-Sleep -Milliseconds 100
-            }
-            if (!$ready) { throw 'Setup did not acknowledge the running application' }
-            $ready.Dispose()
-        } finally { $running.Dispose() }
-        if (!$replace.WaitForExit(60000) -or $replace.ExitCode -ne 0) { throw 'Update failed' }
+        # Only the exact legacy default should migrate. A custom subfolder must survive.
+        $clips = Join-Path ([Environment]::GetFolderPath('MyVideos','DoNotVerify')) 'CircleSnip\Мои записи'
+        $options = @('guide=1','updates=0','offline=1','snip=0','key=Ctrl+Alt+F11','theme=dark','lang=en','videoFps=30','previewMs=4800',"videoFolder=$clips")
+        [IO.File]::WriteAllLines($profileFile,[string[]]($options+'guideVisits=2'))
+        if ($PublishedUpdate) {
+            & "$PSScriptRoot\PublishedUpdate.ps1" -App "$target\ScreenPick.exe" -ProfileFile $profileFile -Installer $Installer
+        } else {
+            # Before publication, simulate the old resident's lock and use the local Setup.
+            $token = [Guid]::NewGuid().ToString('N')
+            $running = [Threading.Mutex]::new($false, 'Local\Krusofiya.ScreenPick.Running')
+            $ready = $null
+            try {
+                $replace = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList "/LANG=en /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SCREENPICKUPDATE=$token" -WindowStyle Hidden -PassThru
+                for ($i=0; $i -lt 200 -and !$replace.HasExited; $i++) {
+                    if ([Threading.Mutex]::TryOpenExisting("Local\Krusofiya.ScreenPick.Ready.$token",[ref]$ready)) { break }
+                    Start-Sleep -Milliseconds 100
+                }
+                if (!$ready) { throw 'Setup did not acknowledge the running application' }
+                $ready.Dispose()
+            } finally { $running.Dispose() }
+            if (!$replace.WaitForExit(60000) -or $replace.ExitCode -ne 0) { throw 'Update failed' }
+        }
         try {
             $settingsTitle = if ((Get-UICulture).TwoLetterISOLanguageName -eq 'ru') { 'Настройки ScreenPick' } else { 'ScreenPick settings' }
             for ($i=0; $i -lt 100; $i++) {
@@ -105,7 +116,7 @@ try {
             }
         }
         Assert-ScreenPickRegistration
-        $preserved = Get-Content -LiteralPath $profileFile
+        $preserved = [IO.File]::ReadAllLines($profileFile)
         foreach ($option in $options) {
             if ($preserved -cnotcontains $option) { throw "Lost setting during upgrade: $option" }
         }
@@ -120,8 +131,9 @@ try {
     foreach($name in $ocrFiles){
         if((Get-FileHash -LiteralPath "$target\$name").Hash -ne (Get-FileHash -LiteralPath "bin\$name").Hash){throw "Changed OCR file: $name"}
     }
-    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.4.0' -or
-        (Get-ItemProperty $reg).DisplayVersion -ne '1.2.4') { throw 'Version mismatch' }
+    if (@(Get-ChildItem -LiteralPath "$target\OCR" -File -Filter '*.onnx').Count -ne 7) { throw 'Expected seven OCR models' }
+    if ((Get-Item "$target\ScreenPick.exe").VersionInfo.FileVersion -ne '1.2.5.0' -or
+        (Get-ItemProperty $reg).DisplayVersion -ne '1.2.5') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
     if (Test-Path -LiteralPath "$target\unins000.exe") {

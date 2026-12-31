@@ -10,8 +10,12 @@ sealed partial class Motion {
         // Motion is initialized before capture. Parse these patterns at the first translation instead.
         static TranslationPatterns(){}
 
+        // .NET sees no word boundary between Han or kana and an adjacent URL or number.
+        const string cjk=@"\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff";
         internal static readonly Regex translationLiteral=new Regex(
-            @"(?ix: \b(?:https?\s*:\s*/\s*/\s*|www\.)[^\s<>'""]+
+            @"(?ix: (?:\b|(?<=["+cjk+@"]))(?:https?\s*:\s*/\s*/\s*|www\.)[^\s<>'""]+
+               | (?<=["+cjk+@"])(?:[a-z]+[-_]?)?\d+(?:[.,]\d+)*(?![a-z0-9])
+               | (?<!\w)\d+(?:[.,]\d+)*(?=["+cjk+@"])
                | \b(?:mailto:)?(?:[\p{L}][\w.%+\-]{3,30}[ \t]+(?=\d))?[\w.%+\-]+\s*@\s*[\w.-]+\.[\p{L}]{2,}
                | ""(?:[a-z]:[\\/]|\\\\)[^""\r\n]+"" | (?<!\w)(?:[a-z]:[\\/]|\\\\)[^\s<>|'""]+
                | (?<![\w/])~?/[\w.-]+(?:/[\w.-]+)*/?
@@ -20,9 +24,11 @@ sealed partial class Motion {
                | \[[0-9]{1,4}\] | \[\s*\[\s*(?:[0-9]\s*){1,20}\]\s*\]
                | \b(?:v\d+(?:\.\d+)+|\d{1,2}(?::\d{2}){1,2})(?!\w)
                | (?<!\w)\.?[\w-]+(?:\.[\w-]+)*\.[a-z][a-z0-9]{1,6}(?!\w)(?::\d{1,5})?(?:[/?\#][^\s<>'""]*)?
-               | (?<!\w)\.[\p{L}_][\w-]*\b | \b[a-z0-9_.-]+(?:/[\w.-]+)+
+               | (?<!\w)\.[\p{L}_][\w-]*\b
+               | (?:\b|(?<=["+cjk+@"]))[a-z0-9_.-]+(?:/[\w.\--["+cjk+@"]]+)+
                | [']?[@#][a-z_][\w-]+ | \b[\p{L}\p{N}]+(?:_[\w.-]+)+\b
-               | \b[\p{L}][\w.]*(?:[-_]\d+)(?:[-_][\w]+)*\b | \b\p{L}+\d[\w.-]* )
+               | \b[\p{L}-["+cjk+@"]][\w.]*(?:[-_]\d+)(?:[-_][\w]+)*\b
+               | \b[\p{L}-["+cjk+@"]]+\d[\w.\--["+cjk+@"]]* )
               | (?-i:\b[A-Z][a-z]{2,}[A-Z][A-Za-z]+\b|\bC(?:\+\+|\#)|\x60[^\x60\r\n]+\x60)
               | (?<!\w)(?:\d+[.,]\d+|[1-9]\d*)[\p{Zs}]+(?:[A-Z][a-z][A-Z]|[A-Z]{1,2})(?!\p{L})
               | (?<!\w)[+\-−]?(?:\p{Sc}[\p{Zs}]*)?\d+(?:[\p{Zs}]\d{3})*(?:[.,]\d+)*
@@ -90,6 +96,11 @@ sealed partial class Motion {
         var result=TranslationPatterns.markedNumber.Matches(reply).Cast<Match>().Select(m=>m.Value);
         return source.SequenceEqual(result) && result.All(literals.ContainsKey);
     }
+    static bool JoinedLiteral(char edge,char neighbor){
+        // Chinese and Japanese text can touch a Latin identifier without a space.
+        return char.IsLetterOrDigit(edge) && char.IsLetterOrDigit(neighbor) &&
+            !(edge<128 && PaddleOcr.HanOrKana(neighbor));
+    }
     static bool Preserved(string source,string result){
         if(string.IsNullOrWhiteSpace(result))return false;
         int id=0;
@@ -100,24 +111,56 @@ sealed partial class Motion {
             var value=literals[i.ToString(CultureInfo.InvariantCulture)];
             int found=result.IndexOf(value,offset,StringComparison.Ordinal);
             if(found<0 || CountTag(source,value)!=CountTag(result,value) ||
-               char.IsLetterOrDigit(value[0]) && found>0 && char.IsLetterOrDigit(result[found-1]) ||
-               char.IsLetterOrDigit(value[value.Length-1]) && found+value.Length<result.Length &&
-               char.IsLetterOrDigit(result[found+value.Length]))return false;
+               found>0 && JoinedLiteral(value[0],result[found-1]) ||
+               found+value.Length<result.Length && JoinedLiteral(value[value.Length-1],result[found+value.Length]))return false;
             offset=found+value.Length;
         }
-        return Regex.Matches(source,@"\d+").Cast<Match>().Select(m=>m.Value)
-            .SequenceEqual(Regex.Matches(result,@"\d+").Cast<Match>().Select(m=>m.Value));
+        var original=Regex.Matches(source,@"\d+");
+        var translated=Regex.Matches(result,@"\d+");
+        if(original.Count==0 && translated.Count!=0)return EquivalentHour(source,result);
+        return original.Cast<Match>().Select(m=>m.Value).SequenceEqual(translated.Cast<Match>().Select(m=>m.Value));
+    }
+    // A written hour can be localized as a clock. Only accept one unambiguous whole hour
+    // with an explicit day period and no other digits in either sentence.
+    static bool EquivalentHour(string source,string result){
+        var hours=Regex.Matches(source,@"(午前|上午|午後|下午)(十一|[一二两兩三四五六七八九十])(?:時|时|点|點)(?![一二三四五六七八九十零〇半刻間])");
+        if(hours.Count!=1)return false;
+        string period=hours[0].Groups[1].Value,number=hours[0].Groups[2].Value;
+        int hour=number=="十一"?11:"〇一二三四五六七八九十".IndexOf(number.Replace('两','二').Replace('兩','二')[0]);
+        bool pm=period=="午後" || period=="下午";
+        int clock=pm?hour+12:hour;
+        string full=(clock<10?"0?":"")+clock.ToString(CultureInfo.InvariantCulture)+":00";
+        string shortHour=hour.ToString(CultureInfo.InvariantCulture)+@"(?::00)?\s*"+(pm?"p":"a")+@"\.?m\.?";
+        return Regex.IsMatch(result,@"\A\D*(?<![\p{L}:+-])(?:"+full+@"(?!\s*[ap]\.?m)|"+shortHour+
+            @")(?![\p{L}:])\D*\z",RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
     }
     static string Prose(string text){return TranslationPatterns.translationLiteral.Replace(RemoveAddressee(text,_=>" ")," ");}
     static bool Technical(string text){return !Prose(text).Any(char.IsLetter);}
     static bool IsCyrillic(char c){return c>='а'&&c<='я'||c>='А'&&c<='Я'||c=='ё'||c=='Ё';}
-    static string TranslationSource(string masked){
-        string text=Prose(masked);
+    // Routing hints keep different languages out of the same source-language decision.
+    // They are not forced on the service. A script can represent several languages.
+    static string TranslationSource(string text){
+        if(text.Any(PaddleOcr.HanOrKana))
+            return Regex.IsMatch(text,@"[\u3041-\u30fa]")?"ja":"zh";
+        if(Regex.IsMatch(text,@"[\uac00-\ud7a3]"))return "ko";
+        if(Regex.IsMatch(text,@"[\u0600-\u06ff]"))return "arabic";
+        if(Regex.IsMatch(text,@"[\u0900-\u097f]"))return "devanagari";
+        if(Regex.IsMatch(text,@"[ІіЇїЄєҐґЎў]"))return "east-slavic";
         int cyr=text.Count(IsCyrillic),letters=text.Count(char.IsLetter);
         if(cyr>=4 && cyr*4>=letters*3)return "ru";
+        if(Regex.IsMatch(text,@"[ğĞışŞİ]"))return "tr";
+        if(Regex.IsMatch(text,@"[ĐđƠơƯư\u1ea0-\u1ef9]"))return "vi";
+        if(Regex.IsMatch(text,@"[ȘșŢţȚțĂă]"))return "ro";
+        if(Regex.IsMatch(text,@"[ŘřČčĚěŮůŽžŠš]"))return "central";
+        if(Regex.IsMatch(text,@"(?i)[łźżęąśńć]"))return "pl";
+        if(Regex.IsMatch(text,@"(?i)[ãõ]|\b(?:uma|não|você|com|dos)\b"))return "pt";
+        if(Regex.IsMatch(text,@"(?i)[ñ¿¡]|\b(?:el|los|las|una|usted|para|pero|porque|hola|gracias|que|del)\b"))return "es";
+        if(Regex.IsMatch(text,@"(?i)[œèêç]|\b(?:le|les|une|vous|pour|est|avec|merci|bonjour)\b"))return "fr";
+        if(Regex.IsMatch(text,@"(?i)\b(?:gli|della|delle|nel|sono|il|grazie)\b"))return "it";
         int german=TranslationPatterns.germanFunction.Matches(text).Cast<Match>().Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         if(cyr==0 && (german>=2 && german*5>=Regex.Matches(text,@"\b\p{L}+\b").Count ||
-            german>0 && text.IndexOfAny(new[]{'ä','ö','ü','ß','Ä','Ö','Ü'})>=0))return "de";
+            text.IndexOfAny(new[]{'ß','ẞ'})>=0 || german>0 && text.IndexOfAny(new[]{'ä','ö','ü','Ä','Ö','Ü'})>=0))return "de";
+        if(text.Count(c=>c>127 && OcrAgreement.TranslationLatin(c))>=2)return "latin";
         return "auto";
     }
     static bool NeedsTranslation(string text,string language){
@@ -131,12 +174,12 @@ sealed partial class Motion {
             else if(c>=0x00c0&&c<=0x024f&&char.IsLetter(c)){latin++;if(char.IsLower(c))accents++;}
             else if(char.IsLetter(c))other++;
         }
-        if(language=="ru" && cyrillic>0 && (cyrillic>=latin+other ||
-            other==0 && Regex.IsMatch(prose,@"(?<!\p{L})[а-яА-ЯёЁ]{2,}(?!\p{L})") &&
+        if(language=="ru" && cyrillic>0 && other==0 && (cyrillic>=latin ||
+            Regex.IsMatch(prose,@"(?<!\p{L})[а-яА-ЯёЁ]{2,}(?!\p{L})") &&
             (!Regex.IsMatch(prose,"[a-z]") || Regex.IsMatch(prose,@"^(?:[^a-zA-Z]*[A-Z][a-zA-Z]+)?[^a-zA-Z]*$"))))return false;
         if(language=="en" && cyrillic+other<2 && latin>0 &&
-            TranslationSource(prose)!="de" && accents<2)return false;
-        return latin+cyrillic+other>=2;
+            TranslationSource(prose)=="auto" && accents==0)return false;
+        return latin+cyrillic+other>=2 || other==1 && PaddleOcr.MarkedDevanagari(text);
     }
 
     // OCR often drops a small '=' and returns the variable and literal as independent labels.
@@ -312,7 +355,7 @@ sealed partial class Motion {
         return TranslationPatterns.latinInitials.IsMatch(text) || TranslationPatterns.russianInitials.IsMatch(text) ||
             TranslationPatterns.privateAddressee.IsMatch(text) ||
             TranslationPatterns.translationLiteral.Matches(text).Cast<Match>().Any(m=>!Regex.IsMatch(m.Value,@"^[0-9]{1,4}$")) ||
-            Regex.Matches(Prose(text),@"\b\p{L}+\b").Count<4;
+            Regex.Matches(Prose(text),@"\b\p{L}+\b").Count<4 && text.Count(PaddleOcr.HanOrKana)<12;
     }
     static string TranslationGroupKey(OcrSelection.Block block,int index){
         return ContextDependentTranslation(block)?"\0"+index.ToString(CultureInfo.InvariantCulture):block.Text;
@@ -325,9 +368,13 @@ sealed partial class Motion {
     static bool UntranslatedProse(TranslationPart part,string language){
         if(part.Value==null)return false;
         string source=Prose(part.Text),reply=Prose(part.Value);
+        if(source.Count(PaddleOcr.HanOrKana)>=2 && reply.Any(PaddleOcr.HanOrKana) &&
+            source.Where(PaddleOcr.HanOrKana).SequenceEqual(reply.Where(PaddleOcr.HanOrKana)))return true;
         var pattern=language=="en" && source.Count(IsCyrillic)>=2?@"\b[А-Яа-яЁё]{2,}\b":@"\b[A-Za-zÀ-ÖØ-öø-ž]+\b";
         var sent=Regex.Matches(source,pattern).Cast<Match>().Select(m=>m.Value).ToArray();
-        if(sent.Length<3)return false;
+        // These scripts can form a whole label without any Latin or Cyrillic words.
+        if(sent.Length<3 && !PaddleOcr.MarkedDevanagari(source) && source.Count(c=>char.IsLetter(c) &&
+            (c>=0xac00 && c<=0xd7a3 || c>=0x600 && c<=0x6ff || c>=0x900 && c<=0x97f))<2)return false;
         if(Regex.Replace(source,@"\s+"," ").Trim().Equals(Regex.Replace(reply,@"\s+"," ").Trim(),StringComparison.OrdinalIgnoreCase))
             return true;
         var foreign=Regex.Matches(reply,pattern).Cast<Match>().Where(m=>m.Value.Any(char.IsLower)).Select(m=>m.Value).ToArray();

@@ -28,6 +28,12 @@ static class SelectionTest {
     }
 
     static void Layout(){
+        var mono=new[]{Word("Сила",0,20,0,48,14),Word("света",0,86,0,60,14)};
+        Check(OcrSelection.Join(mono)=="Сила света","one space between wide monospaced words");
+        mono[1].Bounds.Offset(24,0);
+        Check(OcrSelection.Join(mono).Contains("   "),"keep the physical gap between columns");
+        var narrow=new[]{Word("first",0,10,0,27,14),Word("next",0,55,0,22,14)};
+        Check(OcrSelection.Join(narrow).Contains("   "),"do not compress spacing in a narrow face");
         var left=new Point(24,26);
         var next=new Point(24,53);
         var page=new[]{Word("Beta",4,20,45,48),Word("MENU",1,240,33,52),Word("Alpha",6,20,18,52),
@@ -128,6 +134,47 @@ static class SelectionTest {
             B=new Point(cells.Left+cells.Width*.84,bounds.Top+bounds.Height*.5)};
     }
 
+    static void ZeroTests(){
+        foreach(bool dark in new[]{false,true}){
+            foreach(string text in new[]{"БК-5О52","БК-5052"}){
+                var sample=text.Contains("О")?Render(text,15,dark,1,"Consolas"):Render(text,17,dark,1,"Lucida Console");
+                var pixels=new byte[sample.Image.PixelWidth*sample.Image.PixelHeight];
+                sample.Image.CopyPixels(pixels,sample.Image.PixelWidth,0);
+                var id=new OcrWord{Text="БК-5О52",Bounds=sample.Word};
+                OcrSelection.MeasureGlyphs(new[]{id},pixels,sample.Image.PixelWidth,sample.Image.PixelHeight,1,1);
+                Check(OcrAgreement.LineToken(sample.Image,id,"БК-5052",.99f,false,false,()=>true)==text,
+                    "Distinguish a small hollow О from a narrow zero in "+text);
+            }
+        }
+        foreach(var text in new[]{"ТК-2О54","ТК-2054"}){
+            var raster=Render(text,32,false,1,"Arial");
+            int width=raster.Image.PixelWidth,height=raster.Image.PixelHeight;
+            var pixels=new byte[width*height];
+            raster.Image.CopyPixels(pixels,width,0);
+            var w=new OcrWord{Text="ТК-2О54",Bounds=raster.Word};
+            OcrSelection.MeasureGlyphs(new[]{w},pixels,width,height,1,1);
+            Check(w.GlyphEdges!=null && OcrAgreement.IdDigits(w,"ТК-2054")==text,
+                "Protect a round Cyrillic letter but allow a narrow zero in "+text);
+        }
+        foreach(int px in new[]{16,22,28})
+        foreach(bool dark in new[]{true,false}){
+            foreach(var text in new[]{"48023","48е23","48e23","48623","48923","48823","48О23","48E23"}){
+                var raster=Render(text,px,dark,1,"Consolas");
+                int width=raster.Image.PixelWidth,height=raster.Image.PixelHeight;
+                var pixels=new byte[width*height];
+                raster.Image.CopyPixels(pixels,width,0);
+                foreach(char suspect in new[]{'е','9'})
+                foreach(bool rotated in new[]{false,true}){
+                    var w=new OcrWord{Text="48"+suspect+"23",Bounds=raster.Word,Rotated=rotated};
+                    OcrSelection.MeasureGlyphs(new[]{w},pixels,width,height,1,1);
+                    Check((w.ZeroCandidate??w.Text)=="48023" == (text=="48023"),
+                        "slashed zero "+px+"px "+text+" as "+suspect+", rotated="+rotated+" -> "+(w.ZeroCandidate??w.Text));
+                    if(suspect=='9')Check(w.Text=="48923","No digit substitution without a second reading");
+                }
+            }
+        }
+    }
+
     static void RasterTests(bool live){
         foreach(var scan in new[]{
             new{Text="Wi",Px=64,Dark=false,Count=1,Font="Segoe UI"},
@@ -169,7 +216,7 @@ static class SelectionTest {
             if(args.Contains("--ocr")){
                 if(string.IsNullOrWhiteSpace(LocalOcr.Languages)){Console.WriteLine("SKIP no Windows OCR languages");return 0;}
                 RasterTests(true);
-            }else{Layout();RasterTests(false);}
+            }else{Layout();RasterTests(false);ZeroTests();}
             Console.WriteLine("Selection exact {0}/{1}",passed,cases);
             return passed==cases?0:1;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

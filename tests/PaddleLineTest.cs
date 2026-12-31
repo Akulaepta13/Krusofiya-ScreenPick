@@ -9,6 +9,35 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
+// Compare the model input with direct bilinear interpolation, including the padded columns.
+internal static partial class PaddleOcr {
+    internal static void CheckPixels(int w,int h,int step){
+        var pixels=new byte[w*h*step];
+        new Random(w+h).NextBytes(pixels);
+        var image=BitmapSource.Create(w,h,96,96,step==4?PixelFormats.Bgr32:PixelFormats.Bgr24,null,pixels,w*step);
+        var area=new Rect(0,0,w,h);
+        int scaled=(int)Math.Ceiling(w*48.0/h);
+        int width=Math.Max(96,((scaled+7)/8)*8);
+        var workspace=Enumerable.Repeat(float.NaN,width*150).ToArray();
+        Raster raster;
+        var data=Prepare(image,area,true,out raster,96,workspace);
+        if(raster.ResizedWidth!=scaled || raster.TensorWidth!=width)throw new Exception("wrong raster size");
+        for(int row=0;row<48;row++)for(int col=0;col<width;col++){
+            double x=Math.Max(0,Math.Min(w-1,(col+.5)*w/scaled-.5));
+            double y=Math.Max(0,Math.Min(h-1,(row+.5)*h/48-.5));
+            float wx=(float)(x-(int)x),wy=(float)(y-(int)y);
+            for(int c=0;c<3;c++){
+                int left=(int)x*step+c,right=Math.Min(w-1,(int)x+1)*step+c;
+                int top=(int)y*w*step,bottom=Math.Min(h-1,(int)y+1)*w*step;
+                float a=pixels[top+left]*(1-wx)+pixels[top+right]*wx;
+                float b=pixels[bottom+left]*(1-wx)+pixels[bottom+right]*wx;
+                float expected=col>=scaled?0:(a*(1-wy)+b*wy)/127.5f-1;
+                if(data[(c*48+row)*width+col]!=expected)throw new Exception("changed pixel or dirty padding");
+            }
+        }
+    }
+}
+
 static class PaddleLineTest {
     static void Check(bool condition,string failure){
         if(!condition)throw new InvalidOperationException(failure);
@@ -88,6 +117,8 @@ static class PaddleLineTest {
 
     [STAThread] static int Main(){
         try{
+            foreach(int step in new[]{3,4})foreach(int h in new[]{4,13,24,33,48,65,151})
+                foreach(int w in new[]{5,119,807})if(w*48<=3200*h)PaddleOcr.CheckPixels(w,h,step);
             Read("Маршрут 72; Cache","Segoe UI",18,false,repeats:11);
             Read("Отклик 31 мс","Segoe UI",16,true,dpi:144);
             Read("grid A7 / 200%","Consolas",21,false);

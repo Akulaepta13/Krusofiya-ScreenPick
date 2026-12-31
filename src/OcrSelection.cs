@@ -257,9 +257,24 @@ internal static class OcrSelection {
 
     static bool Whole(OcrWord word){return word.SliceSource==null || word.SliceSource.Text.Length==word.Text.Length;}
 
+    internal static bool HasNumericGap(List<OcrWord> words){
+        var range=words as Range;
+        if(range==null || range.CrossesDisplay || range.Parts.Count<2 || words.Count>12)return false;
+        bool number=false;
+        for(int i=0;i<words.Count;i++){
+            var word=words[i].SliceSource??words[i];
+            if(!Whole(words[i]) || word.Rotated || word.Line!=words[0].Line)return false;
+            if(i+1<words.Count && word.GapAfter!=null && word.GapAfter.Count(char.IsDigit)>=2)number=true;
+        }
+        return number;
+    }
+
     static bool CanReadLine(IList<OcrWord> words){
-        if(words.Count==1)return Whole(words[0]) && !CanConfirm(words[0]) &&
-            OcrAgreement.LineCandidate(words[0].SliceSource??words[0]);
+        if(words.Count==1){
+            var source=words[0].SliceSource??words[0];
+            return Whole(words[0]) && !CanConfirm(words[0]) &&
+                (source.ZeroCandidate!=null || OcrAgreement.LineCandidate(source));
+        }
         if(words.Count==0 || words.Count>12)return false;
         int line=words[0].Line;
         var range=words as Range;
@@ -322,6 +337,9 @@ internal static class OcrSelection {
                 string value=item.Value;
                 if(word.Text!=value){
                     bool protect=IsTechnical(row.Words,word);
+                    // Reuse the same label and shape checks when only the line model sees the Latin ID.
+                    bool latinId=!protect && line.Confidence>=.96f && confidence>=.75f && value.Contains("-") &&
+                        LocalOcr.LatinToken(row.Words,row.Words.IndexOf(word),value);
                     // A low score on a mixed-script line can hide a clean reading in the isolated word.
                     if(!protect && word.PeerText!=null && word.PeerText!=value && confidence<.9f &&
                         (!word.Text.Any(char.IsDigit) || script.IsMatch(word.Text) && !latin.IsMatch(word.Text)) &&
@@ -329,7 +347,7 @@ internal static class OcrSelection {
                         latin.IsMatch(word.PeerText)!=script.IsMatch(word.PeerText) &&
                         Math.Abs(word.PeerText.Length-value.Length)<=1 && checkedAlone(word,word.PeerText)){
                         value=OcrAgreement.CheckStems(frozen,word,word.PeerText);
-                    }else value=OcrAgreement.LineToken(frozen,word,value,confidence,protect,
+                    }else if(!latinId)value=OcrAgreement.LineToken(frozen,word,value,confidence,protect,
                         latinContext,()=>checkedAlone(word,item.Value));
                     picked=Changed(picked,value);
                 }
@@ -417,7 +435,10 @@ internal static class OcrSelection {
                 var changes=new Dictionary<OcrWord,OcrWord>();
                 var groups=Rows(words).SelectMany(row=>{
                     int prose=row.Count(w=>w.Text.Length>=2 && w.Text.All(OcrAgreement.TranslationLatin));
-                    if(row.Any(w=>script.IsMatch(w.Text) && w.PeerText==null && w.Text.Count(char.IsLetter)>=2))
+                    // A Latin alternative for every word is common in a fully Cyrillic sentence.
+                    // Require positive Latin context before correcting individual words in it.
+                    if(prose<2 && row.Count(w=>script.Matches(w.Text).Count>=2)>=2 ||
+                        row.Any(w=>script.IsMatch(w.Text) && w.PeerText==null && w.Text.Count(char.IsLetter)>=2))
                         return Enumerable.Empty<OcrWord>();
                     int numeric=row.Count(w=>w.Text.Any(char.IsDigit));
                     return row.Where(w=>OcrAgreement.TranslationPeer(w,prose) && !IsTechnical(row,w) &&
@@ -437,11 +458,11 @@ internal static class OcrSelection {
                     if(CaptionCandidate(row.Words,out fused))captions.Add(Tuple.Create(row,fused));
                     if(captions.Count==2)break;
                 }
-                if(captions.Count>0 || groups.Any(group=>OcrAgreement.TranslationStemPeer(group.First()) ||
-                    OcrAgreement.TranslationZeroPeer(group.First()) || OcrAgreement.LargeTranslationWord(group.First())))
-                    PaddleOcr.Warm(token);
+                // Loading the reader must not consume the time reserved for checking the words.
+                if(captions.Count>0 || groups.Count>0)PaddleOcr.Warm(token);
+                // Give several competing readings the same two-window cap regardless of their order.
                 const int windowMs=260;
-                budget.CancelAfter(windowMs);
+                budget.CancelAfter(groups.Count>1 ? 2*windowMs : windowMs);
                 int checks=0;
                 foreach(var caption in captions){
                     var row=caption.Item1;
@@ -476,9 +497,6 @@ internal static class OcrSelection {
                     checks++;
                     bool stem=OcrAgreement.TranslationStemPeer(word);
                     bool zero=OcrAgreement.TranslationZeroPeer(word);
-                    // A slow first inference can exhaust the budget before another ambiguous word.
-                    // Allow one more window only after the first priority crop. Keep the six-check cap.
-                    if(checks==1 && groups.Count>1 && (stem || zero))budget.CancelAfter(windowMs);
                     if(!OcrAgreement.ConfirmedTranslationPeer(word,reading)){
                         if(!stem && !OcrAgreement.LargeTranslationWord(word) && !word.Text.Any(char.IsDigit) &&
                             (reading==null || reading.Confidence<.91f))recheck.Add(word);
@@ -710,6 +728,99 @@ internal static class OcrSelection {
         return runs<2;
     }
 
+    // A slashed zero has two closed sides and a rising stroke between two holes.
+    // Require all three ink runs in the central columns, with the middle run moving up.
+    static bool SlashedZero(byte[] gray,int stride,int left,int right,int top,int bottom,int threshold,bool letter,out bool round){
+        round=false;
+        int upper=Math.Max(0,top-2)*stride,lower=Math.Min(gray.Length/stride-1,bottom+1)*stride;
+        Func<int,int,int> contrast=(x,y)=>Math.Abs(gray[y*stride+x]-(gray[upper+x]+gray[lower+x])/2);
+        Func<int,int,bool> ink=(x,y)=>contrast(x,y)>=threshold;
+        int x0=right,x1=left,y0=bottom,y1=top;
+        for(int x=left;x<right;x++)for(int y=top;y<bottom;y++){
+            if(!ink(x,y))continue;
+            x0=Math.Min(x0,x);x1=Math.Max(x1,x);y0=Math.Min(y0,y);y1=Math.Max(y1,y);
+        }
+        int w=x1-x0+1,h=y1-y0+1;
+        if(w<6 || h<9 || w<.5*h || w>1.1*h)return false;
+        for(int y=y0+h/4;y<=y1-h/4;y++){
+            bool l=false,r=false;
+            for(int i=0;i<=w/5;i++){l|=ink(x0+i,y);r|=ink(x1-i,y);}
+            if(!l || !r)return false;
+        }
+        // A wide, hollow ring is evidence against overriding an existing О.
+        // Never use it to turn a digit into a letter.
+        if(letter){
+            // A single antialiased edge can add a whole column at UI sizes.
+            // Compare the ink projections instead of rounding both diameters.
+            int across=0,down=0;
+            for(int x=left;x<right;x++){
+                int peak=0;
+                for(int y=y0;y<=y1;y++)peak=Math.Max(peak,contrast(x,y));
+                across+=peak;
+            }
+            for(int y=top;y<bottom;y++){
+                int peak=0;
+                for(int x=x0;x<=x1;x++)peak=Math.Max(peak,contrast(x,y));
+                down+=peak;
+            }
+            round=4*across>=3*down;
+            for(int y=y0+h/3;y<=y1-h/3 && round;y++)
+                for(int x=x0+w/3;x<=x1-w/3;x++)if(ink(x,y)){round=false;break;}
+            return false;
+        }
+        if(w>.88*h)return false;
+        double first=0,last=0;
+        int inset=(int)Math.Round((w-1)*.35);
+        for(int x=x0+inset;x<=x1-inset;x++){
+            int runs=0,sum=0,count=0;
+            bool prev=false;
+            for(int y=y0;y<=y1;y++){
+                bool on=ink(x,y);
+                if(on && !prev)runs++;
+                if(on && runs==2){sum+=y-y0;count++;}
+                prev=on;
+            }
+            if(runs!=3)return false;
+            double center=(double)sum/count;
+            if(x==x0+inset)first=center;
+            else if(center>last+.5)return false;
+            last=center;
+        }
+        double middle=(h-1)*.5;
+        // Compare the stroke displacement at the resolution of the pixel grid.
+        return first-last>=Math.Max(1,Math.Round(.09*h)) && first>middle && last<middle;
+    }
+
+    static void CheckZeros(OcrWord word,byte[] gray,int stride,double sx,int top,int bottom,int threshold){
+        var text=word.Text;
+        // Windows reports rotation for the whole page, even on horizontal UI labels.
+        // Use the individually separated strokes of this word.
+        if(text.Length!=word.GlyphEdges.Length-1 || text.Length>40 || bottom-top>60 ||
+            !text.Any(char.IsDigit) && !(text.Length>=10 && "xXхХ".IndexOf(text[1])>=0))return;
+        char[] corrected=null;
+        bool needsPeer=false;
+        for(int i=0;i<text.Length;i++){
+            bool letter=text[i]=='О' && text.LastIndexOf('-',i)>=0;
+            if(!letter && "еe69".IndexOf(text[i])<0)continue;
+            int x0=Math.Max(0,(int)Math.Round((word.Bounds.X+word.Bounds.Width*word.GlyphEdges[i])/sx));
+            int x1=Math.Min(stride,(int)Math.Round((word.Bounds.X+word.Bounds.Width*word.GlyphEdges[i+1])/sx));
+            bool round;
+            bool slashed=SlashedZero(gray,stride,x0,x1,top,bottom,threshold,letter,out round);
+            if(letter){word.RoundLetter|=round;continue;}
+            // Antialiasing can join the slash to the outer ring. Check the darker
+            // core of the strokes too, without relaxing the shape requirements.
+            if(!slashed && !char.IsDigit(text[i]))
+                slashed=SlashedZero(gray,stride,x0,x1,top,bottom,threshold*3/2,false,out round);
+            if(!slashed)continue;
+            if(corrected==null)corrected=text.ToCharArray();
+            corrected[i]='0';
+            needsPeer|=char.IsDigit(text[i]);
+        }
+        if(corrected==null)return;
+        if(needsPeer)word.ZeroCandidate=new string(corrected);
+        else word.Text=new string(corrected);
+    }
+
     // Cache only geometries with one clearly separated ink run per grapheme.
     internal static void MeasureGlyphs(IList<OcrWord> words,byte[] gray,int width,int height,double sx,double sy){
         var contrast=new int[width];
@@ -753,6 +864,7 @@ internal static class OcrSelection {
                 }
                 if(valid){
                     word.GlyphEdges=edges;
+                    CheckZeros(word,gray,width,sx,top,bottom,peak*2/5);
                     if(word.Rotated && inkBottom-inkTop>=Math.Max(4,(bottom-top)*.3)){
                         double y=Math.Max(b.Top,(inkTop-.5)*sy),stop=Math.Min(b.Bottom,(inkBottom+.5)*sy);
                         word.Bounds=new Rect(b.X,y,b.Width,stop-y);
@@ -805,9 +917,17 @@ internal static class OcrSelection {
         return paragraphs && inset>0 && inset<=4*h && a.Bounds.Width>=18*h &&
             Math.Abs(a.Bounds.Right-b.Bounds.Right)<=1.5*h && incomplete.IsMatch(a.Text);
     }
+    static readonly Regex compactScript=new Regex(@"[\u3041-\u30ff\u3400-\u9fff\uf900-\ufaff]");
     static bool Wraps(Block a,Block b,bool paragraphs){
         double h=Math.Max(a.RowHeight,b.RowHeight);
         double gap=b.Bounds.Top-a.Bounds.Bottom;
+        // Text without spaces still wraps at the column edge. Do not join separate labels.
+        if(paragraphs && (compactScript.IsMatch(a.Text) || compactScript.IsMatch(b.Text)))
+            return compactScript.Matches(a.Text).Count>=4 && compactScript.Matches(b.Text).Count>=2 &&
+                h>=1 && gap>=-.2*h && gap<=(a.Bounds.Width>=15*h?1.4:.95)*h && Math.Min(a.RowHeight,b.RowHeight)>=.65*h &&
+                a.Bounds.Width>=12*h && b.Bounds.Width<=a.Bounds.Width+3*h &&
+                Math.Abs(a.Bounds.Left-b.Bounds.Left)<=.85*h && !endsSentence.IsMatch(a.Text) &&
+                !Regex.IsMatch(a.Text,"[。！？…]$") && !startsList.IsMatch(b.Text);
         // Body text on a web page often uses much more leading than UI labels.
         bool prose=paragraphs && a.Text.Length>=36 && a.Bounds.Width>=18*h &&
             a.Text.Count(c=>c==' ')>=5;
@@ -888,13 +1008,15 @@ internal static class OcrSelection {
             Block merged=null;
             for(int n=sourceRows.Count-1;n>=0 && (range==null || !range.CrossesDisplay);n--){
                 var prior=sourceRows[n];
-                if(source.Bounds.Top-prior.Bounds.Top>2*maxHeight)break;
+                if(source.Bounds.Top-prior.Bounds.Top>(paragraphs?2.4:2)*maxHeight)break;
                 if(!AlignedRows(prior,source,paragraphs) || MidY(prior.Bounds)>=MidY(source.Bounds))continue;
                 var union=Rect.Union(chains[n].Bounds,item.Bounds);
                 if(Wraps(prior,source,paragraphs) && (allowWrap==null || allowWrap(prior,source)) &&
                     (range!=null || ClearWrap(rows,i,chains,chains[n],union,maxHeight))){
                     merged=chains[n];
-                    merged.Text+=(merged.Text.EndsWith("-")?"":" ")+item.Text;
+                    bool tight=paragraphs && Regex.IsMatch(merged.Text,@"[\u3041-\u30ff\u3400-\u9fff，、：；。]$") &&
+                        compactScript.IsMatch(item.Text.Substring(0,1));
+                    merged.Text+=(tight || merged.Text.EndsWith("-")?"":" ")+item.Text;
                     merged.Bounds=union;
                     merged.RowHeight=Math.Max(merged.RowHeight,item.RowHeight);
                     if(merged.Rows==1)merged.Words=new List<OcrWord>(merged.Words);
@@ -925,7 +1047,12 @@ internal static class OcrSelection {
         if(gap<=h*.5 && (word.Text.Length==1 && ".,;!?)]}".IndexOf(b)>=0 ||
             previous.Text.Length==1 && "([{".IndexOf(a)>=0))return "";
         double unit=Math.Max(5,.39*Math.Max(previous.Bounds.Height,word.Bounds.Height));
-        return gap<=Math.Max(13,unit*2.5)?" ":new string(' ',Math.Min(6,(int)Math.Round(gap/unit)));
+        if(gap<=Math.Max(13,unit*2.5))return " ";
+        // A space in a wide monospaced face can exceed the height of the ink.
+        // Bound the estimate so that genuine column gaps stay wide.
+        double advance=(previous.Bounds.Width+word.Bounds.Width)/(previous.Text.Length+word.Text.Length);
+        if(gap<=Math.Min(unit*3.8,advance*1.8))return " ";
+        return new string(' ',Math.Min(6,(int)Math.Round(gap/unit)));
     }
 
     public static string Join(IList<OcrWord> words){return Compose(words,null);}

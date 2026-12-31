@@ -59,7 +59,7 @@ sealed partial class Motion {
     }
 
     static bool LocalSource(string text,string target){
-        return Regex.IsMatch(Prose(text),target=="ru"?"[a-zA-Z]":"[а-яА-ЯёЁ]");
+        return !text.Any(PaddleOcr.HanOrKana) && Regex.IsMatch(Prose(text),target=="ru"?"[a-zA-Z]":"[а-яА-ЯёЁ]");
     }
 
     static IEnumerable<int> TranslationOrder(List<OcrSelection.Block> blocks,string[] result){
@@ -143,6 +143,25 @@ sealed partial class Motion {
     }
 
     List<OcrSelection.Block> translatedBlocks;
+    // Reuse only the local read when changing target on this frozen monitor.
+    sealed class PageRead {
+        internal BitmapSource Frame;
+        internal Rect Display;
+        internal List<OcrWord> Words;
+    }
+    PageRead translationRead;
+    PaddleOcr.PageResults recentScreen;
+    System.Windows.Threading.DispatcherTimer screenExpiry;
+    void RememberScreen(PaddleOcr.PageResults results){
+        if(screenExpiry!=null)screenExpiry.Stop();
+        recentScreen=results;
+        if(results==null)return;
+        if(screenExpiry==null){
+            screenExpiry=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(30)};
+            screenExpiry.Tick+=delegate{RememberScreen(null);};
+        }
+        screenExpiry.Start();
+    }
     string[] translationReplies,translatedLines;
     string translatedSource,translatedLanguage;
     double translationX,translationY;
@@ -185,6 +204,7 @@ sealed partial class Motion {
         ClearTranslationAppearance(keepPanel);
         translationCards.Clear();
         translatedBlocks=null;translationReplies=translatedLines=null;translatedSource=null;
+        translationRead=null;
         translationOverflow=false;pendingTranslationLanguage=null;
         phraseTranslation=translationStatus=null;showOriginal=translationDetails=translationSetup=false;
         if(!keepPanel)RemoveTranslationPanel();
@@ -366,12 +386,13 @@ sealed partial class Motion {
     static readonly Regex translationTag=new Regex(@"\[\[[0-9]{8}\]\]",RegexOptions.CultureInvariant);
     sealed class TranslationPart {
         internal int Block;
-        internal string Text,Start,End,Value;
+        internal string Text,Start,End,Value,Group;
         internal List<Tuple<int,int,Color>> SourceColors,TargetColors;
         internal string Wrapped {get{return Start+" "+Text+" "+End;}}
         internal Dictionary<string,string> Literals;
         internal string Restore(string value){
             if(string.IsNullOrWhiteSpace(value) || Text.Any(char.IsLetter) && !value.Any(char.IsLetter))return null;
+            if(Literals.Count>0)value=NormalizeTags(value);
             if(!ValidProtectedTags(Text,value,Literals))return null;
             return translationTag.Replace(value,m=>Literals[m.Value]).Trim();
         }
@@ -423,8 +444,8 @@ sealed partial class Motion {
             if(end==start)yield break;
             if(end<elements.Length){
                 int offset=elements[end],breakAt=offset;
-                while(breakAt>elements[start]+(offset-elements[start])/2 && !char.IsWhiteSpace(text[breakAt-1]))breakAt--;
-                if(char.IsWhiteSpace(text[breakAt-1])){
+                while(breakAt>elements[start]+(offset-elements[start])/2 && !BreakAfter(text[breakAt-1]))breakAt--;
+                if(BreakAfter(text[breakAt-1])){
                     int index=Array.BinarySearch(elements,start,end-start,breakAt);
                     if(index>start)end=index;
                 }
@@ -452,12 +473,14 @@ sealed partial class Motion {
             string masked=ProjectTranslation(blocks[i].Text,value=>marker(),literals);
             var chunks=TranslationChunks(masked,26).ToArray();
             if(chunks.Sum(chunk=>chunk.Length)!=masked.Length)continue;
-            foreach(var chunk in chunks)parts.Add(TranslationPiece(i,chunk,literals));
+            string group=TranslationSource(masked);
+            foreach(var chunk in chunks)parts.Add(TranslationPiece(i,chunk,literals,group));
         }
         return PackTranslation(parts,retry?16:int.MaxValue);
     }
-    static TranslationPart TranslationPiece(int block,string text,Dictionary<string,string> literals){
-        return new TranslationPart{Block=block,Text=text.Trim(),
+    static bool BreakAfter(char c){return char.IsWhiteSpace(c) || "。！？，；।".IndexOf(c)>=0;}
+    static TranslationPart TranslationPiece(int block,string text,Dictionary<string,string> literals,string group){
+        return new TranslationPart{Block=block,Text=text.Trim(),Group=group,
             Literals=literals.Where(p=>text.Contains(p.Key)).ToDictionary(p=>p.Key,p=>p.Value,StringComparer.Ordinal)};
     }
     static List<TranslationBatch> PackTranslation(IEnumerable<TranslationPart> parts,int maxParts){
@@ -467,12 +490,13 @@ sealed partial class Motion {
         var batches=new List<TranslationBatch>();
         var group=new List<TranslationPart>();
         int characters=0,encoded=0;
-        foreach(var part in parts){
+        foreach(var part in parts.GroupBy(p=>p.Group).SelectMany(g=>g)){
             part.Start=marker();part.End=marker();
             string wrapped=part.Wrapped;
             int bytes=TranslationQuery(wrapped).Length;
             // Count each newline as one character and three URL characters.
-            if(group.Count>0 && (characters+1+wrapped.Length>4500 || encoded+3+bytes>12000 || group.Count>=maxParts)){
+            if(group.Count>0 && (group[0].Group!=part.Group || characters+1+wrapped.Length>4500 ||
+                encoded+3+bytes>12000 || group.Count>=maxParts)){
                 batches.Add(new TranslationBatch{Parts=group.ToArray()});group.Clear();
                 characters=encoded=0;
             }
@@ -487,18 +511,39 @@ sealed partial class Motion {
         // Split masked prose only. Keep sentence boundaries where possible and never cut a token.
         var text=part.Text;
         int start=0;
+        // A translator can move a year past a product name. Retry separate clauses
+        // instead of trusting a reply whose protected markers changed order.
+        if(part.Literals.Count>=2 && part.Literals.Count<=6 && text.Any(PaddleOcr.HanOrKana)){
+            var separators="。！？；，,;".ToCharArray();
+            Match previous=null;
+            foreach(Match tag in translationTag.Matches(text)){
+                if(previous!=null){
+                    int after=previous.Index+previous.Length;
+                    int cut=text.IndexOfAny(separators,after,tag.Index-after)+1;
+                    if(cut==0 && tag.Index-after>=3 && text.Substring(after,tag.Index-after).Any(PaddleOcr.HanOrKana) &&
+                        text.Substring(tag.Index+tag.Length).Any(PaddleOcr.HanOrKana))
+                        cut=text[after]=='年' && part.Literals[previous.Value].All(char.IsDigit)?after+1:tag.Index;
+                    if(cut>start && text.Substring(start,cut-start).Any(PaddleOcr.HanOrKana)){
+                        yield return TranslationPiece(part.Block,text.Substring(start,cut-start),part.Literals,part.Group);
+                        start=cut;
+                    }
+                }
+                previous=tag;
+            }
+        }
         while(text.Length-start>160){
             int end=Math.Min(start+320,text.Length-32);
             int target=start+Math.Min(320,(text.Length-start)/2);
             int split=text.LastIndexOf(' ',target,target-start+1);
             for(int i=end;i>start+60;i--){
-                if(text[i]==' ' && ".!?。".IndexOf(text[i-1])>=0){split=i;break;}
+                if(text[i]==' ' && ".!?".IndexOf(text[i-1])>=0 || "。！？；।".IndexOf(text[i-1])>=0){split=i;break;}
+                if(split<=start+32 && text[i-1]=='，')split=i;
             }
             if(split<=start+32)break;
-            yield return TranslationPiece(part.Block,text.Substring(start,split-start),part.Literals);
-            start=split+1;
+            yield return TranslationPiece(part.Block,text.Substring(start,split-start),part.Literals,part.Group);
+            start=text[split]==' '?split+1:split;
         }
-        yield return start==0?part:TranslationPiece(part.Block,text.Substring(start),part.Literals);
+        yield return start==0?part:TranslationPiece(part.Block,text.Substring(start),part.Literals,part.Group);
     }
     static string TranslationScript(string phrase,string language){
         return @"(()=>{const u=new URL(location.href),q=u.searchParams;
@@ -565,13 +610,41 @@ sealed partial class Motion {
     // Immutable across worker reads. Only the last online page survives a capture in this UI process.
     Dictionary<string,SavedTranslation> recentTranslations;
     string recentLanguage;
+    static bool OverlapDetection(BitmapSource frame){
+        // Leave headroom for Windows OCR, the panel and the time-limited word checks.
+        return MinWorkers>4 && (long)frame.PixelWidth*frame.PixelHeight<LocalOcr.SequentialFramePixels;
+    }
     static async Task<Tuple<List<OcrSelection.Block>,string[],List<TranslationBatch>>> PrepareTranslation(
         BitmapSource frame,List<OcrWord> source,string language,CancellationToken token,bool onDevice=false,
-        Dictionary<string,SavedTranslation> recent=null,bool includeOriginal=false,CaptionBatch samples=null,Rect display=default(Rect)){
+        Dictionary<string,SavedTranslation> recent=null,bool includeOriginal=false,CaptionBatch samples=null,Rect display=default(Rect),
+        PageRead page=null,PaddleOcr.PageResults previous=null,PaddleOcr.PageResults results=null,
+        Task<List<OcrWord>> pendingWords=null){
         token.ThrowIfCancellationRequested();
         string[] local;
-        var confirmed=await OcrSelection.PrepareScreenTranslation(frame,source,token).ConfigureAwait(false);
-        var retained=TranslationBlocks(CheckPercentages(frame,confirmed,token),language,out local,onDevice,frame,includeOriginal);
+        var confirmed=page==null?null:page.Words;
+        if(confirmed==null){
+            bool detect=!onDevice && display.Width>0;
+            var mapping=detect && OverlapDetection(frame)?
+                Task.Run(()=>PaddleOcr.MapScreen(frame,display,token),token):null;
+            if(pendingWords!=null){
+                try{source=await pendingWords.ConfigureAwait(false);}
+                catch(OperationCanceledException){throw;}
+                catch(Exception){source=new List<OcrWord>();}
+                token.ThrowIfCancellationRequested();
+            }
+            bool overlap=mapping!=null && previous==null;
+            var checks=overlap?Task.Run(()=>OcrSelection.PrepareScreenTranslation(frame,source,token),token):
+                OcrSelection.PrepareScreenTranslation(frame,source,token);
+            var map=mapping==null?null:await mapping.ConfigureAwait(false);
+            using(var prepared=overlap && !checks.IsCompleted?PaddleOcr.PrepareMain(map,source,token):null){
+                confirmed=CheckPercentages(frame,await checks.ConfigureAwait(false),token);
+                if(detect && mapping==null)map=PaddleOcr.MapScreen(frame,display,token);
+                if(map!=null)confirmed=PaddleOcr.ScreenWords(frame,display,confirmed,token,previous,results,map,prepared);
+            }
+            token.ThrowIfCancellationRequested();
+            if(page!=null)page.Words=confirmed;
+        }
+        var retained=TranslationBlocks(confirmed,language,out local,onDevice,frame,includeOriginal);
         if(!onDevice && recent!=null){
             for(int i=0;i<retained.Count;i++){
                 SavedTranslation saved;
@@ -588,7 +661,7 @@ sealed partial class Motion {
     Func<string,string,CancellationToken,Task<string>> testScreenWeb;
     Action<string> testScreenClipboard;
 #endif
-    async void TranslatePage(string language,bool retry=false){
+    async void TranslatePage(string language,bool retry=false,bool changeTarget=false,Task<List<OcrWord>> pendingWords=null){
         bool onDevice=UseLocalTranslation;
         if(closed || closingPanel || pending || showing || frozen==null)return;
         if(NeedsTranslationPack){
@@ -596,12 +669,17 @@ sealed partial class Motion {
             ShowTranslationSetup();
             return;
         }
-        if(words.Count==0){
+        if(words.Count==0 && pendingWords==null && (onDevice || recognition==null || !recognition.IsCompleted)){
+            CancelTranslation();ForgetTranslation(true);
             pendingTranslationLanguage=language;
             translateScreenRequested=true;
             ShowWords();
             return;
         }
+        var display=PanelPixels;
+        var page=onDevice?null:translationRead;
+        if(!onDevice && (page==null || page.Frame!=frozen || page.Display!=display || !changeTarget && !retry))
+            page=new PageRead{Frame=frozen,Display=display};
         // Retain successful blocks only for an explicit retry on the still-open frame.
         var previousBlocks=retry && translatedLanguage==language && translatedLocally==onDevice?translatedBlocks:null;
         var previousLines=previousBlocks==null?null:(string[])translationReplies.Clone();
@@ -619,25 +697,29 @@ sealed partial class Motion {
         var token=work.Token;
         Func<bool> current=()=>translationWork==work && id==serial && stamp==version && !token.IsCancellationRequested &&
             (onDevice || !privateMode) && !closingPanel && !closed && !pending && !showing;
-        var source=previousBlocks==null?PanelWords().ToList():null;var frame=frozen;
+        var source=previousBlocks==null && (page==null || page.Words==null)?PanelWords().ToList():null;var frame=frozen;
         List<OcrSelection.Block> lines=null;
         string[] resultLines=null;
         Dictionary<string,SavedTranslation> verified=null;
         try{
             var recent=language==recentLanguage && !onDevice?recentTranslations:null;
-            var display=PanelPixels;
+            if(onDevice)RememberScreen(null);
+            var previous=recentScreen;
+            var results=page!=null && page.Words==null && previousBlocks==null?new PaddleOcr.PageResults():null;
             CaptionBatch samples=null;
             if(previousBlocks==null && !SystemParameters.HighContrast){
                 samples=captions;
                 captions=new CaptionBatch();
             }
             var preparing=previousBlocks==null?
-                Task.Run(()=>PrepareTranslation(frame,source,language,token,onDevice,recent,true,samples,display),token):
+                Task.Run(()=>PrepareTranslation(frame,source,language,token,onDevice,recent,true,samples,display,page,previous,results,pendingWords),token):
                 Task.Run(()=>Tuple.Create(previousBlocks,previousLines,onDevice?null:TranslationBatches(previousBlocks,previousLines,true)),token);
             if(previousLines!=null)ShowTranslation(previousBlocks,previousLines,language);
             else RefreshTranslationPanel(language);
             var plan=await preparing;
             if(!current())return;
+            if(results!=null)RememberScreen(results.Count==0?null:results);
+            translationRead=page;
             if(samples!=null)captions=samples;
             lines=plan.Item1;
             resultLines=plan.Item2;
@@ -647,6 +729,7 @@ sealed partial class Motion {
                 return;
             }
             if(onDevice){
+                MarkTranslationStarted();
                 await TranslateLocal(lines,resultLines,language,token);
                 if(current() && resultLines.All(line=>line==null))translationStatus=Ui.T("Проверьте текст. Поддерживаются русский и английский");
                 return;
@@ -671,6 +754,7 @@ sealed partial class Motion {
             }
             if(verified==null)verified=new Dictionary<string,SavedTranslation>(StringComparer.Ordinal);
             if(resultLines.Any(line=>line!=null))ShowTranslation(lines,resultLines,language);
+            MarkTranslationStarted();
             id=++serial;
             var limit=Task.Delay(10000,token);
             bool direct=directGoogle;
@@ -685,13 +769,13 @@ sealed partial class Motion {
             for(int pass=0;pass<3;pass++){
                 var byBlock=parts.ToLookup(p=>p.Block);
                 var missing=new HashSet<TranslationPart>();
-                for(int page=0;page<batches.Count;page++){
+                for(int batchIndex=0;batchIndex<batches.Count;batchIndex++){
                     if(!current() || core!=null && view!=web)return;
                     if(limit.IsCompleted){translationStatus=Ui.T("Истекло время ожидания");return;}
                     if(pass>0){if(extra<=0)break;extra--;}
-                    var batch=batches[page];
+                    var batch=batches[batchIndex];
                     bool single=pass>0 && batch.Parts.Length==1;
-                    Task deadline=page+1==batches.Count?limit:Task.WhenAny(limit,Task.Delay(4800,token));
+                    Task deadline=batchIndex+1==batches.Count?limit:Task.WhenAny(limit,Task.Delay(4800,token));
                     string[] result=null;
                     bool fromDirect=false;
                     if(direct){
@@ -905,7 +989,7 @@ sealed partial class Motion {
         double x=Math.Max(Math.Max(left,source.Right-width),Math.Min(anchorX,right-width));
         width=Math.Min(width,right-x);
         line.Measure(new Size(width-2*pad,double.PositiveInfinity));
-        bool dense=style.Flat && !style.HighContrast && !list && font<=14 &&
+        bool dense=style.Flat && !style.HighContrast && !list && (font<=14 || source.Height<=14 && source.Width>=12*font) &&
             (prose || source.Width>=font*6 || width<=source.Width+2*font || right-x-width>=font);
         double above=panel.Top,below=panel.Bottom;
         foreach(var other in obstacles){
@@ -974,7 +1058,8 @@ sealed partial class Motion {
         if(translationDetails && !translationPeek){
             ink.Children.Clear();
             string text=showOriginal?translatedSource:string.Join(Environment.NewLine+Environment.NewLine,
-                translatedBlocks.Select((block,i)=>translatedLines[i]==null?block.Text:block.Text+Environment.NewLine+translatedLines[i]));
+                translatedBlocks.Select((block,i)=>translatedLines[i]==null || translatedLines[i]==block.Text?
+                    block.Text:block.Text+Environment.NewLine+translatedLines[i]));
             PlaceTranslationDetails(area,text);
             return;
         }
@@ -988,6 +1073,21 @@ sealed partial class Motion {
         var wordsHere=PanelWords();
         var original=wordsHere.Select(word=>View(word.Bounds)).ToArray();
         var blocks=translatedBlocks.Select(block=>View(block.Bounds)).ToArray();
+        // Detector margins can overlap on a single baseline. Share that margin for
+        // layout only, otherwise each half of the line prevents painting the other.
+        for(int i=1;i<blocks.Length;i++){
+            var left=blocks[i-1];var right=blocks[i];
+            if(!Cover(left,right) || translatedLines[i-1]==null || translatedLines[i]==null)continue;
+            double h=Math.Min(left.Height,right.Height),overlap=left.Right-right.Left;
+            if(overlap>.7*h || Math.Abs(left.Top-right.Top)>.2*h || Math.Abs(left.Bottom-right.Bottom)>.2*h ||
+                Math.Min(left.Width,right.Width)<6*h)continue;
+            var a=translatedBlocks[i-1];var b=translatedBlocks[i];
+            if(a.Rows!=1 || b.Rows!=1 || a.Words==null || b.Words==null ||
+                !a.Words.Any(w=>w.ScreenLine) || !b.Words.Any(w=>w.ScreenLine))continue;
+            double edge=(left.Right+right.Left)*.5;
+            blocks[i-1].Width=edge-left.Left;
+            blocks[i]=new Rect(edge,right.Top,right.Right-edge,right.Height);
+        }
         var obstacles=new List<Rect>(controls+wordsHere.Count+2*total);
         var ownWords=new HashSet<OcrWord>();
         for(int i=0;i<total;i++){
@@ -1013,12 +1113,20 @@ sealed partial class Motion {
             }
             ownWords.Clear();
             if(block.Words!=null)ownWords.UnionWith(block.Words);
+            bool reread=ownWords.Any(w=>w.ScreenLine);
             for(int j=0;j<wordsHere.Count;j++){
                 var word=wordsHere[j];
                 // OCR may return a new word, or join two words, at the original line and position.
                 bool belongs=block.Words==null?block.Bounds.Contains(word.Bounds):ownWords.Contains(word) ||
                     block.Bounds.Contains(word.Bounds) && block.Words.Any(w=>w.JoinedFrom==word ||
                         w.Line==word.Line && w.Bounds.Contains(word.Bounds));
+                // Windows can guess a Latin word inside a line re-read by a different detector.
+                // It has no shared word or line ID. Keep neighbouring labels as obstacles.
+                if(!belongs && reread){
+                    var overlap=Rect.Intersect(block.Bounds,word.Bounds);
+                    belongs=!overlap.IsEmpty && overlap.Width>=.8*word.Bounds.Width &&
+                        overlap.Height>=.6*word.Bounds.Height;
+                }
                 if(!belongs)obstacles.Add(original[j]);
             }
             for(int j=0;j<blocks.Length;j++)if(i!=j)obstacles.Add(blocks[j]);

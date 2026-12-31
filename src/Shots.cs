@@ -103,6 +103,8 @@ internal static class Shots {
 
     internal sealed class Shot {
         public readonly BitmapSource Image;
+        public readonly ImageBrush Video;
+        public readonly System.Drawing.Size FrameSize;
         public readonly string App=SourceApp;
         public readonly Point? Release=Origin;
         public FileInfo File;
@@ -110,7 +112,21 @@ internal static class Shots {
         public Task Pending=Task.FromResult(true);
         internal Failure Recovery;
         internal bool Preparing;
-        public Shot(BitmapSource image){ Image=image; }
+        public Shot(BitmapSource image){
+            Image=image;
+            FrameSize=new System.Drawing.Size(image.PixelWidth,image.PixelHeight);
+        }
+        internal Shot(FileInfo video,System.Drawing.Size size){
+            File=video;FrameSize=size;Release=null;
+            Video=new ImageBrush{Stretch=Stretch.UniformToFill};
+        }
+        internal DataObject DragData(FileInfo file){
+            var data=new DataObject();
+            if(Current(file))data.SetData(DataFormats.FileDrop,new[]{file.FullName});
+            else if(Video!=null)throw new FileNotFoundException();
+            if(Video==null)data.SetImage(Image);
+            return data;
+        }
     }
     internal static string Name(){
         return "ScreenPick "+DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")+".png";
@@ -481,6 +497,46 @@ internal static class Shots {
             if(prepared!=null)prepared.Close();
             foreach(var stack in ThumbStacks())stack.KeepPin();
         }
+    }
+    internal static bool PreviewVideo(string path,System.Drawing.Size size,bool quiet){
+        if(PreviewMs<=0)return false;
+        try{
+            var file=new FileInfo(path);
+            if(!file.Extension.Equals(".mp4",StringComparison.OrdinalIgnoreCase) || !file.Exists || file.Length==0)return false;
+            var shot=new Shot(file,size);
+            Preview(shot,quiet);
+            shot.Pending=LoadPoster(shot);
+            return true;
+        }catch(Exception){return false;} // Keep the saved-file notification if the popup failed.
+    }
+    [ComImport,Guid("BCC18B79-BA16-442F-80C4-8A59C30C463B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellItemImageFactory {
+        void GetImage(System.Drawing.Size size,int flags,out IntPtr bitmap);
+    }
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,PreserveSig=false)]
+    static extern void SHCreateItemFromParsingName(string path,IntPtr context,ref Guid iid,out IShellItemImageFactory factory);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr bitmap);
+    static BitmapSource VideoFrame(string path){
+        const int thumbnailOnly=8;
+        var iid=typeof(IShellItemImageFactory).GUID;
+        IShellItemImageFactory factory;
+        SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out factory);
+        IntPtr bitmap=IntPtr.Zero;
+        try{
+            factory.GetImage(new System.Drawing.Size(480,480),thumbnailOnly,out bitmap);
+            var image=Imaging.CreateBitmapSourceFromHBitmap(bitmap,IntPtr.Zero,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+            image.Freeze();
+            return image;
+        }finally{
+            if(bitmap!=IntPtr.Zero)DeleteObject(bitmap);
+            Marshal.ReleaseComObject(factory);
+        }
+    }
+    static async Task LoadPoster(Shot shot){
+        try{
+            // Update this brush only. Never reopen a dismissed popup.
+            shot.Video.ImageSource=await Task.Run(()=>VideoFrame(shot.File.FullName));
+        }catch(Exception){ /* The play button and file drop also work without a Windows thumbnail provider. */ }
     }
     public static void Open(BitmapSource frozen){new Editor(new[]{new Shot(frozen)}).Show();}
 
@@ -1154,7 +1210,7 @@ internal static class Shots {
         }
         internal Shot[] Group(ThumbCard card){
             // A pin left on screen must not share a mutable file with a tab in another editor.
-            return new[]{card.Shot}.Concat(Cards.AsEnumerable().Reverse().Where(c=>!OnlyPin && c!=card && c!=pinned && c.CanPick)
+            return new[]{card.Shot}.Concat(Cards.AsEnumerable().Reverse().Where(c=>!OnlyPin && c!=card && c!=pinned && c.CanPick && c.Shot.Video==null)
                 .Select(c=>c.Shot)).ToArray();
         }
         internal void FinishDrop(ThumbCard card,int revision,DragDropEffects result){
@@ -1189,19 +1245,35 @@ internal static class Shots {
         }
 
         Grid Surface(ThumbCard card,Size size){
+            bool video=card.Shot.Video!=null;
+            string hint=video?Ui.T("Открыть видео или перетащить MP4"):Ui.T("Открыть в редакторе или перетащить");
             var surface=new Grid{Tag=card,Width=size.Width,Height=size.Height,Cursor=Cursors.Hand,
-                ToolTip=Quiet?null:Ui.T("Открыть в редакторе или перетащить")};
+                ToolTip=Quiet?null:hint};
+            System.Windows.Automation.AutomationProperties.SetName(surface,hint);
             double radius=Math.Min(8,Math.Min(size.Width,size.Height)*.5);
             var rounding=new CornerRadius(radius);
             var color=SystemParameters.HighContrast?SystemColors.WindowTextBrush:
                 FrozenBrush(LightTheme?Color.FromArgb(51,27,34,43):Color.FromArgb(77,255,255,255));
-            var picture=new ImageBrush(card.Shot.Image){Stretch=Stretch.UniformToFill};picture.Freeze();
+            var picture=card.Shot.Video??new ImageBrush(card.Shot.Image){Stretch=Stretch.UniformToFill};
+            if(!video)picture.Freeze();
             surface.Children.Add(new Border{CornerRadius=rounding,Background=FrozenBrush(Color.FromArgb(12,0,0,0)),
                 Margin=new Thickness(-2,-1,-2,-3),IsHitTestVisible=false,
                 Visibility=SystemParameters.HighContrast?Visibility.Collapsed:Visibility.Visible});
-            surface.Children.Add(new Border{CornerRadius=rounding,Background=picture});
+            var content=new Border{CornerRadius=rounding,Background=picture};
+            if(video){
+                content.Background=FrozenBrush(Color.FromRgb(23,33,46));
+                content.Child=new Border{CornerRadius=rounding,Background=picture};
+            }
+            surface.Children.Add(content);
             surface.Children.Add(new Border{CornerRadius=rounding,BorderThickness=new Thickness(pixel),BorderBrush=color,
                 IsHitTestVisible=false});
+            if(video){
+                var play=ScreenPick.Tabler.Symbol(ScreenPick.Tabler.Play,16);
+                play.Fill=Brushes.White;play.Margin=new Thickness(3,0,0,0);
+                surface.Children.Add(new Border{Width=36,Height=36,CornerRadius=new CornerRadius(18),
+                    VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,
+                    Background=FrozenBrush(Color.FromArgb(185,8,15,24)),IsHitTestVisible=false,Child=play});
+            }
             RenderOptions.SetBitmapScalingMode(surface,BitmapScalingMode.LowQuality);
             if(!Quiet)surface.MouseEnter+=delegate(object sender,MouseEventArgs e){HoverAt(e.GetPosition(Body));};
             return surface;
@@ -1262,7 +1334,7 @@ internal static class Shots {
             if(visible.Length==0)return;
             arranging=true;
             try{
-                var sizes=visible.Select(c=>ThumbSize(work.Width,work.Height,c.Shot.Image.PixelWidth,c.Shot.Image.PixelHeight)).ToArray();
+                var sizes=visible.Select(c=>ThumbSize(work.Width,work.Height,c.Shot.FrameSize.Width,c.Shot.FrameSize.Height)).ToArray();
                 geometry=new ThumbLayout(sizes,Corner,Quiet);
                 bool right=(Corner&1)==0,bottom=Corner<2;
                 var box=geometry.Area;
@@ -1533,18 +1605,25 @@ internal static class Shots {
             Editor editor=null;
             try{
                 if(revision!=Revision || !Owns(card))return;
+                if(card.Shot.Video!=null){
+                    if(!Current(card.Shot.File))throw new FileNotFoundException();
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(card.Shot.File.FullName){UseShellExecute=true});
+                    if(revision==Revision && Owns(card))Dismiss(card,false);
+                    return;
+                }
                 editor=new Editor(Group(card));
                 if(revision!=Revision || !Owns(card)){editor.Close();return;}
                 Window.Topmost=false;
                 editor.Show();
                 if(revision!=Revision || !Owns(card))return;
                 foreach(var item in Cards.ToArray())
-                    if(item==card || item!=pinned)Forget(item);
+                    if(item.Shot.Video==null && (item==card || item!=pinned))Forget(item);
                 if(Cards.Count==0){Window.Close();return;}
                 Layout(0);
             }catch(Exception){
                 if(editor!=null)try{editor.Close();}catch(InvalidOperationException){}
-                Status(Ui.T("Не удалось открыть редактор"),Ui.T("Попробуйте открыть снимок ещё раз."));
+                if(card.Shot.Video!=null)Status(Ui.T("Не удалось открыть видео"),card.Shot.File.FullName);
+                else Status(Ui.T("Не удалось открыть редактор"),Ui.T("Попробуйте открыть снимок ещё раз."));
             }finally{
                 opening=false;
                 if(Window.IsVisible)Window.Topmost=true;
@@ -1562,9 +1641,7 @@ internal static class Shots {
                 }
                 if(revision!=Revision || press!=pressRevision || !Owns(card) ||
                     !Body.IsMouseCaptured || Mouse.LeftButton!=MouseButtonState.Pressed)return;
-                var data=new DataObject();
-                if(Current(file))data.SetData(DataFormats.FileDrop,new[]{file.FullName});
-                data.SetImage(card.Shot.Image);
+                var data=card.Shot.DragData(file);
                 dragSource=Window;
                 try{
                     CancelledPress();
@@ -1572,7 +1649,8 @@ internal static class Shots {
                     FinishDrop(card,revision,DragDrop.DoDragDrop(Body,data,DragDropEffects.Copy));
                 }finally{dragSource=null;PlanThumbs();}
             }catch(Exception){
-                if(card.Face!=null)card.Face.ToolTip=Ui.T("Не удалось перетащить. Откройте снимок в редакторе.");
+                if(card.Face!=null)card.Face.ToolTip=card.Shot.Video!=null?Ui.T("Не удалось перетащить видео"):
+                    Ui.T("Не удалось перетащить. Откройте снимок в редакторе.");
             }
         }
     }

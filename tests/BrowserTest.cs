@@ -25,8 +25,34 @@ static class BrowserTest {
         app.Startup+=async delegate{
             try{
                 Console.OutputEncoding=Encoding.UTF8;
+                if(args.Length==2 && args[0]=="--video-preview"){
+                    await Motion.CheckVideoPreview(Path.GetFullPath(args[1]));
+                    app.Shutdown(0);
+                    return;
+                }
+                if(args.Length>0 && args[0]=="--translation-first"){
+                    if(args.Length!=2)throw new ArgumentException("Expected one local image");
+                    await new Motion(false).CheckFirstTranslation(args[1]);
+                    app.Shutdown(0);
+                    return;
+                }
                 if(args.Length==1 && (args[0]=="--translation-live" || args[0]=="--translation-web")){
                     await new Motion(false).CheckLiveTranslation(args[0]=="--translation-live");
+                    app.Shutdown(0);
+                    return;
+                }
+                if(args.Length==1 && (args[0]=="--translation-auto" || args[0]=="--translation-screen-live")){
+                    await new Motion(false).CheckAutomaticTranslation(args[0]=="--translation-screen-live");
+                    app.Shutdown(0);
+                    return;
+                }
+                if(args.Length==1 && args[0]=="--translation-short"){
+                    await Motion.CheckShortLabels();
+                    app.Shutdown(0);
+                    return;
+                }
+                if(args.Length==1 && args[0]=="--translation-mixed"){
+                    await Motion.CheckMixedScriptPage();
                     app.Shutdown(0);
                     return;
                 }
@@ -44,6 +70,48 @@ static class BrowserTest {
 }
 
 sealed partial class Motion {
+    // Opt-in test with a local synthetic 16:9 MP4. No desktop capture, clipboard or external drop.
+    internal static async Task CheckVideoPreview(string path){
+        string old=Path.Combine(VideosRoot,"CircleSnip"),custom=Path.Combine(old,"Clips");
+        var ui=new Motion(false);
+        ui.LoadSettings(new[]{"videoFolder="+old+"\\"});
+        if(ui.videoFolder!=Path.Combine(VideosRoot,"ScreenPick"))throw new Exception("Recording folder migration");
+        ui.LoadSettings(new[]{"videoFolder="+custom});
+        if(ui.videoFolder!=custom)throw new Exception("Custom recording folder");
+        ui.LoadSettings(new[]{"videoFolder="+old,"videoFolderVersion=2"});
+        if(ui.videoFolder!=old)throw new Exception("Explicitly reselected recording folder");
+        var size=new System.Drawing.Size(640,360);
+        Shots.PreviewMs=0;
+        if(Shots.PreviewVideo(path,size,false))throw new Exception("Disabled previews");
+        Shots.PreviewMs=10000;
+        Shots.Animate=false;
+        if(!Shots.PreviewVideo(path,size,false))throw new Exception("Video card missing");
+        var stack=(Shots.ThumbStack)typeof(Shots).GetField("thumbnails",
+            System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic).GetValue(null);
+        var card=stack.Cards.Single();
+        var shot=card.Shot;
+        var data=shot.DragData(shot.File);
+        if(data.GetDataPresent(DataFormats.Bitmap) || !data.GetFileDropList().Cast<string>().SequenceEqual(new[]{path}))
+            throw new Exception("Expected only the MP4 while loading");
+        await shot.Pending;
+        var poster=shot.Video.ImageSource as BitmapSource;
+        if(poster==null || !poster.IsFrozen || poster.PixelWidth<100 || poster.PixelWidth<=poster.PixelHeight ||
+            !Shots.Current(shot.File) || shot.DragData(shot.File).GetDataPresent(DataFormats.Bitmap))
+            throw new Exception("Missing video frame");
+        var screenshot=new Shots.Shot(poster);
+        Shots.Preview(screenshot,false);
+        if(stack.Cards.Count!=2 || stack.Group(stack.Cards.Last()).Single()!=screenshot ||
+            !screenshot.DragData(null).GetDataPresent(DataFormats.Bitmap))throw new Exception("Mixed thumbnails");
+        bool rejected=false;
+        try{shot.DragData(null);}catch(FileNotFoundException){rejected=true;}
+        if(!rejected)throw new Exception("Missing file was draggable");
+        stack.FinishDrop(card,stack.Revision,DragDropEffects.None);
+        if(!stack.Cards.Contains(card))throw new Exception("Cancelled drop");
+        stack.FinishDrop(card,stack.Revision,DragDropEffects.Copy);
+        if(stack.Cards.Contains(card) || !File.Exists(path))throw new Exception("Completed drop");
+        Shots.Hide();
+        Console.WriteLine("Video preview {0}x{1}, MP4 drop, mixed stack, cancel/copy and folder migration OK",poster.PixelWidth,poster.PixelHeight);
+    }
     static async Task Until(Func<bool> condition,string message){
         var time=Stopwatch.StartNew();
         while(!condition()){
@@ -184,6 +252,20 @@ sealed partial class Motion {
         RequireTranslation(GoogleLines(reply,sent)==null,"lost boundary accepted");
         reply.sentences[2]=null;
         RequireTranslation(GoogleLines(reply,sent)==null,"missing sentence accepted");
+        var prompts=new[]{"保存文件","明日の会議"};
+        var joined=new GoogleReply.Sentence{orig=string.Join("\n",prompts),trans="Сохранить файл\nЗавтрашняя встреча"};
+        var combined=new GoogleReply{sentences=new[]{joined}};
+        RequireTranslation(GoogleLines(combined,prompts).SequenceEqual(new[]{"Сохранить файл","Завтрашняя встреча"}),
+            "one response containing several aligned lines");
+        RequireTranslation(GoogleLines(combined,prompts.Reverse().ToArray())==null,"shifted combined response accepted");
+        joined.trans="Две строки оказались одной";
+        RequireTranslation(GoogleLines(combined,prompts)==null,"missing translated newline accepted");
+        var paragraph=new GoogleReply{sentences=new[]{
+            new GoogleReply.Sentence{orig="甲。",trans="Один. "},
+            new GoogleReply.Sentence{orig="乙。\n丙。",trans="Два.\nТри."}}};
+        var lines=GoogleLines(paragraph,new[]{"甲。乙。","丙。"});
+        RequireTranslation(lines!=null && lines.SequenceEqual(new[]{"Один. Два.","Три."}),
+            "split sentence lost the following paragraph");
         var block=new OcrSelection.Block{Text="Open files near https://example.org and close windows"};
         var part=TranslationBatches(new List<OcrSelection.Block>{block},new string[1]).Single().Parts[0];
         var spans=new List<Tuple<int,int,Color>>{Tuple.Create(5,5,Colors.Blue),Tuple.Create(block.Text.Length-7,7,Colors.Green)};
@@ -240,7 +322,10 @@ sealed partial class Motion {
         var questions=new[]{"What is NATO?","How does the UN work?","What is an IP address?","How does a VPN work?",
             "The CPU needs more RAM.","Use Wi-Fi or TCP over SSH.","QZX","HTTP","SAVE","Новый API для ООН"}
             .Select(line=>new OcrSelection.Block{Text=line}).ToList();
-        var parts=TranslationBatches(questions,new string[questions.Count]).Single().Parts;
+        var byScript=TranslationBatches(questions,new string[questions.Count]);
+        RequireTranslation(byScript.Count==2 && byScript[1].Parts.Single().Block==questions.Count-1,
+            "the Russian caption was submitted with English labels");
+        var parts=byScript.SelectMany(b=>b.Parts).ToArray();
         RequireTranslation(parts.Length==questions.Count && parts.All(p=>p.Text==questions[p.Block].Text && p.Literals.Count==0) &&
             NeedsTranslation("HTTP","ru") && NeedsTranslation("NATO","ru") && NeedsTranslation("QZX","ru") &&
             NeedsTranslation("ООН","en") && LocalSource("VPN","ru") &&
@@ -533,9 +618,313 @@ sealed partial class Motion {
             "<template id='final'>"+spans+"</template>"+
             "<script>setTimeout(()=>{answer.replaceChildren(final.content.cloneNode(true));answer.removeAttribute('aria-busy')},310)</script>";
     }
+
+    // Synthetic images only. Stop before either Google transport is started.
+    internal static async Task CheckShortLabels(){
+        var samples=new[]{
+            "시작", "이름", "화면", "검색", "안녕", "전송", "사진", "파일", "보내기", "메시지", "확인", "저장", "열기", "오늘", "어제", "닫기", "이전", "새 창", "다음", "초대",
+            "ابدأ", "حفظ", "تفاصيل", "البحث", "رسالة", "إرسال", "صورة", "ملف", "مساعدة", "رجوع", "نعم", "اليوم", "افتح", "لا", "مسح", "وصل", "صباح", "بيانات", "تنزيل", "جديد",
+            "खोज", "खोलें", "पढ़ें", "सहेजें", "आगे", "संदेश", "मदद", "वापस", "हाँ", "नहीं", "समय", "नाम", "पता", "चित्र", "सुरक्षा", "बंद करें", "फ़ाइल", "आज", "कल", "भाषा",
+            "Entrée", "Archivo", "Cancelar", "Início", "Päivä", "Zapisz", "Příjem", "Đồng ý", "Añadir", "Edit A", "Profile X", "Résumé X", "Фото 7", "Привет", "Счёт 12", "通知12", "通知", "保存", "表示", "終了",
+            "Код 135", "Nova Москва", "Archivo Инфо", "Screen A", "Año X", "Ação A", "Sí No", "Save As", "Plan С", "Escribir Á", "Konto löschen", "Wróć do menu", "Rok 2026", "Дата", "Неделя", "Буква Я", "주소 2027", "رسالة 88", "खोज 20", "语言設定"};
+        var correct=new int[5];
+        foreach(bool dark in new[]{false,true})foreach(double scale in new[]{.67,1.0,1.33}){
+            for(int group=0;group<correct.Length;group++){
+                var labels=samples.Skip(20*group).Take(20).ToArray();
+                var image=DrawTranslationText(labels,Enumerable.Range(0,20).Select(i=>20+i*49).ToArray(),scale,dark,true);
+                var words=await LocalOcr.Read(image);
+                var display=new Rect(0,0,image.PixelWidth,image.PixelHeight);
+                var result=await Task.Run(()=>PaddleOcr.ScreenWords(image,display,words,CancellationToken.None));
+                for(int i=0;i<labels.Length;i++){
+                    var row=result.Where(w=>Math.Abs((w.Bounds.Top+w.Bounds.Bottom)*.5/scale-35-49*i)<22);
+                    string found=string.Join(" ",row.OrderBy(w=>w.Bounds.Left).Select(w=>w.Text));
+                    if(found==labels[i])correct[group]++;
+                    else Console.WriteLine("Miss {0} {1} {2} => {3}",dark,scale,labels[i],found);
+                }
+            }
+        }
+        Console.WriteLine("Short labels per 120 (Korean, Arabic, Hindi, controls A/B) "+string.Join(", ",correct));
+        RequireTranslation(correct.Take(3).All(n=>n>=90) && correct[3]+correct[4]>=140,
+            "missing short labels or damaged controls");
+    }
+
+    internal static async Task CheckMixedScriptPage(){
+        // Windows and the primary reader agree except for a lookalike in the label.
+        var label=DrawTranslationText(new[]{"Profile X"},new[]{40},1,false,true);
+        var region=new Rect(0,0,label.PixelWidth,label.PixelHeight);
+        var profile=new OcrWord{Text="Profile",Bounds=new Rect(32,44,68,22),Agreed=true};
+        var suffix=new OcrWord{Text="Х",Bounds=new Rect(108,44,14,22)};
+        var calls=new PaddleOcr.PageResults();
+        var kept=await Task.Run(()=>PaddleOcr.ScreenWords(label,region,new List<OcrWord>{profile,suffix},
+            CancellationToken.None,null,calls));
+        RequireTranslation(calls.Count==1 && calls.Values.Single()!=null && calls.Values.Single().Text=="Profile X" &&
+            kept.SequenceEqual(new[]{profile,suffix}),"unnecessary script checks or altered Windows label");
+        // Replay the detected crop. Readers can agree on digits and miss the Korean word.
+        var address=DrawTranslationText(new[]{"주소 2027"},new[]{804},.67,false,true);
+        var digits=new OcrWord{Text="2027",Bounds=new Rect(56,544,34,16)};
+        var addressMap=new PaddleOcr.PageMap{Crop=new Int32Rect(0,0,address.PixelWidth,address.PixelHeight),
+            Boxes=new List<Rect>{new Rect(19.5,543.5,74,19)}};
+        var restored=await Task.Run(()=>PaddleOcr.ScreenWords(address,new Rect(0,0,address.PixelWidth,address.PixelHeight),
+            new List<OcrWord>{digits},CancellationToken.None,map:addressMap));
+        RequireTranslation(restored.Any(w=>w.Text=="주소 2027"),"a numeric suffix hid a Korean label");
+        var samples=new[]{
+            "Откройте окно после сохранения документа.",
+            "The train leaves from the next station.",
+            "Mañana iremos al jardín con los niños.",
+            "请在保存文件后关闭窗口。",
+            "明日の会議は午後三時に始まります。",
+            "Veuillez fermer la fenêtre après le déjeuner.",
+            "Bitte schließen Sie das Fenster nach dem Essen.",
+            "Você pode abrir a estação de manhã.",
+            "Сьогодні гарна погода і світить сонце.",
+            "내일 오후 세 시에 회의가 시작됩니다",
+            "يرجى إغلاق النافذة بعد حفظ الملف",
+            "कृपया फ़ाइल को सहेजने के बाद विंडो बंद करें",
+            "Lütfen pencereyi kapatın ve ışığı açın.",
+            "Použijte tlačítko pro uložení změn.",
+            "Wróć do głównego okna aplikacji.",
+            "Il treno arriverà tra due minuti.",
+            "Hình ảnh được lưu trên máy tính.",
+            "Państwo może zmienić ustawienia języka.",
+            "Dacă vrei, îți trimit mâine fotografiile.",
+            "Käynnistä tietokone uudelleen."
+        };
+        var mixed=DrawTranslationText(samples,Enumerable.Range(0,samples.Length).Select(i=>20+i*49).ToArray(),1,false,true);
+        var clock=Stopwatch.StartNew();
+        var words=await LocalOcr.Read(mixed);
+        var plan=await Task.Run(()=>PrepareTranslation(mixed,words,"ru",CancellationToken.None,includeOriginal:true,
+            display:new Rect(0,0,mixed.PixelWidth,mixed.PixelHeight)));
+        var found=plan.Item1.Select(b=>b.Text).ToArray();
+        Console.WriteLine("Mixed page, {0}/{1} exact, {2} batches, {3} ms",samples.Count(found.Contains),samples.Length,
+            plan.Item3.Count,clock.ElapsedMilliseconds);
+        foreach(string missing in samples.Except(found))Console.WriteLine("Missed exact text: "+missing);
+        RequireTranslation(samples.Take(4).All(found.Contains) && plan.Item1.Count==samples.Length &&
+            plan.Item2.Count(s=>s!=null)==1 && plan.Item2[0]==samples[0] &&
+            found.Contains(samples[9]) &&
+            found.Contains(samples[10]) && found.Contains(samples[11]) && found.Contains(samples[17]),
+            "incomplete mixed page");
+        var lines=new[]{
+            "Документ сохранён на компьютере.",
+            "Please close the door before you leave.",
+            "Mañana viajaremos en tren a la ciudad.",
+            "今天下午我们一起去公园散步，路上可以到",
+            "附近的书店看看最近出版的书。如果下雨，",
+            "我们就留在家里，等明天天气好了再出发。",
+            "明日の朝は少し早く駅に着く予定なので、",
+            "近くの店で朝ご飯を食べてから図書館に",
+            "行きたいと思います。"};
+        foreach(bool dark in new[]{false,true})foreach(double scale in new[]{1,1.25,1.5}){
+            var image=DrawTranslationText(lines,new[]{40,95,150,220,247,274,335,362,389},scale,dark,false);
+            clock.Restart();
+            var read=await LocalOcr.Read(image);
+            var original=string.Join(" ",read.Where(w=>w.Bounds.Top<70*scale).Select(w=>w.Text));
+            var page=await Task.Run(()=>PrepareTranslation(image,read,"ru",CancellationToken.None,includeOriginal:true,
+                display:new Rect(0,0,image.PixelWidth,image.PixelHeight)));
+            var expected=new[]{original,lines[1],lines[2],string.Concat(lines.Skip(3).Take(3)),string.Concat(lines.Skip(6))};
+            Console.WriteLine("Dark={0}, scale={1}, wrapped={2}, exact={3}/5, {4} ms",dark,scale,
+                page.Item1.Count(b=>b.Rows==3),page.Item1.Count(b=>expected.Contains(b.Text) && b.Text!=original || b.Text==lines[0]),
+                clock.ElapsedMilliseconds);
+            RequireTranslation(page.Item1.Select(b=>b.Text).SequenceEqual(expected) && page.Item1.Count(b=>b.Rows==3)==2 &&
+                page.Item2[0]==original && page.Item3.Count==4,"lost a paragraph or altered the Russian reading");
+        }
+    }
+    static BitmapSource DrawTranslationText(string[] lines,int[] y,double scale,bool dark,bool sample){
+        var drawing=new DrawingVisual();
+        int width=sample?940:800,height=sample?1040:515;
+        using(var canvas=drawing.RenderOpen()){
+            canvas.PushTransform(new ScaleTransform(scale,scale));
+            canvas.DrawRectangle(dark?new SolidColorBrush(Color.FromRgb(22,37,51)):Brushes.White,null,new Rect(0,0,width,height));
+            for(int i=0;i<lines.Length;i++)
+                canvas.DrawText(new FormattedText(lines[i],CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI"),sample?24:i>=3?18:21,dark?Brushes.White:Brushes.Black,1),
+                    new Point(sample?32:40,y[i]));
+            canvas.Pop();
+        }
+        var frame=new RenderTargetBitmap((int)(width*scale),(int)(height*scale),96,96,PixelFormats.Pbgra32);
+        frame.Render(drawing);frame.Freeze();
+        var image=new FormatConvertedBitmap(frame,PixelFormats.Bgr32,null,0);image.Freeze();return image;
+    }
+    // Start a fresh process for each sample. Neither transport can leave the test.
+    internal async Task CheckFirstTranslation(string path){
+        desktop=true;InitGestures();
+        try{
+            directGoogle=true;useGoogleTranslation=true;lang="ru";animate.IsChecked=false;
+            using(var input=File.OpenRead(path)){
+                var frame=BitmapFrame.Create(input,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                frozen=new FormatConvertedBitmap(frame,PixelFormats.Bgr32,null,0);
+                frozen.Freeze();
+            }
+            var screen=new System.Drawing.Rectangle(0,0,frozen.PixelWidth,frozen.PixelHeight);
+            host.Width=screen.Width;host.Height=screen.Height;
+            LayoutDisplays(screen,new[]{screen},new System.Drawing.Point(0,0));
+            Get<Grid>("root").Measure(new Size(screen.Width,screen.Height));
+            Get<Grid>("root").Arrange(new Rect(0,0,screen.Width,screen.Height));
+            RequireTranslation(recognition==null && translationRead==null && recentScreen==null &&
+                recentTranslations==null,"first read requires empty caches");
+            var timer=new Stopwatch();
+            long elapsed=0;
+            testScreenDirect=(phrase,target,token)=>{
+                Interlocked.CompareExchange(ref elapsed,timer.ElapsedMilliseconds,0);
+                return null;
+            };
+            testScreenWeb=(phrase,target,token)=>Task.FromResult<string>(null);
+            timer.Start();
+            SelectMode("translate");
+            while((translateScreenRequested || translationWork!=null) && timer.ElapsedMilliseconds<90000)
+                await Task.Delay(15);
+            RequireTranslation(translationWork==null && elapsed>0 && translatedBlocks!=null,
+                "no translation request within 90 seconds");
+            var content=string.Join("\n",translatedBlocks.Select(b=>b.Bounds.ToString(CultureInfo.InvariantCulture)+"\t"+b.Text));
+            using(var sha=System.Security.Cryptography.SHA256.Create())
+                Console.WriteLine("First request {0} ms, {1} blocks, text and bounds SHA256 {2}",elapsed,
+                    translatedBlocks.Count,BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(content))).Replace("-",""));
+        }finally{ClearSelection();host.Close();}
+    }
+    // The optional online check uses only this generated image, never a file or the desktop.
+    internal async Task CheckAutomaticTranslation(bool live=false){
+        desktop=true;InitGestures();
+        try{
+            directGoogle=true;useGoogleTranslation=true;lang="ru";animate.IsChecked=false;
+            host.Width=1600;host.Height=600;
+            var left=new System.Drawing.Rectangle(0,0,800,600);
+            var right=new System.Drawing.Rectangle(800,0,800,600);
+            LayoutDisplays(System.Drawing.Rectangle.Union(left,right),new[]{left,right},new System.Drawing.Point(900,100));
+            var labels=new[]{"请在保存文件后关闭窗口","明日の会議は午後三時に始まります",
+                "Please open the window","Mañana iremos al jardín"};
+            var answers=new[]{"Закройте окно после сохранения файла","Завтрашняя встреча начнётся в три часа дня",
+                "Пожалуйста, откройте окно","Завтра пойдём в сад"};
+            var drawing=new DrawingVisual();
+            using(var canvas=drawing.RenderOpen()){
+                canvas.DrawRectangle(Brushes.White,null,new Rect(0,0,1600,600));
+                Action<string,int,int> draw=(text,x,y)=>canvas.DrawText(new FormattedText(text,
+                    CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface("Segoe UI"),28,Brushes.Black,1),
+                    new Point(x,y));
+                if(!live)draw("请不要发送这段文字",50,160);
+                draw(labels[0],860,200);draw(labels[1],860,280);
+                draw(labels[2],860,350);draw(labels[3],860,410);
+            }
+            var frame=new RenderTargetBitmap(1600,600,96,96,PixelFormats.Pbgra32);
+            frame.Render(drawing);
+            using(var png=new MemoryStream()){
+                var encoder=new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(frame));encoder.Save(png);png.Position=0;
+                var decoded=BitmapFrame.Create(png,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
+                frozen=new FormatConvertedBitmap(decoded,PixelFormats.Bgr32,null,0);frozen.Freeze();
+            }
+            Get<Grid>("root").Measure(new Size(1600,600));Get<Grid>("root").Arrange(new Rect(0,0,1600,600));
+            if(live){
+                RequireTranslation(recentScreen==null && recentTranslations==null && !UseLocalTranslation &&
+                    !privateMode && recognition==null,"expected fresh online screen");
+                var clock=Stopwatch.StartNew();
+                SelectMode("translate");
+                while((translateScreenRequested || translationWork!=null) && clock.ElapsedMilliseconds<30000)
+                    await Task.Delay(15);
+                Console.WriteLine("Generated screen to overlay {0} ms, cards {1}/4, affinity {2}, {3}",
+                    clock.ElapsedMilliseconds,translationCards.Count,Process.GetCurrentProcess().ProcessorAffinity,translationStatus);
+                if(translatedLines!=null)foreach(var lineText in translatedLines)Console.WriteLine(lineText);
+                RequireTranslation(translationWork==null && translatedLines!=null && translationCards.Count==4 &&
+                    translatedBlocks.Select(b=>b.Text).SequenceEqual(labels) &&
+                    translatedLines.Length==4 && translatedLines.All(s=>s!=null && Regex.IsMatch(s,@"[а-яА-Я]")),
+                    "expected all four recognized lines and Russian translations");
+                return;
+            }
+            words=new List<OcrWord>();recognition=Task.FromResult(words);
+            int requests=0;
+            var sent=new List<string>();
+            testScreenDirect=(phrase,target,token)=>{
+                Interlocked.Increment(ref requests);
+                var parts=phrase.Split('\n');sent.AddRange(parts);
+                return new GoogleReply{sentences=new[]{new GoogleReply.Sentence{orig=phrase,
+                    trans=string.Join("\n",parts.Select(p=>answers[Array.IndexOf(labels,p)]))}}};
+            };
+            testScreenWeb=(phrase,target,token)=>{throw new Exception("unexpected web fallback");};
+            SelectMode("translate");
+            await Until(()=>translationWork==null,"automatic screen translation");
+            RequireTranslation(requests==4 && sent.OrderBy(s=>s).SequenceEqual(labels.OrderBy(s=>s)),
+                "unexpected monitor, script or text: "+string.Join(" | ",sent)+" / "+translationStatus);
+            RequireTranslation(translatedLines!=null && translatedLines.SequenceEqual(answers) &&
+                translatedBlocks.All(b=>PanelPixels.Contains(b.Bounds)) && translationCards.Count==answers.Length,
+                "screen translation did not reach the active display");
+            var line=translatedBlocks[0].Bounds;
+            words=new List<OcrWord>{TestTranslationWord("ABC",7,line.Left+20,line.Top,48,line.Height)};
+            PaintTranslation("ru");
+            RequireTranslation(ink.Children.Count==answers.Length,"a spurious Windows word hid the translation");
+            ToggleTranslationDetails();
+            RequireTranslation(answers.All(t=>translationDetailsField.Text.Contains(t)),"missing translation details");
+            var firstRead=translationRead;
+            var english=new[]{"Close the window after saving the file","Tomorrow's meeting starts in the afternoon",
+                labels[2],"We will go to the garden tomorrow"};
+            testScreenDirect=(phrase,target,token)=>{
+                Interlocked.Increment(ref requests);
+                return new GoogleReply{sentences=new[]{new GoogleReply.Sentence{orig=phrase,
+                    trans=english[Array.IndexOf(labels,phrase)]}}};
+            };
+            ChooseTranslationLanguage("en");
+            await Until(()=>translationWork==null,"second target");
+            RequireTranslation(firstRead!=null && translationRead==firstRead && requests==7 &&
+                translatedLines.SequenceEqual(english),"language switch lost the read or retransmitted native text");
+            var previous=recentScreen;
+            RequireTranslation(previous!=null && previous.Count>0,"missing per-line OCR results");
+            // Replace one line with another at the same position. Leave the other three intact.
+            var changed=new WriteableBitmap(frozen);
+            var pixels=new byte[600*60*4];
+            frozen.CopyPixels(new Int32Rect(40,150,600,60),pixels,600*4,0);
+            changed.WritePixels(new Int32Rect(850,190,600,60),pixels,600*4,0);
+            changed.Freeze();
+            var display=PanelPixels;
+            var next=new PaddleOcr.PageResults();
+            var reused=await Task.Run(()=>PaddleOcr.ScreenWords(changed,display,new List<OcrWord>(),CancellationToken.None,previous,next));
+            var fresh=await Task.Run(()=>PaddleOcr.ScreenWords(changed,display,new List<OcrWord>(),CancellationToken.None));
+            RequireTranslation(next.Values.Any(v=>v!=null && previous.Values.Contains(v)) &&
+                reused.Count>=4 && reused.All(w=>w.Text!=labels[0]) && reused.Any(w=>w.Text.Contains("发送")) &&
+                reused.Select(w=>Tuple.Create(w.Text,w.Bounds)).SequenceEqual(fresh.Select(w=>Tuple.Create(w.Text,w.Bounds))),
+                "reusing unchanged lines affected the replacement text or its geometry");
+            sourceApp="fixture";
+            SetApplication(IntPtr.Zero);
+            RequireTranslation(recentScreen==null && !screenExpiry.IsEnabled,"OCR results survived an application change");
+            RememberScreen(previous);
+            ClearSelection();
+            RequireTranslation(translationRead==null,"stale OCR survived selection reset");
+            SelectMode("translate");
+            RequireTranslation(translationWork!=null,"automatic recognition did not start");
+            privateMode=true;ApplyPrivacy();
+            await Task.Delay(200);
+            RequireTranslation(translationWork==null && translatedLines==null && requests==7 && translationRead==null &&
+                recentScreen==null && !screenExpiry.IsEnabled,
+                "privacy did not cancel recognition");
+            Console.WriteLine("PASS automatic translation, four languages, two displays, no Windows words, panel, details and privacy");
+        }finally{ClearSelection();host.Close();}
+    }
     internal async Task CheckScreenTranslationTransports(){
         desktop=true;InitGestures();
         try{
+            var digits=new PaddleOcr.PageText{Text="12",Confidence=.99f};
+            RequireTranslation(digits.ConfirmsCounter(new PaddleOcr.PageText{Text="+12"}) &&
+                !digits.ConfirmsCounter(new PaddleOcr.PageText{Text="21"}) &&
+                !digits.ConfirmsCounter(new PaddleOcr.PageText{Text="通知12"}) &&
+                !digits.ConfirmsCounter(null),"numeric fallback needs matching evidence");
+            var uncertain=new PaddleOcr.PageText{Text="7",Confidence=.70f};
+            var second=new PaddleOcr.PageText{Text="2",Confidence=.98f};
+            var third=new PaddleOcr.PageText{Text="+2",Confidence=.99f};
+            RequireTranslation(third.ConfirmsCounter(uncertain,second) &&
+                !third.ConfirmsCounter(new PaddleOcr.PageText{Text="字7"},second) &&
+                !third.ConfirmsCounter(uncertain,new PaddleOcr.PageText{Text="2",Confidence=.60f}) &&
+                !third.ConfirmsCounter(uncertain,digits) &&
+                !new PaddleOcr.PageText{Text="2027",Confidence=.87f}.ConfirmsCounter(
+                    new PaddleOcr.PageText{Text="址2027",Confidence=.94f}),
+                "conflicting digits or partial readings of 주소 2027 require more evidence");
+            var bilingual=new PaddleOcr.PageText{Text="N\u043evaМосква",Confidence=.90f};
+            RequireTranslation(bilingual.ConfirmsMixedLabel("Nova Москва") &&
+                !bilingual.ConfirmsMixedLabel("Nova Москва खोज") &&
+                !bilingual.ConfirmsMixedLabel("Nova Москва 20") &&
+                !bilingual.ConfirmsMixedLabel("Nova Москву"),
+                "a bilingual prefix must not mask a third language or an extra number");
+            var label=new PaddleOcr.PageText{Text="Report A",Confidence=.99f};
+            RequireTranslation(label.ConfirmsAsciiLabel("Report А") && label.ConfirmsAsciiLabel("Report A") &&
+                !label.ConfirmsAsciiLabel("Réport A") && !label.ConfirmsAsciiLabel("Report Д") &&
+                !label.ConfirmsAsciiLabel("Report A通知") &&
+                !new PaddleOcr.PageText{Text="Report A",Confidence=.75f}.ConfirmsAsciiLabel("Report А"),
+                "only a strong reading of the whole ASCII label can bypass a script check");
             directGoogle=true;useGoogleTranslation=true;
             animate.IsChecked=false;
             host.Width=960;host.Height=560;
@@ -547,7 +936,9 @@ sealed partial class Motion {
             const string address="https://example.invalid/private-guide";
             const string original="Read the guide at "+address+" before proceeding.";
             const string rendered="Прочитайте инструкцию: "+address+".";
-            words=new List<OcrWord>{TestTranslationWord(original,0,40,160,620)};
+            var incoming=new TaskCompletionSource<List<OcrWord>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            words=new List<OcrWord>();recognition=incoming.Task;
+            ReadWords(version,recognition);
             int directCount=0,webCount=0;
             testScreenDirect=(phrase,language,token)=>{
                 RequireTranslation(language=="ru" && !phrase.Contains("private-guide"),"direct POST contained a structural address");
@@ -557,8 +948,12 @@ sealed partial class Motion {
                     orig=phrase,trans="Прочитайте инструкцию: "+key+"."}}};
             };
             testScreenWeb=(phrase,language,token)=>{throw new InvalidOperationException("Successful direct request reached WebView2");};
-            TranslatePage("ru");
-            await Until(()=>translationWork==null,"offline direct completion");
+            lang="ru";
+            SelectMode("translate");
+            RequireTranslation(directCount==0 && (OverlapDetection(frozen)?translationWork!=null:translateScreenRequested),
+                "a new frame did not wait for Windows OCR");
+            incoming.SetResult(new List<OcrWord>{TestTranslationWord(original,0,40,160,620)});
+            await Until(()=>!translateScreenRequested && translationWork==null,"offline direct completion");
             RequireTranslation(directCount==1 && translatedLines!=null && translatedLines.SequenceEqual(new[]{rendered}),"direct restore or delivery");
 
             translationDetails=true;PaintTranslation("ru");
@@ -602,6 +997,31 @@ sealed partial class Motion {
                 "clearing translation left stale controls");
 
             privateMode=false;ApplyPrivacy();
+            words=new List<OcrWord>{TestTranslationWord("Please close this window.",0,40,105,265)};
+            directCount=webCount=0;
+            testScreenDirect=(phrase,target,token)=>new GoogleReply{sentences=new[]{new GoogleReply.Sentence{
+                orig=Interlocked.Increment(ref directCount)==1?"Unrelated sentence.":phrase,trans="Закройте это окно."}}};
+            testScreenWeb=(phrase,target,token)=>{webCount++;return Task.FromResult<string>(null);};
+            TranslatePage("ru");
+            await Until(()=>translationWork==null,"direct recovery after mismatched answer");
+            RequireTranslation(directCount==2 && webCount==0 && translatedLines.Single()=="Закройте это окно.",
+                "a mismatched reply loaded WebView or was assigned to the wrong paragraph");
+            ClearSelection();
+            words=new List<OcrWord>{TestTranslationWord("更新library/http2模块，支持Cloud/Maps查询。",0,40,150,550)};
+            directCount=0;
+            testScreenDirect=(phrase,target,token)=>{
+                var tags=translationTag.Matches(phrase);
+                RequireTranslation(tags.Count==2 && !phrase.Contains("library") && !phrase.Contains("Cloud"),"exposed a protected name");
+                string answer=Interlocked.Increment(ref directCount)==1?
+                    "Сначала "+tags[1].Value+", затем "+tags[0].Value+".":
+                    "Обновили "+tags[0].Value+".\nПоиск через "+tags[1].Value+".";
+                return new GoogleReply{sentences=new[]{new GoogleReply.Sentence{orig=phrase,trans=answer}}};
+            };
+            TranslatePage("ru");
+            await Until(()=>translationWork==null,"retry a paragraph with reordered names");
+            RequireTranslation(directCount==2 && webCount==0 &&
+                translatedLines.Single()=="Обновили library/http2. Поиск через Cloud/Maps.","reordered names or lost clause");
+            ClearSelection();
             words=Enumerable.Range(0,18).Select(i=>TestTranslationWord("The caption "+i+" stays visible.",i,40,105+i*24,265)).ToList();
             directCount=webCount=0;
             testScreenDirect=(phrase,language,token)=>{
@@ -899,6 +1319,15 @@ sealed partial class Motion {
                 RowHeight=18,Rows=1,Words=new List<OcrWord>{corrected}};
             ShowTranslation(new List<OcrSelection.Block>{confirmed},new[]{"Папка"},"ru");
             RequireTranslation(ink.Children.OfType<Border>().Count()==1,"corrected word blocked its own translation");
+            words=new List<OcrWord>();
+            var segments=new[]{TestTranslationWord("今天天气很好",0,42,280,204,16),TestTranslationWord("一起去公园",1,238,281,144,16)};
+            foreach(var segment in segments)segment.ScreenLine=true;
+            var halves=segments.Select(s=>new OcrSelection.Block{Text=s.Text,Bounds=s.Bounds,Rows=1,RowHeight=16,
+                Words=new List<OcrWord>{s}}).ToList();
+            ShowTranslation(halves,new[]{"Хорошая погода.","Идём в парк."},"ru");
+            var visible=ink.Children.OfType<Border>().Select(c=>new Rect(Canvas.GetLeft(c),Canvas.GetTop(c),c.Width,c.Height)).ToArray();
+            RequireTranslation(visible.Length==2 && !Cover(visible[0],visible[1]) && halves[0].Bounds.Right==246,
+                "detector margins hid both translations or changed the OCR coordinates");
             CheckArticle(panel,artifact);
             CheckPageStyle(panel);
             CheckParagraphColors();

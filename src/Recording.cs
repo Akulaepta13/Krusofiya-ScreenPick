@@ -200,11 +200,19 @@ sealed partial class Motion {
     RegionVideo video;
     Window recordingBar;
     bool Recording {get{return recordingBar!=null;}}
+    static readonly string VideosRoot=Environment.GetFolderPath(Environment.SpecialFolder.MyVideos,
+        Environment.SpecialFolderOption.DoNotVerify);
+    static string ReadVideoFolder(string path,bool legacy){
+        // Older builds persisted the default even when the folder was never chosen.
+        if(legacy && VideosRoot.Length!=0 && string.Equals(path.Replace('/','\\').TrimEnd('\\'),
+            Path.Combine(VideosRoot,"CircleSnip"),StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(VideosRoot,"ScreenPick");
+        return path;
+    }
 #if PREVIEW || LOAD
     string videoFolder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"rec3");
 #else
-    string videoFolder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos,
-        Environment.SpecialFolderOption.DoNotVerify),"ScreenPick");
+    string videoFolder=Path.Combine(VideosRoot,"ScreenPick");
 #endif
     [DllImport("user32.dll")]
     static extern bool SetWindowDisplayAffinity(IntPtr window,uint affinity);
@@ -339,10 +347,13 @@ sealed partial class Motion {
             string saved=await video.Finished;
             if(saved==null)return;
             windowsVideoFailed=false;
+            bool preview=Shots.PreviewVideo(saved,area.Size,quiet);
             if(video.SoundWarning!=null){
                 Shots.Status(Ui.T("Видео сохранено"),video.SoundWarning+"\n"+saved,true);
-            }else if(host.IsVisible)Notice(Ui.T("Видео сохранено"));
-            else Shots.Status(Ui.T("Видео сохранено"),saved);
+            }else if(!preview){
+                if(host.IsVisible)Notice(Ui.T("Видео сохранено"));
+                else Shots.Status(Ui.T("Видео сохранено"),saved);
+            }
         }catch(Exception ex){
             if(ex is SoundException)Shots.Status(Ui.T("Запись не начата"),ex.Message);
             else if(prepared!=null && prepared.Finished.IsFaulted && !prepared.Elapsed.IsRunning){

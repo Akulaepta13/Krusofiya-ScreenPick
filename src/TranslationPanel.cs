@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
@@ -107,7 +108,18 @@ sealed partial class Motion {
             translationTools.Children.Add(item);
         var more=Tabler.ButtonSymbol(Tabler.Dots,16);
         var stop=new Grid();
-        stop.Children.Add(Tabler.ButtonSymbol(Tabler.Circle,18));
+        var ring=Tabler.ButtonSymbol(Tabler.Circle,18);
+        var arc=Geometry.Parse("M12 3A9 9 0 1 1 3 12");
+        var spin=new RotateTransform();
+        ring.RenderTransformOrigin=new Point(.5,.5);
+        ring.RenderTransform=spin;
+        ring.IsVisibleChanged+=delegate{
+            bool moving=ring.IsVisible && animate.IsChecked==true && SystemParameters.ClientAreaAnimation;
+            ring.Data=moving?arc:Tabler.Circle;
+            spin.BeginAnimation(RotateTransform.AngleProperty,moving?
+                new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(920)){RepeatBehavior=RepeatBehavior.Forever}:null);
+        };
+        stop.Children.Add(ring);
         var square=new Path{Style=null,Data=Tabler.Square,Width=8,Height=8,Stretch=Stretch.Uniform};
         square.SetResourceReference(Shape.FillProperty,"InkColor");
         stop.Children.Add(square);
@@ -161,22 +173,34 @@ sealed partial class Motion {
             (translationLanguageButton.IsVisible?translationLanguageButton:translationMoreButton).Focus();
         panelBusy=busy;
         panelRetry=canRetry;
-        SetTranslationPanelStatus(status??(busy?Ui.T("Перевожу экран"):canRetry?Ui.T("Есть пропуски"):null));
+        SetTranslationPanelStatus(status??(busy?(translatedBlocks==null?Ui.T("Распознаю текст…"):TranslationStage):
+            canRetry?Ui.T("Есть пропуски"):null));
         ShowTranslationActivity();
         LayoutTranslationPanel();
         LayoutTranslationStatus();
         return TranslationPanelBounds;
     }
 
+    string TranslationStage {get{return UseLocalTranslation?Ui.T("Перевожу на этом ПК…"):Ui.T("Перевожу через Google…");}}
+    void MarkTranslationStarted(){
+        if(!panelBusy)return;
+        SetTranslationPanelStatus(TranslationStage);
+        LayoutTranslationStatus();
+    }
+
     bool ShowTranslationStatus {get{return !panelBusy && !panelHasResult && !string.IsNullOrEmpty(panelStatus);}}
     void LayoutTranslationStatus(){
-        if(!ShowTranslationStatus){
+        // Native labels and protected text can arrive before the first translated block.
+        bool waiting=panelBusy && !translationDetails && !showOriginal && (translatedLines==null ||
+            !translatedLines.Where((s,i)=>s!=null && s!=translatedBlocks[i].Text).Any());
+        if(!waiting && !ShowTranslationStatus){
             if(translationStatusNote!=null)tips.Children.Remove(translationStatusNote);
             return;
         }
         var area=PanelArea;
         if(translationStatusNote==null){
             translationStatusLabel=Label(panelStatus);
+            AutomationProperties.SetLiveSetting(translationStatusLabel,AutomationLiveSetting.Polite);
             translationStatusNote=new Border{Child=translationStatusLabel,CornerRadius=new CornerRadius(12),
                 BorderThickness=new Thickness(1),IsHitTestVisible=false};
             translationStatusNote.SetResourceReference(Border.BackgroundProperty,"Panel");
@@ -223,7 +247,7 @@ sealed partial class Motion {
         panelStatus=status;
         TranslationHelp(translationInfoButton,status??Ui.T("Состояние перевода"));
         AutomationProperties.SetName(translationInfoButton,status??Ui.T("Состояние перевода"));
-        TranslationHelp(translationStopButton,(status??Ui.T("Перевожу экран"))+Ui.T(". Остановить перевод."));
+        TranslationHelp(translationStopButton,(status??Ui.T("Перевожу экран")).TrimEnd('…')+Ui.T(". Остановить перевод."));
         TranslationHelp(translationRetryButton,(status??Ui.T("Есть пропуски"))+Ui.T(". Повторить пропущенное."));
         UpdateTranslationMoreHint();
         ShowTranslationActivity();
@@ -351,7 +375,7 @@ sealed partial class Motion {
     }
 
     void ChooseTranslationLanguage(string language){
-        if(language!=panelLanguage)TranslatePage(language);
+        if(language!=panelLanguage)TranslatePage(language,changeTarget:true);
     }
 
     void PlaceTranslationDetails(Rect area,string text){

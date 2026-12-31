@@ -1,6 +1,17 @@
-PaddleOCR eslav_PP-OCRv5_mobile_rec, provided by the PaddlePaddle project.
+PaddleOCR PP-OCRv5_mobile_det and PP-OCRv5_mobile_rec (including eslav, latin,
+korean, arabic and devanagari recognition models),
+provided by the PaddlePaddle project.
 Model author and project information: https://github.com/PaddlePaddle/PaddleOCR
 
-The upstream model and its inference configuration are distributed unchanged.
-The model card declares Apache License 2.0. See PaddleOCR-LICENSE.txt.
+ScreenPick modifies the detector and the page recognition models at build time.
+tools/FoldOcr.cs removes identity operations and folds constant scale and bias
+into FP32 convolutions. The eslav model and all recognition configurations
+are distributed unchanged.
+The model cards declare Apache License 2.0. See PaddleOCR-LICENSE.txt.
 https://huggingface.co/PaddlePaddle/eslav_PP-OCRv5_mobile_rec_onnx/tree/9a32171fc5718746875e1a261818884517975013
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx/tree/ed152b8b495f84de93cda5709d768548a9127622
+https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d
+https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec_onnx/tree/14aaedcd75825982689ecf5cd64ab33ee083215a
+https://huggingface.co/PaddlePaddle/devanagari_PP-OCRv5_mobile_rec_onnx/tree/251aec19e36739540d35e2cc943f6aa7503b98e5
+https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec_onnx/tree/5c6f574b8e2230adf4287b33e736d71b9fabd28e
+https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/tree/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f

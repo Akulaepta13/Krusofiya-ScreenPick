@@ -39,7 +39,80 @@ static class OcrTest {
         return new OcrWord{Text=text,Line=row,Bounds=new Rect(x,y,width,14)};
     }
 
+    static void ScriptCase(string primary,string peer,string expected) {
+        var words=primary.Split(' ').Select((s,i)=>Word(s,0,40*i,0,36)).ToList();
+        var other=peer.Split(' ').Select((s,i)=>Word(s,0,40*i,0,36)).ToList();
+        var actual=string.Join(" ",LocalOcr.Merge(words,other).Select(w=>w.Text));
+        Check(actual==expected,primary+" / "+peer+" -> "+actual);
+    }
+
     static void MergeCases() {
+        var label=new List<OcrWord>{Word("Status",0,12,14,46)};
+        var missingCode=new List<OcrWord>{Word("Status",0,12,14,46),Word("0x83AD012F",0,68,14,82)};
+        var restored=LocalOcr.Merge(label,missingCode);
+        Check(restored.Count==2 && restored[1].Text=="0x83AD012F" && restored[1].Bounds==missingCode[1].Bounds,
+            "Recover a complete adjacent hex code with its original coordinates");
+        missingCode[1].Bounds.Offset(70,0);
+        Check(LocalOcr.Merge(label,missingCode).Count==1,"Do not import a code from the next column");
+        missingCode[1]=Word("0x83AD012G",0,68,14,82);
+        Check(LocalOcr.Merge(label,missingCode).Count==1,"Reject an invalid literal");
+        missingCode[1]=Word("0x83AD012F",0,68,14,82);
+        label.Add(Word("0x83AD012F",1,68,14,82));
+        Check(LocalOcr.Merge(label,missingCode).Count==2,"Do not duplicate a code assigned to a separate OCR row");
+        var anchors=new List<OcrWord>{Word("Tag",0,10,0,24),Word("units",0,115,0,31)};
+        var alternate=new List<OcrWord>{Word("Tag",0,10,0,24),Word("XY-86042",0,43,0,63),Word("units",0,115,0,31)};
+        var sparse=LocalOcr.Merge(anchors,alternate);
+        Check(sparse.Count==2 && OcrSelection.HasNumericGap(OcrSelection.Select(sparse,new Point(10,6),new Point(146,6),false)) &&
+            !OcrSelection.HasNumericGap(OcrSelection.Select(sparse,new Point(25,6),new Point(146,6),false)) &&
+            !OcrSelection.HasNumericGap(OcrSelection.Select(sparse,new Point(10,6),new Point(33,6),false)),
+            "Only recheck holes between whole selected anchors");
+        var raster=new List<OcrWord>{Word("ошибки",0,5,0,42),Word("Ох80070005",0,50,0,70),
+            Word("Code",0,125,0,31),Word("OxDEADBEEF",0,250,0,90),Word("Code",1,5,22,40),Word("OxDEADBEEF",2,51,44,90)};
+        LocalOcr.NormalizeHexPrefixes(raster);
+        Check(raster[1].Text=="0x80070005" && raster[3].Text=="OxDEADBEEF" && raster[5].Text=="OxDEADBEEF",
+            "A raster label must be next to the code on the same line");
+        var ticket=new List<OcrWord>{Word("Ticket",0,0,0,44),Word("ВК-9876",0,50,0,60)};
+        ticket[0].Agreed=true;
+        Check(LocalOcr.LatinToken(ticket,1,"BK-9876") && !LocalOcr.LatinToken(ticket,1,"BK-9875"),
+            "A Latin label helps choose the alphabet, never the number");
+        ticket.Add(Word("Москва",0,120,0,65));
+        Check(!LocalOcr.LatinToken(ticket,1,"BK-9876"),"Do not ignore Russian words outside the selection");
+        Check(LocalOcr.HexPrefix("0х80070005:")=="0x80070005:" &&
+            LocalOcr.HexPrefix("0Х00000000DEADBEAF")=="0X00000000DEADBEAF","Missing English reading in Russian prose");
+        foreach(string unchanged in new[]{"1920х1080","0х1080","0х8007000З","0х80070005руб","АВ-1739","0x80070005"})
+            Check(LocalOcr.HexPrefix(unchanged)==unchanged,"Changed non-literal "+unchanged);
+        Check(LocalOcr.HexPrefix("OxDEADBEEF","Code")=="0xDEADBEEF" &&
+            LocalOcr.HexPrefix("Ох80070005","ошибки")=="0x80070005" &&
+            LocalOcr.HexPrefix("OxDEADBEEF","Name")=="OxDEADBEEF" &&
+            LocalOcr.HexPrefix("OxDEADBEEF")=="OxDEADBEEF" &&
+            LocalOcr.HexPrefix("OxABCDG123","Error")=="OxABCDG123","A letter O needs an explicit hex context");
+        ScriptCase("Счёт АВ-17З9","C4et AB-1739","Счёт АВ-1739");
+        ScriptCase("Invoice АВ-17З9","Invoice AB-1739","Invoice AB-1739");
+        ScriptCase("Окно АМ-1О8О","Okho AM-1080","Окно АМ-1080");
+        ScriptCase("Заказ РМ-42б","3aka3 PM-426","Заказ РМ-426");
+        ScriptCase("АВ-17З9","AB-1839","АВ-17З9");
+        ScriptCase("МА-О1О","MA-010","МА-О1О");
+        ScriptCase("АВ-12А4","AB-1244","АВ-12А4");
+        ScriptCase("АВ-17З9","AC-1739","АВ-17З9");
+        ScriptCase("Error 0х80070005: Access denied.","Error 0x80070005: Access denied.","Error 0x80070005: Access denied.");
+        ScriptCase("Ошибка 0ХС0000005","Owибкa 0XC0000005","Ошибка 0XC0000005");
+        ScriptCase("lnvoice АВ-1739","Invoice AB-1739","lnvoice AB-1739");
+        ScriptCase("Order СТ-846","Order CT-846","Order CT-846");
+        ScriptCase("Leaves at 7:45 РМ.","Leaves at 7:45 PM.","Leaves at 7:45 PM.");
+        ScriptCase("Arrive 10:30 АМ","Arrive 10:30 AM","Arrive 10:30 AM");
+        ScriptCase("АВ-1739","AB-1739","АВ-1739");
+        ScriptCase("Счёт АВ-1739","C4et AB-1739","Счёт АВ-1739");
+        ScriptCase("Серия Windows АВ-1739","Cepua Windows AB-1739","Серия Windows АВ-1739");
+        ScriptCase("Встреча 7:45 РМ.","Bctpe4a 7:45 PM.","Встреча 7:45 РМ.");
+        ScriptCase("Экран 1920х1080","3kpah 1920x1080","Экран 1920х1080");
+        ScriptCase("Мощность 12 кд","Mowhoctb 12 kg","Мощность 12 кд");
+        ScriptCase("Order АВ-1739","Order AB-1738","Order АВ-1739");
+        ScriptCase("Order АВ-1739","Order AC-1739","Order АВ-1739");
+        ScriptCase("Error 0х80070005:","Error 0x80070006:","Error 0х80070005:");
+        ScriptCase("Order РМ","Order PM","Order РМ");
+        var farLabel=new List<OcrWord>{Word("Order",0,0,0,40),Word("АВ-1739",0,200,0,70)};
+        var farPeer=new List<OcrWord>{Word("Order",0,0,0,40),Word("AB-1739",0,200,0,70)};
+        Check(LocalOcr.Merge(farLabel,farPeer).Last().Text=="АВ-1739","Do not use a label from another column");
         var russian=new List<OcrWord>{
             Word("Поиск",0,10,20,40),Word("Goog[e",0,55,20,46),Word("работает",0,107,20,60),
             Word("v1.1.6",1,10,42,48),Word("CtrI+Shif+S",1,66,42,95),

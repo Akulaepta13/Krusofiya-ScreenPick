@@ -15,6 +15,43 @@ internal static class OcrAgreement {
     static bool Latin(char c){return c>='a' && c<='z' || c>='A' && c<='Z';}
     static bool Cyrillic(char c){return c>='\u0400' && c<='\u052f' && char.IsLetter(c);}
 
+    internal static bool SameLatinShapes(string original,string latin){
+        if(original.Length!=latin.Length || original==latin)return false;
+        for(int i=0;i<original.Length;i++){
+            if(original[i]==latin[i])continue;
+            int shape=CyrillicShapes.IndexOf(original[i]);
+            if(shape<0 || LatinShapes[shape]!=latin[i])return false;
+        }
+        return true;
+    }
+
+    static readonly Regex NumberedId=new Regex(@"^[A-ZА-ЯЁ]{2,6}-[0-9]{3,}[.,;:!?]?$");
+
+    // Both readings must agree on the prefix shapes and at least two digits.
+    // Repair the numeric tail separately from the choice of alphabet for the label.
+    internal static string IdDigits(OcrWord word,string peer,bool restoreCase=false){
+        string original=word.Text;
+        int dash=original.IndexOf('-');
+        if(dash<2 || original.Length!=peer.Length || peer[dash]!='-' || !NumberedId.IsMatch(peer))return original;
+        string prefix=original.Substring(0,dash),other=peer.Substring(0,dash);
+        if(restoreCase && prefix.Equals(other,StringComparison.OrdinalIgnoreCase))prefix=other;
+        if(prefix!=other && !SameLatinShapes(prefix,other))return original;
+        int digits=0,changes=0;
+        for(int i=dash+1;i<original.Length;i++){
+            if(original[i]==peer[i]){
+                if(char.IsDigit(original[i]))digits++;
+                continue;
+            }
+            if(!(original[i]=='З' && peer[i]=='3' || original[i]=='О' && peer[i]=='0' ||
+                original[i]=='б' && peer[i]=='6'))return original;
+            changes++;
+        }
+        if(digits<2 || changes==0 || changes>2)return original;
+        // A confirmed letter invalidates the numeric suffix, but not independent
+        // evidence for the prefix's case in the same alphabet.
+        return prefix+(word.RoundLetter?original:peer).Substring(dash);
+    }
+
     internal static bool TranslationLatin(char c){
         return Latin(c) || c>='\u00c0' && c<='\u024f' && char.IsLetter(c) || c=='ẞ';
     }
@@ -252,6 +289,9 @@ internal static class OcrAgreement {
         bool latinContext,Func<bool> checkedAlone){
         string original=word.Text;
         if(original==candidate || candidate.Length==0 || Math.Abs(candidate.Length-original.Length)>2)return original;
+        // Changing an existing digit requires both a slashed glyph and a second reading.
+        if(!technical && confidence>=.8f && word.ZeroCandidate!=null &&
+            LocalOcr.HexPrefix(candidate)==LocalOcr.HexPrefix(word.ZeroCandidate))return LocalOcr.HexPrefix(candidate);
         int latin=0,cyrillic=0,digits=0;
         foreach(char c in candidate){
             if(Latin(c))latin++;
@@ -262,6 +302,12 @@ internal static class OcrAgreement {
         if(digits>=3 && NumericSuffix(original,candidate) && checkedAlone())return candidate;
         if(technical)return original;
         if(latin+cyrillic!=candidate.Length){
+            if(confidence>=.95f && original.IndexOf('-')>=0){
+                var repaired=IdDigits(word,candidate,confidence>=.97f);
+                if(repaired!=original)return repaired;
+            }
+            if(confidence>=.90f && NumberedId.IsMatch(candidate) &&
+                original.Equals(candidate,StringComparison.OrdinalIgnoreCase))return candidate;
             if(confidence>=.85f && latin>=3 && original.Length==candidate.Length && candidate.IndexOf('-')>0 &&
                 original.Replace('—','-').Replace('–','-')==candidate && checkedAlone())return candidate;
             return original;

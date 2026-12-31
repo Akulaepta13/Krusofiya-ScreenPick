@@ -51,6 +51,20 @@ internal static class RasterTextLayoutTest {
         Check(RasterTextLayout.Words(blank,line,0).Count==0,"Never place a decoded line on blank pixels");
     }
 
+    static void CheckMissingNumber(){
+        var sample=Render("Temp 48126 units","Consolas",24,false);
+        var left=new OcrWord{Text="Temp",Bounds=Rect.Union(sample.Cells[0],sample.Cells[3]),GapAfter="48126"};
+        var right=new OcrWord{Text="units",Bounds=Rect.Union(sample.Cells[11],sample.Cells[15])};
+        var pair=new List<OcrWord>{left,right};
+        var filled=RasterTextLayout.RecoverNumbers(sample.Frame,pair,CancellationToken.None);
+        Check(OcrSelection.Readable(filled)==sample.Text,"Restore a missing number between two selected words");
+        left.GapAfter="48125";
+        Check(RasterTextLayout.RecoverNumbers(sample.Frame,pair,CancellationToken.None)==pair,"Never override a conflicting digit");
+        left.GapAfter="48126";
+        right.Text="items";
+        Check(RasterTextLayout.RecoverNumbers(sample.Frame,pair,CancellationToken.None)==pair,"Both anchors must match");
+    }
+
     static bool TryPartial(Fixture fixture,List<OcrWord> words,int first,int last){
         var start=Center(fixture.Cells[first],fixture.Ink.Top+fixture.Ink.Height/2);
         var end=Center(fixture.Cells[last],start.Y);
@@ -234,7 +248,7 @@ internal static class RasterTextLayoutTest {
 
     [STAThread] static int Main(string[] args){
         Console.OutputEncoding=System.Text.Encoding.UTF8;
-        try{CheckWithKnownGlyphs();Raster(!args.Contains("--raster-only"));CheckArt();return 0;}
+        try{CheckWithKnownGlyphs();Raster(!args.Contains("--raster-only"));CheckMissingNumber();CheckArt();return 0;}
         catch(Exception error){Console.Error.WriteLine(error);return 1;}
     }
 }

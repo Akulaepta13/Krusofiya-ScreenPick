@@ -351,6 +351,7 @@ sealed partial class Motion {
             result.Words.AddRange(aligned);last=band;
         }
         result.Words.Sort((a,b)=>a.Bounds.Left.CompareTo(b.Bounds.Left));
+        LocalOcr.NormalizeHexPrefixes(result.Words);
         OcrSelection.Prepare(result.Words);
         return result;
     }
@@ -429,7 +430,13 @@ sealed partial class Motion {
         bool incomplete=recognition!=null && recognition.Status==TaskStatus.RanToCompletion && recognition.Result is IncompleteOcrPage;
         if(mode=="translate"){
             string language=pendingTranslationLanguage??lang;
-            if(panel.Count!=0){TranslatePage(language);return;}
+            if(panel.Count!=0 || !UseLocalTranslation && recognition!=null && recognition.IsCompleted){
+                TranslatePage(language);return;
+            }
+            // On a single display the pending Windows result is already in frame coordinates.
+            if(!Multiple && !UseLocalTranslation && recognition!=null && OverlapDetection(frozen)){
+                TranslatePage(language,pendingWords:recognition);return;
+            }
             if(recognition!=null && recognition.IsCompleted){
                 translateScreenRequested=false;
                 translationStatus=recognition.IsFaulted?Ui.T("Распознавание недоступно"):incomplete?
@@ -686,8 +693,12 @@ sealed partial class Motion {
         if(onWord && (read.Area.Left>panel.Left || read.Area.Right<panel.Right) && OcrSelection.Rows(selected).Skip(1).Any())return null;
         return selected;
     }
-    static bool UseRasterReading(IList<OcrWord> visual,IList<OcrWord> windows){
+    static bool UseRasterReading(IList<OcrWord> visual,IList<OcrWord> windows,bool preview=false){
         if(windows==null)return true;
+        // A preview of just the first letter cannot decide the alphabet of a whole serial.
+        if(windows.Count==1 && visual.Count==1 && windows[0].Text.Contains("-") &&
+            windows[0].Text.Any(char.IsDigit) && OcrAgreement.SameLatinShapes(windows[0].Text,visual[0].Text))return false;
+        if(preview)return true;
         if(OcrSelection.NeedsConfirmation(windows))return false;
         string a=OcrSelection.Readable(windows),b=OcrSelection.Readable(visual);
         if(a==b)return true;
@@ -709,7 +720,7 @@ sealed partial class Motion {
         var visual=read.Visual.Status==TaskStatus.RanToCompletion?
             SelectInGestureArea(read,read.Visual.Result.Words,start,end,screen,endScreen,wholeWords):null;
         if(visual!=null && windows==null && !read.Work.IsCompleted && !read.VisualLead.IsCompleted)return null;
-        if(visual!=null && (read.PreviewFromPixels==true || UseRasterReading(visual,windows))){
+        if(visual!=null && UseRasterReading(visual,windows,read.PreviewFromPixels==true)){
             read.PreviewFromPixels=true;
             return visual;
         }
@@ -813,7 +824,15 @@ sealed partial class Motion {
                 selected=ReadyGestureWords(start,end,screen,endScreen,wholeWords);
                 if(selected!=null)return selected;
                 if(full!=null && full.Status==TaskStatus.RanToCompletion && WordAt(start)>=0 &&
-                    (read.VisualLead.IsCompleted || read.Visual.IsCompleted) && read.PreviewFromPixels!=true)return null;
+                    (read.VisualLead.IsCompleted || read.Visual.IsCompleted) && read.PreviewFromPixels!=true){
+                    // The display OCR can stop midway through a code. Only on a missed
+                    // endpoint give the already running local read a bounded chance to finish.
+                    if(!acrossRows && !read.Visual.IsCompleted && OcrSelection.Hit(words,end,screen,true)<0){
+                        await Task.WhenAny(read.Visual,Task.Delay(90,read.StopVisual.Token));
+                        if(read==gestureRead)return ReadyGestureWords(start,end,screen,endScreen,wholeWords);
+                    }
+                    return null;
+                }
                 ReadRasterEndpoint(read,start,end);
                 var pending=new List<Task>{read.Work,read.Visual,read.VisualLead};
                 pending.RemoveAll(task=>task.IsCompleted);
@@ -828,7 +847,8 @@ sealed partial class Motion {
     async Task CompleteTextGesture(List<OcrWord> selected,int stamp,int id,bool manual=true){
         if(selected.Count==0)return;
         bool copy=false;
-        if(OcrSelection.NeedsConfirmation(selected)){
+        bool gap=OcrSelection.HasNumericGap(selected);
+        if(gap || OcrSelection.NeedsConfirmation(selected)){
             region=Rect.Empty;selection.Clear();tips.Children.Clear();MarkWords(selected,104);
             confirmingText=mode!="translate";
             if(gestureCancellation==null)gestureCancellation=new CancellationTokenSource();
@@ -843,7 +863,8 @@ sealed partial class Motion {
 #if SCREEN_TEXT_TEST
                 if(testGestureConfirm!=null)selected=await testGestureConfirm(frame,selected,token);else
 #endif
-                selected=await Task.Run(()=>OcrSelection.Confirm(frame,selected,token),token);
+                selected=await Task.Run(()=>gap?RasterTextLayout.RecoverNumbers(frame,selected,token):
+                    OcrSelection.Confirm(frame,selected,token),token);
             }
             catch(OperationCanceledException){return;}
             catch(Exception){ /* Keep the exact Windows range when the optional model is unavailable. */ }

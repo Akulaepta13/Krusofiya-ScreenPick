@@ -17,10 +17,11 @@ internal sealed class OcrWord {
     public int Line;
     public double[] GlyphEdges;
     public bool Rotated;
+    internal bool ScreenLine;
     internal OcrWord Alternative,SliceSource,JoinedFrom;
-    internal string PeerText;
+    internal string PeerText,ZeroCandidate,GapAfter;
     internal int SliceOffset;
-    internal bool RasterSpaceBefore,Agreed;
+    internal bool RasterSpaceBefore,Agreed,RoundLetter;
 }
 
 internal sealed class IncompleteOcrPage : List<OcrWord> {
@@ -102,13 +103,20 @@ internal static class LocalOcr {
             }
             var words=pages[0];
             if(pages.Length==2) {
+                // The primary page can omit a whole literal. Check the other reading
+                // against the pixels before deciding whether it can fill that gap.
+                // Measuring a tilted word also adjusts its box. Do that only after alignment.
+                var codes=pages[1].Where(item=>!item.Rotated && item.Text.Length>=10 && "xX".IndexOf(item.Text[1])>=0)
+                    .Concat(words.Where(item=>!item.Rotated && item.Text.Contains("-") && item.Text.Contains("О"))).ToList();
+                if(codes.Count>0)OcrSelection.MeasureGlyphs(codes,pixels,w,h,sx,sy);
                 words=Merge(words,pages[1]);
                 if(!fast)await Refine(frozen,engines[0],engines[1],words,pages[1],token);
             }
             token.ThrowIfCancellationRequested();
+            OcrSelection.MeasureGlyphs(words,pixels,w,h,sx,sy);
+            NormalizeHexPrefixes(words);
             foreach(var word in words)
                 if(word.Alternative==null)word.Alternative=OcrAgreement.ScriptCandidate(word);
-            OcrSelection.MeasureGlyphs(words,pixels,w,h,sx,sy);
             token.ThrowIfCancellationRequested();
             return pages.Length<installed.Count?new IncompleteOcrPage(words):words;
         },token);
@@ -201,13 +209,13 @@ internal static class LocalOcr {
             var bounds=WordBounds(row);
             var alternative=alternatives.Where(item=>SameBand(bounds,item.Bounds) && OverlapX(bounds,item.Bounds)>0)
                 .OrderByDescending(item=>OverlapX(bounds,item.Bounds)).FirstOrDefault();
-            if(alternative!=null) MergeRow(row,alternative.Words,group.Key,englishPage);
+            if(alternative!=null) MergeRow(row,alternative.Words,group.Key,englishPage,bilingual);
             result.AddRange(row);
         }
         return result;
     }
 
-    static void MergeRow(List<OcrWord> row,List<OcrWord> alternatives,int line,bool englishPage) {
+    static void MergeRow(List<OcrWord> row,List<OcrWord> alternatives,int line,bool englishPage,List<OcrWord> page) {
         int latin=row.Count(w=>LatinWord.IsMatch(w.Text));
         int cyrillic=row.Count(w=>Cyrillic.IsMatch(w.Text));
         for(int n=0;n<alternatives.Count;n++) {
@@ -215,6 +223,20 @@ internal static class LocalOcr {
             var a=alt.Bounds;
             int start=row.FindIndex(w=>SameBand(w.Bounds,a) && OverlapX(w.Bounds,a)>=.45*Math.Min(a.Width,w.Bounds.Width));
             if(start<0) {
+                var tail=row[row.Count-1];
+                if(!alt.Rotated && !tail.Rotated && SameBand(tail.Bounds,a) && a.Left>=tail.Bounds.Right &&
+                    a.Left-tail.Bounds.Right<=1.4*Math.Min(a.Height,tail.Bounds.Height) &&
+                    Regex.IsMatch(alt.Text,@"^0[xX](?:[0-9A-Fa-f]{8}){1,2}[.,;:!?]?$") &&
+                    CodeLabel.IsMatch(tail.Text) && !page.Any(w=>w.Line!=line && w.Bounds.IntersectsWith(a))){
+                    row.Add(new OcrWord{Text=alt.Text,Bounds=a,Line=line});
+                    continue;
+                }
+                // Keep a hint, never insert an unconfirmed word into a blank column.
+                int next=row.FindIndex(w=>w.Bounds.Left>=a.Right);
+                if(next>0 && !alt.Rotated && alt.Text.Length>=3 && SameBand(row[next-1].Bounds,a) &&
+                    SameBand(row[next].Bounds,a) && a.Left>=row[next-1].Bounds.Right &&
+                    Math.Max(a.Left-row[next-1].Bounds.Right,row[next].Bounds.Left-a.Right)<=1.4*a.Height)
+                    row[next-1].GapAfter=alt.Text;
                 // Recover a missing word between agreeing neighbors. Broader gaps can contain icons or other columns.
                 if(n==0 || n==alternatives.Count-1 || latin<cyrillic)continue;
                 bool percent=Percent.IsMatch(alt.Text);
@@ -241,6 +263,11 @@ internal static class LocalOcr {
             bool sameWord=end-start==1 && !overlap.IsEmpty && overlap.Width>=.85*Math.Max(a.Width,b.Width) &&
                 overlap.Height>=.72*Math.Max(a.Height,b.Height);
             if(sameWord && text==alt.Text){original.Agreed=true;continue;}
+            if(sameWord){
+                text=OcrAgreement.IdDigits(original,alt.Text);
+                if(text!=original.Text)
+                    row[start]=original=new OcrWord{Text=text,Bounds=b,Line=line,Rotated=original.Rotated,PeerText=alt.Text};
+            }
             if(end-start==1 && OcrAgreement.IsAmbiguous(original,alt)){
                 row[start]=new OcrWord{Text=original.Text,Bounds=b,Line=line,Rotated=original.Rotated,
                     PeerText=alt.Text,Alternative=new OcrWord{Text=alt.Text,Bounds=a,Line=line}};
@@ -248,7 +275,8 @@ internal static class LocalOcr {
             }
             bool alignedCaps=englishPage && end-start==1 && text.All(char.IsUpper) && LatinLookalikes.IsMatch(text) &&
                 DistinctLatinCaps.IsMatch(alt.Text) && OverlapX(a,b)>=.92*Math.Max(a.Width,b.Width);
-            if(!alignedCaps && !BetterLatin(text,alt.Text,latin,cyrillic)){
+            if(!alignedCaps && !(sameWord && LatinToken(row,start,alt.Text)) &&
+                !BetterLatin(text,alt.Text,latin,cyrillic)){
                 if(sameWord && text!=alt.Text)original.PeerText=alt.Text;
                 continue;
             }
@@ -256,6 +284,48 @@ internal static class LocalOcr {
             row.Insert(start,new OcrWord{Text=alt.Text,Bounds=end-start==1?b:a,Line=line,
                 Rotated=end-start==1?original.Rotated:alt.Rotated,PeerText=sameWord?text:null});
         }
+    }
+
+    internal static void NormalizeHexPrefixes(List<OcrWord> words){
+        OcrWord previous=null;
+        foreach(var word in words){
+            word.Text=HexPrefix(word.Text,previous!=null && previous.Line==word.Line &&
+                word.Bounds.Left-previous.Bounds.Right<=word.Bounds.Height*1.5?previous.Text:null);
+            previous=word;
+        }
+    }
+
+    static readonly Regex CodeLabel=new Regex(@"^(?:code|error|status|hresult|hex|код|ошибка|ошибки):?$",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+
+    // Windows can omit a code in its English pass over a Russian sentence. Only fix
+    // the prefix of a complete 32/64-bit literal, never infer digits from letters.
+    internal static string HexPrefix(string text,string label=null){
+        if(text.Length<10 || "xXхХ".IndexOf(text[1])<0)return text;
+        if(text[0]=='0'){
+            if(text[1]=='x' || text[1]=='X')return text;
+        }else if((text[0]!='O' && text[0]!='О') || label==null || !CodeLabel.IsMatch(label))return text;
+        if(!Regex.IsMatch(text,@"^.[хХxX](?:[0-9A-Fa-f]{8}){1,2}[.,;:!?]?$"))return text;
+        return (char.IsLower(text[1])?"0x":"0X")+text.Substring(2);
+    }
+
+    // Only accept a second reading of the same glyphs. In isolation АВ-1739 can be Russian.
+    internal static bool LatinToken(List<OcrWord> row,int at,string peer){
+        if(at<0)return false;
+        var word=row[at];
+        if(!OcrAgreement.SameLatinShapes(word.Text,peer))return false;
+        if(Regex.IsMatch(peer,@"^0[xX][0-9A-Fa-f]{6,16}[.,;:!?]?$"))return true;
+        if(at==0)return false;
+        var left=row[at-1];
+        if(word.Bounds.Left-left.Bounds.Right>word.Bounds.Height*1.5 ||
+            row.Any(w=>w!=word && Regex.IsMatch(w.Text,@"[А-Яа-яЁё]{3}")))return false;
+        if(Regex.IsMatch(peer,@"^[AP]M[.,;:!?]?$"))
+            return Regex.IsMatch(left.Text,@"^(?:0?[1-9]|1[0-2]):[0-5][0-9]$") &&
+                row.Any(w=>w!=word && LatinWord.IsMatch(w.Text));
+        if(!Regex.IsMatch(peer,@"^[A-Z]{2,6}-[0-9]{3,}[.,;:!?]?$") ||
+            left.Text.Length<3 || !LatinWord.IsMatch(left.Text))return false;
+        // An initial lowercase l and uppercase I can disagree in an otherwise identical label.
+        return left.Agreed || left.Text[0]=='l' && left.PeerText=="I"+left.Text.Substring(1);
     }
 
     static bool Agrees(OcrWord w,OcrWord alternative) {

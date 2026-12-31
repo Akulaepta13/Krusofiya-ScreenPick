@@ -37,7 +37,7 @@ internal sealed class PaddleLine {
     }
 }
 
-internal static class PaddleOcr {
+internal static partial class PaddleOcr {
     const int Height=48,BaseWidth=320,MaxWidth=3200,HorizontalStride=8;
     const string Model="eslav_PP-OCRv5_mobile_rec";
     static readonly SemaphoreSlim initialization=new SemaphoreSlim(1);
@@ -146,9 +146,10 @@ internal static class PaddleOcr {
         return symbols.ToArray();
     }
 
-    struct Raster {
+    internal struct Raster {
         internal Rect Content,Pixels;
         internal int ResizedWidth,TensorWidth;
+        internal string PixelKey;
 
         internal double SourceX(double step,int steps){
             // The zero-filled columns beyond the resized crop contain no source pixels.
@@ -156,7 +157,8 @@ internal static class PaddleOcr {
         }
     }
 
-    static float[] Prepare(BitmapSource frame,Rect bounds,bool line,out Raster raster){
+    static float[] Prepare(BitmapSource frame,Rect bounds,bool line,out Raster raster,int minWidth=BaseWidth,
+        float[] workspace=null,SHA256 fingerprint=null){
         raster=new Raster();
         var frameBounds=new Rect(0,0,frame.PixelWidth,frame.PixelHeight);
         raster.Content=Rect.Intersect(bounds,frameBounds);
@@ -183,28 +185,45 @@ internal static class PaddleOcr {
         }
         // The recognizer can emit characters on a blank crop.
         if(line && !HasContrast(buffer,pixelSize))return null;
-        int width=Math.Max(BaseWidth,line?(scaled+HorizontalStride-1)/HorizontalStride*HorizontalStride:scaled);
+        if(fingerprint!=null)
+            raster.PixelKey=w+"x"+h+"x"+pixelSize+":"+Convert.ToBase64String(fingerprint.ComputeHash(buffer));
+        int width=Math.Max(minWidth,line?(scaled+HorizontalStride-1)/HorizontalStride*HorizontalStride:scaled);
         raster.Pixels=new Rect(x,y,w,h);
         raster.ResizedWidth=scaled;raster.TensorWidth=width;
         int plane=width*Height;
-        var input=new float[3*plane];
+        // Cache the two horizontally interpolated scanlines after the tensor.
+        // Short source rows feed several output rows at the model's fixed height.
+        int size=3*plane+6*scaled;
+        var input=workspace!=null && workspace.Length>=size?workspace:new float[size];
+        int a=3*plane,b=a+3*scaled,previous=-1;
         for(int row=0;row<Height;row++){
             double fy=Math.Max(0,Math.Min(h-1,(row+.5)*h/Height-.5));
-            int top=(int)fy*stride,bottom=Math.Min(h-1,(int)fy+1)*stride;
-            float wy=(float)(fy-(int)fy);
-            for(int col=0;col<scaled;col++){
-                double fx=Math.Max(0,Math.Min(w-1,(col+.5)*w/scaled-.5));
-                int left=(int)fx*pixelSize,right=Math.Min(w-1,(int)fx+1)*pixelSize;
-                float wx=(float)(fx-(int)fx);
-                int index=row*width+col;
-                for(int c=0;c<3;c++){
-                    float a=buffer[top+left+c]*(1-wx)+buffer[top+right+c]*wx;
-                    float b=buffer[bottom+left+c]*(1-wx)+buffer[bottom+right+c]*wx;
-                    input[index+c*plane]=(a*(1-wy)+b*wy)/127.5f-1;
-                }
+            int top=(int)fy;
+            float wy=(float)(fy-top);
+            if(top!=previous){
+                if(previous>=0 && top==previous+1){int swap=a;a=b;b=swap;}
+                else ScaleRow(buffer,top*stride,w,pixelSize,input,a,scaled);
+                ScaleRow(buffer,Math.Min(h-1,top+1)*stride,w,pixelSize,input,b,scaled);
+                previous=top;
+            }
+            for(int c=0;c<3;c++){
+                int dest=c*plane+row*width,start=c*scaled;
+                for(int col=0;col<scaled;col++)
+                    input[dest+col]=(input[a+start+col]*(1-wy)+input[b+start+col]*wy)/127.5f-1;
+                if(input==workspace && width!=scaled)Array.Clear(input,dest+scaled,width-scaled);
             }
         }
         return input;
+    }
+
+    static void ScaleRow(byte[] pixels,int offset,int width,int step,float[] target,int start,int scaled){
+        for(int col=0;col<scaled;col++){
+            double fx=Math.Max(0,Math.Min(width-1,(col+.5)*width/scaled-.5));
+            int left=offset+(int)fx*step,right=offset+Math.Min(width-1,(int)fx+1)*step;
+            float wx=(float)(fx-(int)fx);
+            for(int c=0;c<3;c++)
+                target[start+c*scaled+col]=pixels[left+c]*(1-wx)+pixels[right+c]*wx;
+        }
     }
 
     static bool HasContrast(byte[] pixels,int pixelSize){
@@ -215,28 +234,40 @@ internal static class PaddleOcr {
         return false;
     }
 
-    sealed class Backend {
+    internal sealed class Backend : IDisposable {
         readonly InferenceSession session;
         readonly string[] labels,outputs;
+        readonly float[] scores;
 
-        internal Backend(string model,string[] alphabet){
+        internal Backend(string model,string[] alphabet,bool densePage=false){
             labels=alphabet;
+            scores=new float[alphabet.Length];
+            session=OpenSession(model,densePage?GraphOptimizationLevel.ORT_ENABLE_ALL:GraphOptimizationLevel.ORT_DISABLE_ALL);
+            outputs=session.OutputNames.ToArray();
+        }
+
+        public void Dispose(){session.Dispose();}
+
+        internal static InferenceSession OpenSession(string model,GraphOptimizationLevel optimization){
             OrtEnv.Instance().DisableTelemetryEvents();
             using(var opts=new SessionOptions()){
                 opts.LogSeverityLevel=OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR;
-                // Skip graph rewrites on the first read of the pinned Paddle export.
-                opts.GraphOptimizationLevel=GraphOptimizationLevel.ORT_DISABLE_ALL;
-                opts.IntraOpNumThreads=Math.Min(4,Environment.ProcessorCount);
+                // The Framework CPU count ignores an inherited affinity limit.
+                int workers,io;
+                ThreadPool.GetMinThreads(out workers,out io);
+                int threads=Math.Max(1,Math.Min(4,Math.Min(workers,Environment.ProcessorCount)));
+                opts.GraphOptimizationLevel=optimization;
+                opts.IntraOpNumThreads=threads;
                 opts.InterOpNumThreads=1;
                 opts.AddSessionConfigEntry("session.intra_op.allow_spinning","0");
-                session=new InferenceSession(model,opts);
+                return new InferenceSession(model,opts);
             }
-            outputs=session.OutputNames.ToArray();
         }
 
         internal PaddleLine Run(float[] data,Raster raster,bool line,CancellationToken token){
             token.ThrowIfCancellationRequested();
-            var input=NamedOnnxValue.CreateFromTensor("x",new DenseTensor<float>(data,new[]{1,3,Height,raster.TensorWidth}));
+            var pixels=new Memory<float>(data,0,3*Height*raster.TensorWidth);
+            var input=NamedOnnxValue.CreateFromTensor("x",new DenseTensor<float>(pixels,new[]{1,3,Height,raster.TensorWidth}));
             using(var run=new RunOptions())
             using(token.Register(delegate{try{run.Terminate=true;}catch(OnnxRuntimeException){}}))
             using(var result=session.Run(new[]{input},outputs,run)){
@@ -245,11 +276,14 @@ internal static class PaddleOcr {
                 var shape=output.Dimensions.ToArray();
                 if(shape.Length!=3 || shape[0]!=1 || shape[1]<=0 || shape[2]!=labels.Length ||
                     line && shape[1]!=raster.TensorWidth/HorizontalStride)return null;
-                return Decode(output.ToArray(),shape[1],raster,line);
+                return Decode(output,shape[1],raster,line);
             }
         }
 
-        PaddleLine Decode(float[] data,int steps,Raster raster,bool line){
+        PaddleLine Decode(Tensor<float> tensor,int steps,Raster raster,bool line){
+            // The verified softmax outputs sum to one. Most CTC steps are blank.
+            var dense=tensor as DenseTensor<float>;
+            var data=dense==null?tensor.ToArray():scores;
             var glyphs=new List<PaddleGlyph>();
             int prev=0,start=0;
             float first=0,peak=0;
@@ -259,8 +293,17 @@ internal static class PaddleOcr {
                 float probability=0;
                 if(step<steps){
                     int i=step*labels.Length;
-                    for(int k=1;k<labels.Length;k++)if(data[i+k]>data[i+best])best=k;
-                    probability=data[i+best];
+                    probability=tensor.GetValue(i);
+                    if(probability<=.51f){
+                        if(dense!=null){
+                            dense.Buffer.Slice(i,labels.Length).CopyTo(new Memory<float>(data));
+                            i=0;
+                        }
+                        for(int k=1;k<labels.Length;k++)if(data[i+k]>probability){
+                            probability=data[i+k];best=k;
+                            if(probability>.51f)break;
+                        }
+                    }
                     if(float.IsNaN(probability) || probability<0 || probability>1)return null;
                 }
                 if(best!=prev){
