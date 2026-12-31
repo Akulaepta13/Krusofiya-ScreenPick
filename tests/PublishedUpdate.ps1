@@ -61,13 +61,16 @@ function Confirm-TestInstaller {
     if ($owner.Path -ne $App -or $run.Count -ne 1 -or !($names -like "*\Updates\$(Split-Path $download -Leaf)")) {
         throw "Unexpected dialog from $($owner.ProcessName), Run buttons: $($run.Count)"
     }
-    if ($run[0].Current.ControlType.Id -ne [Windows.Automation.ControlType]::Button.Id) { throw 'Expected a button' }
     if (!$run[0].Current.IsEnabled) { return $false }
+    $invoke = $null
+    if (!$run[0].TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) {
+        throw "Run action unavailable on $($run[0].Current.ControlType.ProgrammaticName) ($($run[0].Current.ClassName))"
+    }
     if ((Get-FileHash -LiteralPath $download).Hash -ne (Get-FileHash -LiteralPath $Installer).Hash) {
         throw 'Unexpected file in the Windows confirmation dialog'
     }
     Write-Host 'PASS Windows requested confirmation for the verified installer. Selecting Run on the disposable VM.'
-    $run[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $invoke.Invoke()
     return $true
 }
 
