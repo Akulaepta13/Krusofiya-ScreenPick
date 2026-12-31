@@ -4,7 +4,8 @@
     [switch]$PublishedUpdate
 )
 $ErrorActionPreference = 'Stop'
-if ($PublishedUpdate -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:GITHUB_REF_TYPE -ne 'tag')) {
+if ($PublishedUpdate -and ($env:GITHUB_ACTIONS -ne 'true' -or
+    ($env:GITHUB_REF_TYPE -ne 'tag' -and $env:GITHUB_REF -ne 'refs/heads/main'))) {
     throw 'The live upgrade test needs a clean release runner.'
 }
 if ($PreviousInstaller) { $PreviousInstaller = (Resolve-Path -LiteralPath $PreviousInstaller).Path }
@@ -136,7 +137,10 @@ try {
         (Get-ItemProperty $reg).DisplayVersion -ne '1.2.5') { throw 'Version mismatch' }
     Write-Output 'PASS final version and installed files'
 } finally {
-    if (Test-Path -LiteralPath "$target\unins000.exe") {
+    # Silent uninstall refuses a running app. Preserve the actual failure on the disposable runner.
+    if ($PublishedUpdate -and (Get-Process -Name ScreenPick -ErrorAction SilentlyContinue | Where-Object Path -eq "$target\ScreenPick.exe")) {
+        Write-Warning 'Update test left the original process running. Skipping uninstall on this disposable runner.'
+    } elseif (Test-Path -LiteralPath "$target\unins000.exe") {
         Invoke-Package "$target\unins000.exe" ''
     }
 }

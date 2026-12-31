@@ -1,0 +1,34 @@
+name: Verify the published ScreenPick update
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/verify-update.yml', 'tests/PublishedUpdate.ps1']
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the published packages without rebuilding or publishing
+        shell: powershell
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $release = Invoke-RestMethod 'https://api.github.com/repositories/1508581719/releases/latest'
+          if ($release.tag_name -ne 'v1.2.5') { throw 'Expected the stable 1.2.5 release' }
+          New-Item -Path out -ItemType Directory | Out-Null
+          foreach ($suffix in 'Setup.exe','Portable.zip') {
+            $name = "Krusofiya-ScreenPick-1.2.5-x64-$suffix"
+            $asset = $release.assets | Where-Object name -eq $name
+            Invoke-WebRequest -UseBasicParsing "https://github.com/Akulaepta13/Krusofiya-ScreenPick/releases/download/v1.2.5/$name" -OutFile "out\$name"
+            if ($asset.digest -ne "sha256:$((Get-FileHash -LiteralPath "out\$name").Hash)") { throw "Digest mismatch for $name" }
+          }
+          Expand-Archive -LiteralPath 'out\Krusofiya-ScreenPick-1.2.5-x64-Portable.zip' -DestinationPath bin
+          .\tests\SetupTest.ps1 -PublishedUpdate
