@@ -47,6 +47,30 @@ function Show-UpdateState {
     }
 }
 
+function Confirm-TestInstaller {
+    # Only the disposable hosted VM, the old client's own dialog and the exact verified package.
+    if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Expected a GitHub-hosted test machine' }
+    $title = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::NameProperty,'Open File - Security Warning')
+    $dialog = [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,$title)
+    if (!$dialog) { return $false }
+    $owner = Get-Process -Id $dialog.Current.ProcessId
+    $items = $dialog.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+    $names = @($items | ForEach-Object { $_.Current.Name })
+    $run = @($items | Where-Object {
+        $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -ceq 'Run' -and $_.Current.IsEnabled
+    })
+    if ($owner.Path -ne $App -or $run.Count -ne 1 -or !($names -like "*$(Split-Path $download -Leaf)*")) {
+        throw "Unexpected dialog from $($owner.ProcessName), Run buttons: $($run.Count), controls: $($names -join ' | ')"
+    }
+    if ((Get-FileHash -LiteralPath $download).Hash -ne (Get-FileHash -LiteralPath $Installer).Hash) {
+        throw 'Unexpected file in the Windows confirmation dialog'
+    }
+    Write-Host 'PASS Windows requested confirmation for the verified installer. Selecting Run on the disposable VM.'
+    $run[0].GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    return $true
+}
+
 $resident = Start-Process -FilePath $App -ArgumentList '--settings' -WindowStyle Hidden -PassThru
 $null = $resident.Handle
 $updates = Wait-ScreenPickControl 'Updates'
@@ -55,7 +79,9 @@ $button = Wait-ScreenPickControl 'Update and restart'
 if ((Get-Content -LiteralPath $cache -Raw) -ne $expected) { throw 'Unexpected update offered' }
 Write-Output "PASS Settings in 1.2.4 found $expected"
 $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$confirmed = $false
 for ($i=1; $i -le 90 -and !$resident.WaitForExit(1000); $i++) {
+    if (!$confirmed -and (Test-Path -LiteralPath $download)) { $confirmed = Confirm-TestInstaller }
     if ($i -in 10,55,90) {
         Write-Output "Waiting for restart after $i seconds. Installer present: $(Test-Path -LiteralPath $download)"
         Show-UpdateState
