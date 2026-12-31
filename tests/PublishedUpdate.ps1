@@ -62,15 +62,24 @@ function Confirm-TestInstaller {
         throw "Unexpected dialog from $($owner.ProcessName), Run buttons: $($run.Count)"
     }
     if (!$run[0].Current.IsEnabled) { return $false }
-    $invoke = $null
-    if (!$run[0].TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) {
-        throw "Run action unavailable on $($run[0].Current.ControlType.ProgrammaticName) ($($run[0].Current.ClassName))"
+    $button = $run[0].Current
+    if ($button.ClassName -ne 'Button' -or !$button.NativeWindowHandle -or $button.ProcessId -ne $owner.Id) {
+        throw 'Unexpected confirmation control'
     }
-    if ((Get-FileHash -LiteralPath $download).Hash -ne (Get-FileHash -LiteralPath $Installer).Hash) {
+    $hash = (Get-FileHash -LiteralPath $download).Hash
+    if ($hash -ne (Get-FileHash -LiteralPath $Installer).Hash) {
         throw 'Unexpected file in the Windows confirmation dialog'
     }
+    # The Server 2022 runner exposes this standard Win32 button as a Pane without InvokePattern.
+    Add-Type -Name InstallerDialog -Namespace ScreenPickTest -MemberDefinition @'
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        public static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+'@
+    $result = [IntPtr]::Zero
     Write-Host 'PASS Windows requested confirmation for the verified installer. Selecting Run on the disposable VM.'
-    $invoke.Invoke()
+    # BM_CLICK on Run only. Leave the "Always ask" check box and Windows policies untouched.
+    if ([ScreenPickTest.InstallerDialog]::SendMessageTimeoutW([IntPtr]$button.NativeWindowHandle,0x00F5,
+        [IntPtr]::Zero,[IntPtr]::Zero,2,5000,[ref]$result) -eq [IntPtr]::Zero) { throw 'Run button timed out' }
     return $true
 }
 
